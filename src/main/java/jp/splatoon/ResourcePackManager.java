@@ -124,8 +124,8 @@ public final class ResourcePackManager {
             }
         }
         if (!extJavaUrl.isBlank()) {
-            // Keep local HTTP server available as automatic fallback for match-only ink pack if remote ink URL is missing/404.
-            if (settings.resourcePackEnabled && settings.resourcePackHttpEnabled && settings.resourcePackMatchOnlyInk) {
+            // Keep local HTTP server available as automatic fallback for ink pack if remote ink URL is missing/404.
+            if (settings.resourcePackEnabled && settings.resourcePackHttpEnabled) {
                 startHttpServer();
             }
             byte[] manualSha1 = parseSha1Hex(settings.resourcePackSha1);
@@ -236,7 +236,7 @@ public final class ResourcePackManager {
                     summary.append("Javaパック取得失敗: ").append(ex.getMessage());
                 }
             }
-            if (!inkUrl.isBlank() && settings.resourcePackMatchOnlyInk) {
+            if (!inkUrl.isBlank()) {
                 try {
                     byte[] bytes = downloadBytes(inkUrl);
                     byte[] digest = sha1(bytes);
@@ -541,6 +541,22 @@ public final class ResourcePackManager {
         } else {
             player.setResourcePack(PACK_UUID, url, (byte[]) null, prompt, settings.resourcePackRequired);
         }
+        // Preload the tiny Ink Pack once at join (unless per-match swapping is explicitly enabled)
+        // so moving to/from a stage NEVER triggers a Resource Pack reload screen!
+        if (!settings.resourcePackMatchOnlyInk) {
+            sendInkPackNow(player);
+        }
+        return true;
+    }
+
+    private boolean sendInkPackNow(Player player) {
+        boolean useExternal = shouldUseExternalInkUrl();
+        String url = effectiveInkUrl(player);
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        byte[] hash = useExternal ? remoteInkSha1 : javaInkPackSha1;
+        player.addResourcePack(INK_PACK_UUID, url, hash, "試合用インクパック（ハーフ・階段のインク表示）を適用します", false);
         return true;
     }
 
@@ -574,14 +590,7 @@ public final class ResourcePackManager {
         if (plugin.bedrock().isBedrock(player)) {
             return false;
         }
-        boolean useExternal = shouldUseExternalInkUrl();
-        String url = effectiveInkUrl(player);
-        if (url == null || url.isBlank()) {
-            return false;
-        }
-        byte[] hash = useExternal ? remoteInkSha1 : javaInkPackSha1;
-        player.addResourcePack(INK_PACK_UUID, url, hash, "試合用インクパック（ハーフ・階段のインク表示）を適用します", false);
-        return true;
+        return sendInkPackNow(player);
     }
 
     /** Logs and notifies admins/players clearly if a resource pack fails to download or is declined. */
@@ -614,9 +623,10 @@ public final class ResourcePackManager {
         }
     }
 
-    /** Removes the Match-Only Ink Pack as soon as the player leaves or finishes a match. */
+    /** Removes the Match-Only Ink Pack only when per-match pack swapping is explicitly enabled. */
     public void removeMatchInkPack(Player player) {
-        if (player == null || !player.isOnline() || plugin.bedrock().isBedrock(player)) {
+        if (!settings.resourcePackMatchOnlyInk || player == null || !player.isOnline()
+                || plugin.bedrock().isBedrock(player)) {
             return;
         }
         player.removeResourcePack(INK_PACK_UUID);

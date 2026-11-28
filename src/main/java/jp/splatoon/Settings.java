@@ -214,7 +214,7 @@ public final class Settings {
         resourcePackSha1 = config.getString("resource-pack.sha1", "").trim();
         resourcePackInkUrl = config.getString("resource-pack.ink-url", "").trim();
         resourcePackInkSha1 = config.getString("resource-pack.ink-sha1", "").trim();
-        resourcePackMatchOnlyInk = config.getBoolean("resource-pack.match-only-ink-pack", true);
+        resourcePackMatchOnlyInk = config.getBoolean("resource-pack.swap-ink-pack-per-match", false);
         resourcePackAutoFetchSha1 = config.getBoolean("resource-pack.auto-fetch-sha1", true);
         resourcePackBedrockUrl = config.getString("resource-pack.bedrock-url", "").trim();
         resourcePackGeyserMappingsUrl = config.getString("resource-pack.geyser-mappings-url", "").trim();
