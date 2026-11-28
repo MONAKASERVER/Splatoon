@@ -221,5 +221,7 @@ plaza:
   swim-speed-amplifier: 2
   # イカ状態のジャンプ力ボーナス (0=跳躍I, 1=跳躍II)
   jump-boost-amplifier: 1
-  # イカ状態のプレイヤー縮小率 (0.35〜1.0)
+  # イカ状態のプレイヤー縮小を有効にするか (false 推奨: 縮小/復元連打による壁貫通を完全防止)
+  shrink-hitbox: false
+  # shrink-hitbox: true のときの縮小率 (0.35〜1.0)
   squid-scale: 0.50

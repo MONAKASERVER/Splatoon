@@ -356,10 +356,10 @@ public final class GratePassManager {
         if (under1.getType().isSolid() && !canPhaseThrough(under1)) {
             return;
         }
-        if (under2.getType().isSolid() && !canPhaseThrough(under2) && !under1.getType().isAir()) {
+        if (under2.getType().isSolid() && !canPhaseThrough(under2) && under1.getType().isSolid()) {
             return;
         }
-        Location dest = new Location(world, loc.getX(), below.getY() - 0.95, loc.getZ(),
+        Location dest = new Location(world, loc.getX(), below.getY() - 0.90, loc.getZ(),
                 loc.getYaw(), loc.getPitch());
         if (!isDestinationAllowed(player, dest)) {
             return;

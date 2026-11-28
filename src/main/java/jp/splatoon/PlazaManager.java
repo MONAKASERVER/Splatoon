@@ -190,12 +190,14 @@ public final class PlazaManager {
             return;
         }
 
-        // Save scale attribute and compact the player slightly for squid feel
+        // Keep hitbox at 1.0 by default to prevent crouch-spam wall clipping; only shrink if explicitly opted in.
         double savedScale = 1.0;
         AttributeInstance scaleAttr = player.getAttribute(Attribute.SCALE);
         if (scaleAttr != null) {
             savedScale = scaleAttr.getBaseValue();
-            scaleAttr.setBaseValue(settings.plazaSquidScale);
+            if (settings.plazaShrinkHitbox && settings.plazaSquidScale < 0.99) {
+                scaleAttr.setBaseValue(settings.plazaSquidScale);
+            }
         }
 
         // Pick a vivid Splatoon 3 ink color from all 12 official colors per player
@@ -265,7 +267,8 @@ public final class PlazaManager {
         }
         if (player != null && player.isOnline()) {
             AttributeInstance scaleAttr = player.getAttribute(Attribute.SCALE);
-            if (scaleAttr != null) {
+            if (scaleAttr != null && Math.abs(scaleAttr.getBaseValue() - st.savedScale) > 0.001) {
+                pushOutOfSolidWalls(player);
                 scaleAttr.setBaseValue(st.savedScale);
             }
             player.removePotionEffect(PotionEffectType.INVISIBILITY);
@@ -347,14 +350,56 @@ public final class PlazaManager {
         }
     }
 
-    /** Ensures a joining player isn't stuck at a non-1.0 scale after an abrupt crash. */
+    /** Ensures a joining player isn't stuck at a non-1.0 scale after an abrupt crash or update. */
     public void normalizeOnJoin(Player player) {
         if (player == null || isSquid(player)) {
             return;
         }
         AttributeInstance scaleAttr = player.getAttribute(Attribute.SCALE);
-        if (scaleAttr != null && Math.abs(scaleAttr.getBaseValue() - settings.plazaSquidScale) < 0.01) {
+        if (scaleAttr != null && scaleAttr.getBaseValue() < 0.99) {
             scaleAttr.setBaseValue(1.0);
         }
+    }
+
+    /** Nudges player center away from adjacent solid block faces before expanding hitbox back to 1.0. */
+    public static void pushOutOfSolidWalls(Player player) {
+        Location loc = player.getLocation();
+        World w = loc.getWorld();
+        if (w == null) {
+            return;
+        }
+        int bx = loc.getBlockX();
+        int by = loc.getBlockY();
+        int bz = loc.getBlockZ();
+        double fx = loc.getX() - bx;
+        double fz = loc.getZ() - bz;
+        double margin = 0.32;
+        boolean moved = false;
+
+        if (fx < margin && isWallSolid(w, bx - 1, by, bz)) {
+            fx = margin;
+            moved = true;
+        } else if (fx > 1.0 - margin && isWallSolid(w, bx + 1, by, bz)) {
+            fx = 1.0 - margin;
+            moved = true;
+        }
+        if (fz < margin && isWallSolid(w, bx, by, bz - 1)) {
+            fz = margin;
+            moved = true;
+        } else if (fz > 1.0 - margin && isWallSolid(w, bx, by, bz + 1)) {
+            fz = 1.0 - margin;
+            moved = true;
+        }
+        if (moved) {
+            Location safe = loc.clone();
+            safe.setX(bx + fx);
+            safe.setZ(bz + fz);
+            player.teleport(safe);
+        }
+    }
+
+    private static boolean isWallSolid(World w, int x, int y, int z) {
+        return w.getBlockAt(x, y, z).getType().isSolid()
+                || w.getBlockAt(x, y + 1, z).getType().isSolid();
     }
 }

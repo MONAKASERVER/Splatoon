@@ -405,7 +405,7 @@ public final class Match {
                 matchSquids.put(session.uuid, new MatchSquidState(stand, loc));
                 if (!session.squidForm) {
                     session.squidForm = true;
-                    session.setSquidVisuals(true, settings.plazaSquidScale);
+                    session.setSquidVisuals(true, settings.plazaShrinkHitbox, settings.plazaSquidScale);
                     loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.45f, 1.55f);
                 }
             } else {
@@ -441,7 +441,7 @@ public final class Match {
         if (session.squidForm) {
             session.squidForm = false;
             if (!cleaned && session.alive && session.player.isOnline()) {
-                session.setSquidVisuals(false, 1.0);
+                session.setSquidVisuals(false, false, 1.0);
             }
         }
     }

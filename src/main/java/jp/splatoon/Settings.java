@@ -112,6 +112,7 @@ public final class Settings {
     public final String plazaRegion;
     public final int plazaSwimSpeedAmplifier;
     public final int plazaJumpBoostAmplifier;
+    public final boolean plazaShrinkHitbox;
     public final double plazaSquidScale;
 
     public Settings(FileConfiguration config) {
@@ -231,6 +232,7 @@ public final class Settings {
         plazaRegion = config.getString("plaza.region", "").trim();
         plazaSwimSpeedAmplifier = clamp(config.getInt("plaza.swim-speed-amplifier", 2), 0, 5);
         plazaJumpBoostAmplifier = clamp(config.getInt("plaza.jump-boost-amplifier", 1), 0, 3);
+        plazaShrinkHitbox = config.getBoolean("plaza.shrink-hitbox", false);
         plazaSquidScale = Math.max(0.35, Math.min(1.0, config.getDouble("plaza.squid-scale", 0.50)));
     }
 

@@ -365,21 +365,22 @@ public final class PlayerSession {
     }
 
     /** Hides/restores match leather armor while submerged in 3D Squid form. */
-    public void setSquidVisuals(boolean active, double squidScale) {
+    public void setSquidVisuals(boolean active, boolean shrinkHitbox, double squidScale) {
         if (!player.isOnline()) {
             return;
         }
         org.bukkit.attribute.AttributeInstance scaleAttr =
                 player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
         if (active) {
-            if (scaleAttr != null) {
+            if (shrinkHitbox && scaleAttr != null && squidScale < 0.99) {
                 scaleAttr.setBaseValue(squidScale);
             }
             player.addPotionEffect(new PotionEffect(
                     org.bukkit.potion.PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
             player.getInventory().setArmorContents(new ItemStack[4]);
         } else {
-            if (scaleAttr != null) {
+            if (scaleAttr != null && scaleAttr.getBaseValue() < 0.99) {
+                PlazaManager.pushOutOfSolidWalls(player);
                 scaleAttr.setBaseValue(1.0);
             }
             player.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
