@@ -1,0 +1,2361 @@
+{
+  "format_version": 2,
+  "items": {
+    "minecraft:brush": [
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/52_gal",
+        "bedrock_identifier": "splatoon:52_gal",
+        "display_name": ".52ガロン",
+        "bedrock_options": {
+          "icon": "splatoon_52_gal",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/52_gal_deco",
+        "bedrock_identifier": "splatoon:52_gal_deco",
+        "display_name": ".52ガロンデコ",
+        "bedrock_options": {
+          "icon": "splatoon_52_gal_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/96_gal",
+        "bedrock_identifier": "splatoon:96_gal",
+        "display_name": ".96ガロン",
+        "bedrock_options": {
+          "icon": "splatoon_96_gal",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/96_gal_deco",
+        "bedrock_identifier": "splatoon:96_gal_deco",
+        "display_name": ".96ガロンデコ",
+        "bedrock_options": {
+          "icon": "splatoon_96_gal_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/96_gal_sou",
+        "bedrock_identifier": "splatoon:96_gal_sou",
+        "display_name": ".96ガロン爪",
+        "bedrock_options": {
+          "icon": "splatoon_96_gal_sou",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/aerospray_mg",
+        "bedrock_identifier": "splatoon:aerospray_mg",
+        "display_name": "プロモデラーMG",
+        "bedrock_options": {
+          "icon": "splatoon_aerospray_mg",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/aerospray_rg",
+        "bedrock_identifier": "splatoon:aerospray_rg",
+        "display_name": "プロモデラーRG",
+        "bedrock_options": {
+          "icon": "splatoon_aerospray_rg",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/aerospray_sai",
+        "bedrock_identifier": "splatoon:aerospray_sai",
+        "display_name": "プロモデラー彩",
+        "bedrock_options": {
+          "icon": "splatoon_aerospray_sai",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/annaki_splattershot_nova",
+        "bedrock_identifier": "splatoon:annaki_splattershot_nova",
+        "display_name": "スペースシューターコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_annaki_splattershot_nova",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/ballpoint_splatling",
+        "bedrock_identifier": "splatoon:ballpoint_splatling",
+        "display_name": "クーゲルシュライバー",
+        "bedrock_options": {
+          "icon": "splatoon_ballpoint_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/ballpoint_splatling_nouveau",
+        "bedrock_identifier": "splatoon:ballpoint_splatling_nouveau",
+        "display_name": "クーゲルシュライバー・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_ballpoint_splatling_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/bamboozler_14_mk1",
+        "bedrock_identifier": "splatoon:bamboozler_14_mk1",
+        "display_name": "14式竹筒銃・甲",
+        "bedrock_options": {
+          "icon": "splatoon_bamboozler_14_mk1",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/bamboozler_14_mk2",
+        "bedrock_identifier": "splatoon:bamboozler_14_mk2",
+        "display_name": "14式竹筒銃・乙",
+        "bedrock_options": {
+          "icon": "splatoon_bamboozler_14_mk2",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/big_swig_roller",
+        "bedrock_identifier": "splatoon:big_swig_roller",
+        "display_name": "ワイドローラー",
+        "bedrock_options": {
+          "icon": "splatoon_big_swig_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/big_swig_roller_express",
+        "bedrock_identifier": "splatoon:big_swig_roller_express",
+        "display_name": "ワイドローラーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_big_swig_roller_express",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/big_swig_roller_waku",
+        "bedrock_identifier": "splatoon:big_swig_roller_waku",
+        "display_name": "ワイドローラー惑",
+        "bedrock_options": {
+          "icon": "splatoon_big_swig_roller_waku",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/blaster",
+        "bedrock_identifier": "splatoon:blaster",
+        "display_name": "ホットブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/blaster_en",
+        "bedrock_identifier": "splatoon:blaster_en",
+        "display_name": "ホットブラスター艶",
+        "bedrock_options": {
+          "icon": "splatoon_blaster_en",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/bloblobber",
+        "bedrock_identifier": "splatoon:bloblobber",
+        "display_name": "オーバーフロッシャー",
+        "bedrock_options": {
+          "icon": "splatoon_bloblobber",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/bloblobber_deco",
+        "bedrock_identifier": "splatoon:bloblobber_deco",
+        "display_name": "オーバーフロッシャーデコ",
+        "bedrock_options": {
+          "icon": "splatoon_bloblobber_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/carbon_roller",
+        "bedrock_identifier": "splatoon:carbon_roller",
+        "display_name": "カーボンローラー",
+        "bedrock_options": {
+          "icon": "splatoon_carbon_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/carbon_roller_angl",
+        "bedrock_identifier": "splatoon:carbon_roller_angl",
+        "display_name": "カーボンローラーANGL",
+        "bedrock_options": {
+          "icon": "splatoon_carbon_roller_angl",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/carbon_roller_deco",
+        "bedrock_identifier": "splatoon:carbon_roller_deco",
+        "display_name": "カーボンローラーデコ",
+        "bedrock_options": {
+          "icon": "splatoon_carbon_roller_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/charcoal_decavitator",
+        "bedrock_identifier": "splatoon:charcoal_decavitator",
+        "display_name": "デンタルワイパースミ",
+        "bedrock_options": {
+          "icon": "splatoon_charcoal_decavitator",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/clash_blaster",
+        "bedrock_identifier": "splatoon:clash_blaster",
+        "display_name": "クラッシュブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_clash_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/clash_blaster_neo",
+        "bedrock_identifier": "splatoon:clash_blaster_neo",
+        "display_name": "クラッシュブラスターネオ",
+        "bedrock_options": {
+          "icon": "splatoon_clash_blaster_neo",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/classic_squiffer",
+        "bedrock_identifier": "splatoon:classic_squiffer",
+        "display_name": "スクイックリンα",
+        "bedrock_options": {
+          "icon": "splatoon_classic_squiffer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_blaster",
+        "bedrock_identifier": "splatoon:custom_blaster",
+        "display_name": "ホットブラスターカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_douser_dualies_ff",
+        "bedrock_identifier": "splatoon:custom_douser_dualies_ff",
+        "display_name": "ガエンFFカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_douser_dualies_ff",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_dualie_squelchers",
+        "bedrock_identifier": "splatoon:custom_dualie_squelchers",
+        "display_name": "デュアルスイーパーカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_dualie_squelchers",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_e_liter_4k",
+        "bedrock_identifier": "splatoon:custom_e_liter_4k",
+        "display_name": "リッター4Kカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_e_liter_4k",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_e_liter_4k_scope",
+        "bedrock_identifier": "splatoon:custom_e_liter_4k_scope",
+        "display_name": "4Kスコープカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_e_liter_4k_scope",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_explosher",
+        "bedrock_identifier": "splatoon:custom_explosher",
+        "display_name": "エクスプロッシャーカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_explosher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_goo_tuber",
+        "bedrock_identifier": "splatoon:custom_goo_tuber",
+        "display_name": "ソイチューバーカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_goo_tuber",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_hydra_splatling",
+        "bedrock_identifier": "splatoon:custom_hydra_splatling",
+        "display_name": "ハイドラントカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_hydra_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_jet_squelcher",
+        "bedrock_identifier": "splatoon:custom_jet_squelcher",
+        "display_name": "ジェットスイーパーカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_jet_squelcher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_range_blaster",
+        "bedrock_identifier": "splatoon:custom_range_blaster",
+        "display_name": "ロングブラスターカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_range_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_splattershot_jr",
+        "bedrock_identifier": "splatoon:custom_splattershot_jr",
+        "display_name": "もみじシューター",
+        "bedrock_options": {
+          "icon": "splatoon_custom_splattershot_jr",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/custom_wellstring_v",
+        "bedrock_identifier": "splatoon:custom_wellstring_v",
+        "display_name": "フルイドVカスタム",
+        "bedrock_options": {
+          "icon": "splatoon_custom_wellstring_v",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dapple_dualies",
+        "bedrock_identifier": "splatoon:dapple_dualies",
+        "display_name": "スパッタリー",
+        "bedrock_options": {
+          "icon": "splatoon_dapple_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dapple_dualies_nouveau",
+        "bedrock_identifier": "splatoon:dapple_dualies_nouveau",
+        "display_name": "スパッタリー・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_dapple_dualies_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dapple_dualies_owl",
+        "bedrock_identifier": "splatoon:dapple_dualies_owl",
+        "display_name": "スパッタリーOWL",
+        "bedrock_options": {
+          "icon": "splatoon_dapple_dualies_owl",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dark_tetra_dualies",
+        "bedrock_identifier": "splatoon:dark_tetra_dualies",
+        "display_name": "クアッドホッパーブラック",
+        "bedrock_options": {
+          "icon": "splatoon_dark_tetra_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/douser_dualies_ff",
+        "bedrock_identifier": "splatoon:douser_dualies_ff",
+        "display_name": "ガエンFF",
+        "bedrock_options": {
+          "icon": "splatoon_douser_dualies_ff",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dread_wringer",
+        "bedrock_identifier": "splatoon:dread_wringer",
+        "display_name": "モップリン",
+        "bedrock_options": {
+          "icon": "splatoon_dread_wringer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dread_wringer_d",
+        "bedrock_identifier": "splatoon:dread_wringer_d",
+        "display_name": "モップリンD",
+        "bedrock_options": {
+          "icon": "splatoon_dread_wringer_d",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dread_wringer_kaku",
+        "bedrock_identifier": "splatoon:dread_wringer_kaku",
+        "display_name": "モップリン角",
+        "bedrock_options": {
+          "icon": "splatoon_dread_wringer_kaku",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dualie_squelchers",
+        "bedrock_identifier": "splatoon:dualie_squelchers",
+        "display_name": "デュアルスイーパー",
+        "bedrock_options": {
+          "icon": "splatoon_dualie_squelchers",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dualie_squelchers_tei",
+        "bedrock_identifier": "splatoon:dualie_squelchers_tei",
+        "display_name": "デュアルスイーパー蹄",
+        "bedrock_options": {
+          "icon": "splatoon_dualie_squelchers_tei",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dynamo_roller",
+        "bedrock_identifier": "splatoon:dynamo_roller",
+        "display_name": "ダイナモローラー",
+        "bedrock_options": {
+          "icon": "splatoon_dynamo_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/dynamo_roller_mei",
+        "bedrock_identifier": "splatoon:dynamo_roller_mei",
+        "display_name": "ダイナモローラー冥",
+        "bedrock_options": {
+          "icon": "splatoon_dynamo_roller_mei",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/e_liter_4k",
+        "bedrock_identifier": "splatoon:e_liter_4k",
+        "display_name": "リッター4K",
+        "bedrock_options": {
+          "icon": "splatoon_e_liter_4k",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/e_liter_4k_scope",
+        "bedrock_identifier": "splatoon:e_liter_4k_scope",
+        "display_name": "4Kスコープ",
+        "bedrock_options": {
+          "icon": "splatoon_e_liter_4k_scope",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/enperry_splat_dualies",
+        "bedrock_identifier": "splatoon:enperry_splat_dualies",
+        "display_name": "スプラマニューバーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_enperry_splat_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/explosher",
+        "bedrock_identifier": "splatoon:explosher",
+        "display_name": "エクスプロッシャー",
+        "bedrock_options": {
+          "icon": "splatoon_explosher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/flingza_roller",
+        "bedrock_identifier": "splatoon:flingza_roller",
+        "display_name": "ヴァリアブルローラー",
+        "bedrock_options": {
+          "icon": "splatoon_flingza_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/foil_flingza_roller",
+        "bedrock_identifier": "splatoon:foil_flingza_roller",
+        "display_name": "ヴァリアブルローラーフォイル",
+        "bedrock_options": {
+          "icon": "splatoon_foil_flingza_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/foil_squeezer",
+        "bedrock_identifier": "splatoon:foil_squeezer",
+        "display_name": "ボトルガイザーフォイル",
+        "bedrock_options": {
+          "icon": "splatoon_foil_squeezer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/forge_splattershot_pro",
+        "bedrock_identifier": "splatoon:forge_splattershot_pro",
+        "display_name": "プライムシューターコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_forge_splattershot_pro",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/glooga_dualies",
+        "bedrock_identifier": "splatoon:glooga_dualies",
+        "display_name": "ケルビン525",
+        "bedrock_options": {
+          "icon": "splatoon_glooga_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/glooga_dualies_deco",
+        "bedrock_identifier": "splatoon:glooga_dualies_deco",
+        "display_name": "ケルビン525デコ",
+        "bedrock_options": {
+          "icon": "splatoon_glooga_dualies_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/gold_dynamo_roller",
+        "bedrock_identifier": "splatoon:gold_dynamo_roller",
+        "display_name": "ダイナモローラーテスラ",
+        "bedrock_options": {
+          "icon": "splatoon_gold_dynamo_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/goo_tuber",
+        "bedrock_identifier": "splatoon:goo_tuber",
+        "display_name": "ソイチューバー",
+        "bedrock_options": {
+          "icon": "splatoon_goo_tuber",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_blaster",
+        "bedrock_identifier": "splatoon:grizzco_blaster",
+        "display_name": "クマサン印のブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_brella",
+        "bedrock_identifier": "splatoon:grizzco_brella",
+        "display_name": "クマサン印のシェルター",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_charger",
+        "bedrock_identifier": "splatoon:grizzco_charger",
+        "display_name": "クマサン印のチャージャー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_charger",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_dualies",
+        "bedrock_identifier": "splatoon:grizzco_dualies",
+        "display_name": "クマサン印のマニューバー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_roller",
+        "bedrock_identifier": "splatoon:grizzco_roller",
+        "display_name": "クマサン印のローラー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_slosher",
+        "bedrock_identifier": "splatoon:grizzco_slosher",
+        "display_name": "クマサン印のスロッシャー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_slosher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_splatana",
+        "bedrock_identifier": "splatoon:grizzco_splatana",
+        "display_name": "クマサン印のワイパー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_splatana",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/grizzco_stringer",
+        "bedrock_identifier": "splatoon:grizzco_stringer",
+        "display_name": "クマサン印のストリンガー",
+        "bedrock_options": {
+          "icon": "splatoon_grizzco_stringer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/h3_nozzlenose",
+        "bedrock_identifier": "splatoon:h3_nozzlenose",
+        "display_name": "H3リールガン",
+        "bedrock_options": {
+          "icon": "splatoon_h3_nozzlenose",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/h3_nozzlenose_d",
+        "bedrock_identifier": "splatoon:h3_nozzlenose_d",
+        "display_name": "H3リールガンD",
+        "bedrock_options": {
+          "icon": "splatoon_h3_nozzlenose_d",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/h3_nozzlenose_snak",
+        "bedrock_identifier": "splatoon:h3_nozzlenose_snak",
+        "display_name": "H3リールガンSNAK",
+        "bedrock_options": {
+          "icon": "splatoon_h3_nozzlenose_snak",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/heavy_edit_splatling",
+        "bedrock_identifier": "splatoon:heavy_edit_splatling",
+        "display_name": "イグザミナー",
+        "bedrock_options": {
+          "icon": "splatoon_heavy_edit_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/heavy_edit_splatling_nouveau",
+        "bedrock_identifier": "splatoon:heavy_edit_splatling_nouveau",
+        "display_name": "イグザミナー・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_heavy_edit_splatling_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/heavy_splatling",
+        "bedrock_identifier": "splatoon:heavy_splatling",
+        "display_name": "バレルスピナー",
+        "bedrock_options": {
+          "icon": "splatoon_heavy_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/heavy_splatling_deco",
+        "bedrock_identifier": "splatoon:heavy_splatling_deco",
+        "display_name": "バレルスピナーデコ",
+        "bedrock_options": {
+          "icon": "splatoon_heavy_splatling_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/hero_shot_replica",
+        "bedrock_identifier": "splatoon:hero_shot_replica",
+        "display_name": "ヒーローシューター レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_hero_shot_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/hydra_splatling",
+        "bedrock_identifier": "splatoon:hydra_splatling",
+        "display_name": "ハイドラント",
+        "bedrock_options": {
+          "icon": "splatoon_hydra_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/hydra_splatling_atsu",
+        "bedrock_identifier": "splatoon:hydra_splatling_atsu",
+        "display_name": "ハイドラント圧",
+        "bedrock_options": {
+          "icon": "splatoon_hydra_splatling_atsu",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/inkbrush",
+        "bedrock_identifier": "splatoon:inkbrush",
+        "display_name": "パブロ",
+        "bedrock_options": {
+          "icon": "splatoon_inkbrush",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/inkbrush_nouveau",
+        "bedrock_identifier": "splatoon:inkbrush_nouveau",
+        "display_name": "パブロ・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_inkbrush_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/inkline_tri_stringer",
+        "bedrock_identifier": "splatoon:inkline_tri_stringer",
+        "display_name": "トライストリンガーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_inkline_tri_stringer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/jet_squelcher",
+        "bedrock_identifier": "splatoon:jet_squelcher",
+        "display_name": "ジェットスイーパー",
+        "bedrock_options": {
+          "icon": "splatoon_jet_squelcher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/jet_squelcher_cobr",
+        "bedrock_identifier": "splatoon:jet_squelcher_cobr",
+        "display_name": "ジェットスイーパーCOBR",
+        "bedrock_options": {
+          "icon": "splatoon_jet_squelcher_cobr",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/krak_on_splat_roller",
+        "bedrock_identifier": "splatoon:krak_on_splat_roller",
+        "display_name": "スプラローラーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_krak_on_splat_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/l3_nozzlenose",
+        "bedrock_identifier": "splatoon:l3_nozzlenose",
+        "display_name": "L3リールガン",
+        "bedrock_options": {
+          "icon": "splatoon_l3_nozzlenose",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/l3_nozzlenose_d",
+        "bedrock_identifier": "splatoon:l3_nozzlenose_d",
+        "display_name": "L3リールガンD",
+        "bedrock_options": {
+          "icon": "splatoon_l3_nozzlenose_d",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/l3_nozzlenose_haku",
+        "bedrock_identifier": "splatoon:l3_nozzlenose_haku",
+        "display_name": "L3リールガン箔",
+        "bedrock_options": {
+          "icon": "splatoon_l3_nozzlenose_haku",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/light_tetra_dualies",
+        "bedrock_identifier": "splatoon:light_tetra_dualies",
+        "display_name": "クアッドホッパーホワイト",
+        "bedrock_options": {
+          "icon": "splatoon_light_tetra_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/luna_blaster",
+        "bedrock_identifier": "splatoon:luna_blaster",
+        "display_name": "ノヴァブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_luna_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/luna_blaster_neo",
+        "bedrock_identifier": "splatoon:luna_blaster_neo",
+        "display_name": "ノヴァブラスターネオ",
+        "bedrock_options": {
+          "icon": "splatoon_luna_blaster_neo",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/mini_splatling",
+        "bedrock_identifier": "splatoon:mini_splatling",
+        "display_name": "スプラスピナー",
+        "bedrock_options": {
+          "icon": "splatoon_mini_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/mini_splatling_pytn",
+        "bedrock_identifier": "splatoon:mini_splatling_pytn",
+        "display_name": "スプラスピナーPYTN",
+        "bedrock_options": {
+          "icon": "splatoon_mini_splatling_pytn",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/mint_decavitator",
+        "bedrock_identifier": "splatoon:mint_decavitator",
+        "display_name": "デンタルワイパーミント",
+        "bedrock_options": {
+          "icon": "splatoon_mint_decavitator",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/n_zap85",
+        "bedrock_identifier": "splatoon:n_zap85",
+        "display_name": "N-ZAP85",
+        "bedrock_options": {
+          "icon": "splatoon_n_zap85",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/n_zap89",
+        "bedrock_identifier": "splatoon:n_zap89",
+        "display_name": "N-ZAP89",
+        "bedrock_options": {
+          "icon": "splatoon_n_zap89",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/nautilus_47",
+        "bedrock_identifier": "splatoon:nautilus_47",
+        "display_name": "ノーチラス47",
+        "bedrock_options": {
+          "icon": "splatoon_nautilus_47",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/nautilus_79",
+        "bedrock_identifier": "splatoon:nautilus_79",
+        "display_name": "ノーチラス79",
+        "bedrock_options": {
+          "icon": "splatoon_nautilus_79",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/neo_splash_o_matic",
+        "bedrock_identifier": "splatoon:neo_splash_o_matic",
+        "display_name": "シャープマーカーネオ",
+        "bedrock_options": {
+          "icon": "splatoon_neo_splash_o_matic",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/neo_sploosh_o_matic",
+        "bedrock_identifier": "splatoon:neo_sploosh_o_matic",
+        "display_name": "ボールドマーカーネオ",
+        "bedrock_options": {
+          "icon": "splatoon_neo_sploosh_o_matic",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/new_squiffer",
+        "bedrock_identifier": "splatoon:new_squiffer",
+        "display_name": "スクイックリンβ",
+        "bedrock_options": {
+          "icon": "splatoon_new_squiffer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_shot_replica",
+        "bedrock_identifier": "splatoon:octo_shot_replica",
+        "display_name": "オクタシューター レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_shot_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octobrush",
+        "bedrock_identifier": "splatoon:octobrush",
+        "display_name": "ホクサイ",
+        "bedrock_options": {
+          "icon": "splatoon_octobrush",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octobrush_nouveau",
+        "bedrock_identifier": "splatoon:octobrush_nouveau",
+        "display_name": "ホクサイ・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_octobrush_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octobrush_sui",
+        "bedrock_identifier": "splatoon:octobrush_sui",
+        "display_name": "ホクサイ彗",
+        "bedrock_options": {
+          "icon": "splatoon_octobrush_sui",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_blaster_replica",
+        "bedrock_identifier": "splatoon:order_blaster_replica",
+        "display_name": "オーダーブラスター レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_blaster_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_brella_replica",
+        "bedrock_identifier": "splatoon:order_brella_replica",
+        "display_name": "オーダーシェルター レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_brella_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_charger_replica",
+        "bedrock_identifier": "splatoon:order_charger_replica",
+        "display_name": "オーダーチャージャー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_charger_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_dualie_replicas",
+        "bedrock_identifier": "splatoon:order_dualie_replicas",
+        "display_name": "オーダーマニューバー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_dualie_replicas",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_roller_replica",
+        "bedrock_identifier": "splatoon:order_roller_replica",
+        "display_name": "オーダーローラー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_roller_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_shot_replica",
+        "bedrock_identifier": "splatoon:order_shot_replica",
+        "display_name": "オーダーシューター レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_shot_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_slosher_replica",
+        "bedrock_identifier": "splatoon:order_slosher_replica",
+        "display_name": "オーダースロッシャー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_slosher_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_splatana_replica",
+        "bedrock_identifier": "splatoon:order_splatana_replica",
+        "display_name": "オーダーワイパー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_splatana_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_splatling_replica",
+        "bedrock_identifier": "splatoon:order_splatling_replica",
+        "display_name": "オーダースピナー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_splatling_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/order_stringer_replica",
+        "bedrock_identifier": "splatoon:order_stringer_replica",
+        "display_name": "オーダーストリンガー レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_order_stringer_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/orderbrush_replica",
+        "bedrock_identifier": "splatoon:orderbrush_replica",
+        "display_name": "オーダーブラシ レプリカ",
+        "bedrock_options": {
+          "icon": "splatoon_orderbrush_replica",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/painbrush",
+        "bedrock_identifier": "splatoon:painbrush",
+        "display_name": "フィンセント",
+        "bedrock_options": {
+          "icon": "splatoon_painbrush",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/painbrush_brnz",
+        "bedrock_identifier": "splatoon:painbrush_brnz",
+        "display_name": "フィンセントBRNZ",
+        "bedrock_options": {
+          "icon": "splatoon_painbrush_brnz",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/painbrush_nouveau",
+        "bedrock_identifier": "splatoon:painbrush_nouveau",
+        "display_name": "フィンセント・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_painbrush_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/range_blaster",
+        "bedrock_identifier": "splatoon:range_blaster",
+        "display_name": "ロングブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_range_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/rapid_blaster",
+        "bedrock_identifier": "splatoon:rapid_blaster",
+        "display_name": "ラピッドブラスター",
+        "bedrock_options": {
+          "icon": "splatoon_rapid_blaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/rapid_blaster_deco",
+        "bedrock_identifier": "splatoon:rapid_blaster_deco",
+        "display_name": "ラピッドブラスターデコ",
+        "bedrock_options": {
+          "icon": "splatoon_rapid_blaster_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/rapid_blaster_pro",
+        "bedrock_identifier": "splatoon:rapid_blaster_pro",
+        "display_name": "Rブラスターエリート",
+        "bedrock_options": {
+          "icon": "splatoon_rapid_blaster_pro",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/rapid_blaster_pro_deco",
+        "bedrock_identifier": "splatoon:rapid_blaster_pro_deco",
+        "display_name": "Rブラスターエリートデコ",
+        "bedrock_options": {
+          "icon": "splatoon_rapid_blaster_pro_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/rapid_blaster_pro_wntr",
+        "bedrock_identifier": "splatoon:rapid_blaster_pro_wntr",
+        "display_name": "RブラスターエリートWNTR",
+        "bedrock_options": {
+          "icon": "splatoon_rapid_blaster_pro_wntr",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/recycled_brella_24_mk1",
+        "bedrock_identifier": "splatoon:recycled_brella_24_mk1",
+        "display_name": "24式張替傘・甲",
+        "bedrock_options": {
+          "icon": "splatoon_recycled_brella_24_mk1",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/recycled_brella_24_mk2",
+        "bedrock_identifier": "splatoon:recycled_brella_24_mk2",
+        "display_name": "24式張替傘・乙",
+        "bedrock_options": {
+          "icon": "splatoon_recycled_brella_24_mk2",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/reef_lux_450",
+        "bedrock_identifier": "splatoon:reef_lux_450",
+        "display_name": "LACT-450",
+        "bedrock_options": {
+          "icon": "splatoon_reef_lux_450",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/reef_lux_450_deco",
+        "bedrock_identifier": "splatoon:reef_lux_450_deco",
+        "display_name": "LACT-450デコ",
+        "bedrock_options": {
+          "icon": "splatoon_reef_lux_450_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/reef_lux_450_milk",
+        "bedrock_identifier": "splatoon:reef_lux_450_milk",
+        "display_name": "LACT-450MILK",
+        "bedrock_options": {
+          "icon": "splatoon_reef_lux_450_milk",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/s_blast91",
+        "bedrock_identifier": "splatoon:s_blast91",
+        "display_name": "S-BLAST91",
+        "bedrock_options": {
+          "icon": "splatoon_s_blast91",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/s_blast92",
+        "bedrock_identifier": "splatoon:s_blast92",
+        "display_name": "S-BLAST92",
+        "bedrock_options": {
+          "icon": "splatoon_s_blast92",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/slosher",
+        "bedrock_identifier": "splatoon:slosher",
+        "display_name": "バケットスロッシャー",
+        "bedrock_options": {
+          "icon": "splatoon_slosher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/slosher_deco",
+        "bedrock_identifier": "splatoon:slosher_deco",
+        "display_name": "バケットスロッシャーデコ",
+        "bedrock_options": {
+          "icon": "splatoon_slosher_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sloshing_machine",
+        "bedrock_identifier": "splatoon:sloshing_machine",
+        "display_name": "スクリュースロッシャー",
+        "bedrock_options": {
+          "icon": "splatoon_sloshing_machine",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sloshing_machine_neo",
+        "bedrock_identifier": "splatoon:sloshing_machine_neo",
+        "display_name": "スクリュースロッシャーネオ",
+        "bedrock_options": {
+          "icon": "splatoon_sloshing_machine_neo",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/snipewriter_5b",
+        "bedrock_identifier": "splatoon:snipewriter_5b",
+        "display_name": "R-PEN/5B",
+        "bedrock_options": {
+          "icon": "splatoon_snipewriter_5b",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/snipewriter_5h",
+        "bedrock_identifier": "splatoon:snipewriter_5h",
+        "display_name": "R-PEN/5H",
+        "bedrock_options": {
+          "icon": "splatoon_snipewriter_5h",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sorella_brella",
+        "bedrock_identifier": "splatoon:sorella_brella",
+        "display_name": "パラシェルターソレーラ",
+        "bedrock_options": {
+          "icon": "splatoon_sorella_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_big_bubbler",
+        "bedrock_identifier": "splatoon:sp_big_bubbler",
+        "display_name": "グレートバリア",
+        "bedrock_options": {
+          "icon": "splatoon_sp_big_bubbler",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_booyah_bomb",
+        "bedrock_identifier": "splatoon:sp_booyah_bomb",
+        "display_name": "ナイスダマ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_booyah_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_crab_tank",
+        "bedrock_identifier": "splatoon:sp_crab_tank",
+        "display_name": "カニタンク",
+        "bedrock_options": {
+          "icon": "splatoon_sp_crab_tank",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_ink_storm",
+        "bedrock_identifier": "splatoon:sp_ink_storm",
+        "display_name": "アメフラシ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_ink_storm",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_ink_vac",
+        "bedrock_identifier": "splatoon:sp_ink_vac",
+        "display_name": "キューインキ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_ink_vac",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_inkjet",
+        "bedrock_identifier": "splatoon:sp_inkjet",
+        "display_name": "ジェットパック",
+        "bedrock_options": {
+          "icon": "splatoon_sp_inkjet",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_killer_wail_51",
+        "bedrock_identifier": "splatoon:sp_killer_wail_51",
+        "display_name": "メガホンレーザー5.1ch",
+        "bedrock_options": {
+          "icon": "splatoon_sp_killer_wail_51",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_kraken_royale",
+        "bedrock_identifier": "splatoon:sp_kraken_royale",
+        "display_name": "テイオウイカ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_kraken_royale",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_reefslider",
+        "bedrock_identifier": "splatoon:sp_reefslider",
+        "display_name": "サメライド",
+        "bedrock_options": {
+          "icon": "splatoon_sp_reefslider",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_splattercolor_screen",
+        "bedrock_identifier": "splatoon:sp_splattercolor_screen",
+        "display_name": "スミナガシート",
+        "bedrock_options": {
+          "icon": "splatoon_sp_splattercolor_screen",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_super_chump",
+        "bedrock_identifier": "splatoon:sp_super_chump",
+        "display_name": "デコイチラシ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_super_chump",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_tacticooler",
+        "bedrock_identifier": "splatoon:sp_tacticooler",
+        "display_name": "エナジースタンド",
+        "bedrock_options": {
+          "icon": "splatoon_sp_tacticooler",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_tenta_missiles",
+        "bedrock_identifier": "splatoon:sp_tenta_missiles",
+        "display_name": "マルチミサイル",
+        "bedrock_options": {
+          "icon": "splatoon_sp_tenta_missiles",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_triple_inkstrike",
+        "bedrock_identifier": "splatoon:sp_triple_inkstrike",
+        "display_name": "トリプルトルネード",
+        "bedrock_options": {
+          "icon": "splatoon_sp_triple_inkstrike",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_triple_splashdown",
+        "bedrock_identifier": "splatoon:sp_triple_splashdown",
+        "display_name": "ウルトラチャクチ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_triple_splashdown",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_trizooka",
+        "bedrock_identifier": "splatoon:sp_trizooka",
+        "display_name": "ウルトラショット",
+        "bedrock_options": {
+          "icon": "splatoon_sp_trizooka",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_ultra_stamp",
+        "bedrock_identifier": "splatoon:sp_ultra_stamp",
+        "display_name": "ウルトラハンコ",
+        "bedrock_options": {
+          "icon": "splatoon_sp_ultra_stamp",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_wave_breaker",
+        "bedrock_identifier": "splatoon:sp_wave_breaker",
+        "display_name": "ホップソナー",
+        "bedrock_options": {
+          "icon": "splatoon_sp_wave_breaker",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sp_zipcaster",
+        "bedrock_identifier": "splatoon:sp_zipcaster",
+        "display_name": "ショクワンダー",
+        "bedrock_options": {
+          "icon": "splatoon_sp_zipcaster",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splash_o_matic",
+        "bedrock_identifier": "splatoon:splash_o_matic",
+        "display_name": "シャープマーカー",
+        "bedrock_options": {
+          "icon": "splatoon_splash_o_matic",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splash_o_matic_geck",
+        "bedrock_identifier": "splatoon:splash_o_matic_geck",
+        "display_name": "シャープマーカーGECK",
+        "bedrock_options": {
+          "icon": "splatoon_splash_o_matic_geck",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_brella",
+        "bedrock_identifier": "splatoon:splat_brella",
+        "display_name": "パラシェルター",
+        "bedrock_options": {
+          "icon": "splatoon_splat_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_charger",
+        "bedrock_identifier": "splatoon:splat_charger",
+        "display_name": "スプラチャージャー",
+        "bedrock_options": {
+          "icon": "splatoon_splat_charger",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_charger_frst",
+        "bedrock_identifier": "splatoon:splat_charger_frst",
+        "display_name": "スプラチャージャーFRST",
+        "bedrock_options": {
+          "icon": "splatoon_splat_charger_frst",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_dualies",
+        "bedrock_identifier": "splatoon:splat_dualies",
+        "display_name": "スプラマニューバー",
+        "bedrock_options": {
+          "icon": "splatoon_splat_dualies",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_dualies_you",
+        "bedrock_identifier": "splatoon:splat_dualies_you",
+        "display_name": "スプラマニューバー耀",
+        "bedrock_options": {
+          "icon": "splatoon_splat_dualies_you",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splat_roller",
+        "bedrock_identifier": "splatoon:splat_roller",
+        "display_name": "スプラローラー",
+        "bedrock_options": {
+          "icon": "splatoon_splat_roller",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_stamper",
+        "bedrock_identifier": "splatoon:splatana_stamper",
+        "display_name": "ジムワイパー",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_stamper",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_stamper_fuu",
+        "bedrock_identifier": "splatoon:splatana_stamper_fuu",
+        "display_name": "ジムワイパー封",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_stamper_fuu",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_stamper_nouveau",
+        "bedrock_identifier": "splatoon:splatana_stamper_nouveau",
+        "display_name": "ジムワイパー・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_stamper_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_wiper",
+        "bedrock_identifier": "splatoon:splatana_wiper",
+        "display_name": "ドライブワイパー",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_wiper",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_wiper_deco",
+        "bedrock_identifier": "splatoon:splatana_wiper_deco",
+        "display_name": "ドライブワイパーデコ",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_wiper_deco",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatana_wiper_rust",
+        "bedrock_identifier": "splatoon:splatana_wiper_rust",
+        "display_name": "ドライブワイパーRUST",
+        "bedrock_options": {
+          "icon": "splatoon_splatana_wiper_rust",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatterscope",
+        "bedrock_identifier": "splatoon:splatterscope",
+        "display_name": "スプラスコープ",
+        "bedrock_options": {
+          "icon": "splatoon_splatterscope",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splatterscope_frst",
+        "bedrock_identifier": "splatoon:splatterscope_frst",
+        "display_name": "スプラスコープFRST",
+        "bedrock_options": {
+          "icon": "splatoon_splatterscope_frst",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot",
+        "bedrock_identifier": "splatoon:splattershot",
+        "display_name": "スプラシューター",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot_jr",
+        "bedrock_identifier": "splatoon:splattershot_jr",
+        "display_name": "わかばシューター",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot_jr",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot_kou",
+        "bedrock_identifier": "splatoon:splattershot_kou",
+        "display_name": "スプラシューター煌",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot_kou",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot_nova",
+        "bedrock_identifier": "splatoon:splattershot_nova",
+        "display_name": "スペースシューター",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot_nova",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot_pro",
+        "bedrock_identifier": "splatoon:splattershot_pro",
+        "display_name": "プライムシューター",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot_pro",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/splattershot_pro_frzn",
+        "bedrock_identifier": "splatoon:splattershot_pro_frzn",
+        "display_name": "プライムシューターFRZN",
+        "bedrock_options": {
+          "icon": "splatoon_splattershot_pro_frzn",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sploosh_o_matic",
+        "bedrock_identifier": "splatoon:sploosh_o_matic",
+        "display_name": "ボールドマーカー",
+        "bedrock_options": {
+          "icon": "splatoon_sploosh_o_matic",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squeezer",
+        "bedrock_identifier": "splatoon:squeezer",
+        "display_name": "ボトルガイザー",
+        "bedrock_options": {
+          "icon": "splatoon_squeezer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_angle_shooter",
+        "bedrock_identifier": "splatoon:sub_angle_shooter",
+        "display_name": "ラインマーカー",
+        "bedrock_options": {
+          "icon": "splatoon_sub_angle_shooter",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_autobomb",
+        "bedrock_identifier": "splatoon:sub_autobomb",
+        "display_name": "ロボットボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_autobomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_burst_bomb",
+        "bedrock_identifier": "splatoon:sub_burst_bomb",
+        "display_name": "クイックボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_burst_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_curling_bomb",
+        "bedrock_identifier": "splatoon:sub_curling_bomb",
+        "display_name": "カーリングボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_curling_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_fizzy_bomb",
+        "bedrock_identifier": "splatoon:sub_fizzy_bomb",
+        "display_name": "タンサンボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_fizzy_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_ink_mine",
+        "bedrock_identifier": "splatoon:sub_ink_mine",
+        "display_name": "トラップ",
+        "bedrock_options": {
+          "icon": "splatoon_sub_ink_mine",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_point_sensor",
+        "bedrock_identifier": "splatoon:sub_point_sensor",
+        "display_name": "ポイントセンサー",
+        "bedrock_options": {
+          "icon": "splatoon_sub_point_sensor",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_splash_wall",
+        "bedrock_identifier": "splatoon:sub_splash_wall",
+        "display_name": "スプラッシュシールド",
+        "bedrock_options": {
+          "icon": "splatoon_sub_splash_wall",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_splat_bomb",
+        "bedrock_identifier": "splatoon:sub_splat_bomb",
+        "display_name": "スプラッシュボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_splat_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_sprinkler",
+        "bedrock_identifier": "splatoon:sub_sprinkler",
+        "display_name": "スプリンクラー",
+        "bedrock_options": {
+          "icon": "splatoon_sub_sprinkler",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_squid_beakon",
+        "bedrock_identifier": "splatoon:sub_squid_beakon",
+        "display_name": "ジャンプビーコン",
+        "bedrock_options": {
+          "icon": "splatoon_sub_squid_beakon",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_suction_bomb",
+        "bedrock_identifier": "splatoon:sub_suction_bomb",
+        "display_name": "キューバンボム",
+        "bedrock_options": {
+          "icon": "splatoon_sub_suction_bomb",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_torpedo",
+        "bedrock_identifier": "splatoon:sub_torpedo",
+        "display_name": "トーピード",
+        "bedrock_options": {
+          "icon": "splatoon_sub_torpedo",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/sub_toxic_mist",
+        "bedrock_identifier": "splatoon:sub_toxic_mist",
+        "display_name": "ポイズンミスト",
+        "bedrock_options": {
+          "icon": "splatoon_sub_toxic_mist",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tenta_brella",
+        "bedrock_identifier": "splatoon:tenta_brella",
+        "display_name": "キャンピングシェルター",
+        "bedrock_options": {
+          "icon": "splatoon_tenta_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tenta_brella_crem",
+        "bedrock_identifier": "splatoon:tenta_brella_crem",
+        "display_name": "キャンピングシェルターCREM",
+        "bedrock_options": {
+          "icon": "splatoon_tenta_brella_crem",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tenta_sorella_brella",
+        "bedrock_identifier": "splatoon:tenta_sorella_brella",
+        "display_name": "キャンピングシェルターソレーラ",
+        "bedrock_options": {
+          "icon": "splatoon_tenta_sorella_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tentatek_splattershot",
+        "bedrock_identifier": "splatoon:tentatek_splattershot",
+        "display_name": "スプラシューターコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_tentatek_splattershot",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tri_slosher",
+        "bedrock_identifier": "splatoon:tri_slosher",
+        "display_name": "ヒッセン",
+        "bedrock_options": {
+          "icon": "splatoon_tri_slosher",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tri_slosher_ash",
+        "bedrock_identifier": "splatoon:tri_slosher_ash",
+        "display_name": "ヒッセンASH",
+        "bedrock_options": {
+          "icon": "splatoon_tri_slosher_ash",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tri_slosher_nouveau",
+        "bedrock_identifier": "splatoon:tri_slosher_nouveau",
+        "display_name": "ヒッセン・ヒュー",
+        "bedrock_options": {
+          "icon": "splatoon_tri_slosher_nouveau",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tri_stringer",
+        "bedrock_identifier": "splatoon:tri_stringer",
+        "display_name": "トライストリンガー",
+        "bedrock_options": {
+          "icon": "splatoon_tri_stringer",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/tri_stringer_tou",
+        "bedrock_identifier": "splatoon:tri_stringer_tou",
+        "display_name": "トライストリンガー燈",
+        "bedrock_options": {
+          "icon": "splatoon_tri_stringer_tou",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/undercover_brella",
+        "bedrock_identifier": "splatoon:undercover_brella",
+        "display_name": "スパイガジェット",
+        "bedrock_options": {
+          "icon": "splatoon_undercover_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/undercover_brella_ryou",
+        "bedrock_identifier": "splatoon:undercover_brella_ryou",
+        "display_name": "スパイガジェット繚",
+        "bedrock_options": {
+          "icon": "splatoon_undercover_brella_ryou",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/undercover_sorella_brella",
+        "bedrock_identifier": "splatoon:undercover_sorella_brella",
+        "display_name": "スパイガジェットソレーラ",
+        "bedrock_options": {
+          "icon": "splatoon_undercover_sorella_brella",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/wellstring_v",
+        "bedrock_identifier": "splatoon:wellstring_v",
+        "display_name": "フルイドV",
+        "bedrock_options": {
+          "icon": "splatoon_wellstring_v",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/z_f_splat_charger",
+        "bedrock_identifier": "splatoon:z_f_splat_charger",
+        "display_name": "スプラチャージャーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_z_f_splat_charger",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/z_f_splatterscope",
+        "bedrock_identifier": "splatoon:z_f_splatterscope",
+        "display_name": "スプラスコープコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_z_f_splatterscope",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/zink_mini_splatling",
+        "bedrock_identifier": "splatoon:zink_mini_splatling",
+        "display_name": "スプラスピナーコラボ",
+        "bedrock_options": {
+          "icon": "splatoon_zink_mini_splatling",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      }
+    ]
+  }
+}

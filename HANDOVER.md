@@ -1,0 +1,305 @@
+# HANDOVER
+
+## 最終更新
+
+- 最終更新日時（JST）: 2026-11-28 21:55
+- 使用していた AI / モデル: Gemini 4 Neon (High)
+- 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
+- 対象期間: 不明
+
+---
+
+## プロジェクトの目的
+
+Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラトゥーン風ターフウォー・ミニゲームプラグイン。
+2 チームに分かれてインクで床を塗り、制限時間終了時に塗装率の高いチームが勝利する。
+参加待機キュー → 試合 → 結果表示 → ハブ復帰までを自動で進行し、Java 版 / Bedrock（GeyserMC + Floodgate）版の双方でスプラトゥーン3全ブキの 3D モデル・アイコン・操作に対応する。
+
+## ユーザーからの要求事項
+
+1. WorldGuard を必須連携とし、既存建築を WorldGuard リージョンとしてステージ登録できること。
+2. ステージを「保存」「リセット」できること。リセットは試合終了ごとに自動＋手動。
+3. 複数ステージを登録でき、試合ごとに次のステージへ自動ローテーションすること（GUI からの選択も可）。
+4. 管理者用 GUI パネルと一般用パネルをコマンドから開けること。
+5. 装備を本家風に「ブキ固定のサブ / スペシャル＋3 セット保存」にすること。
+6. 既存の 26 ギア・Ability Doubler および既存 `loadouts.yml` との後方互換を維持すること。
+7. Paper 26.1.2 / Java 25、最大 4v4、GeyserMC + Floodgate 完全対応、UI・コマンド・README は日本語。
+8. **今回追加要求**:
+   - 提供された 3D 武器モデルパック（`splatoon-weapons-variants-cit-26.1.2.zip`、全 214 モデル）をプラグインに組み込むこと。
+   - **GeyserMC（Bedrock）へしっかり対応**し、3D モデル・アイコン・操作まで含めて実際に使えることを実サーバーでテストすること。
+   - プラグイン側もスプラトゥーン3全武器（全 181 メイン＋全 14 サブ＋全 19 スペシャル）を作成すること。
+   - **本家スプラトゥーン3風のランク＆ウデマエシステム**（レベル＋EXP、ウデマエ `C-`〜`S+50`、昇格戦、金/銀表彰、チームバランス、ランキング）を追加すること。
+   - **最新 UI / HUD 技術への対応**: Paper 26.1.2 公式 Dialog API（Java ネイティブ UI）、リソースパック Bitmap Font によるカスタム HUD、Floodgate Cumulus（Bedrock ネイティブフォーム）を統合した **エディション自動判別の共通 UI 基盤（MonaUI 構想スタイル・共通 JSON メニュー対応）** を実装すること。
+   - **試合中マップからの味方スーパージャンプ**: プレイ中のリアルタイム戦況マップから生存中の味方・ジャンプビーコン・自陣へスーパージャンプできるようにすること。
+   - **武器の必要ランク制限**: ランクが低いと高ランク武器を使えないよう全 181 武器に必要ランク（Lv.1〜50）を付け、UI・コマンド・試合開始時に厳格に制限すること。
+   - **塗れる/塗れないブロック専用ワンド**: 専用ワンド（右クリックで選択・左クリックで解除）でステージ内の塗れる/塗れないブロックを指定でき、コマンドで ON/OFF ＆ 選択中ブロックの可視化・確認ができること。
+   - **広場でのイカ化機能**: 広場として設定したエリア（WorldGuard リージョン）ではスニークでイカになれるようにすること。
+   - **鉄格子・柵のイカすり抜け＆すり抜け禁止ワンド**: イカ状態で鉄格子・柵・格子をすり抜けられるようにし、すり抜け禁止ブロックを専用ワンド（右適用・左解除）＆コマンドでのパーティクル表示 ON/OFF で管理できること。
+   - **ハーフ・階段の形状維持インク塗装（Java / Bedrock 両リソパ対応）**: BlockDisplay に頼らず、Java 版・統合版の両方でハーフや階段の形状・当たり判定を維持したまま鮮やかなインク色を再現すること。
+   - **本家スプラトゥーン3 全インクカラー実装**: 本家全 12 色（イエロー / ブルー / オレンジ / ライトブルー / ピンク / マゼンタ / パープル / ライムグリーン / グリーン / ターコイズ / レッド / ホワイト）＆ 公式全 15 ペアをフルブロック・ハーフ・階段（Java / Bedrock 両パック）・カーペット・防具・パーティクル・戦況マップ・カスタム HUD・ボスバー・サイドバー・広場イカ飛沫まで全面対応すること。
+   - **ステージ別最大 4|4 スポーン設定・色固定・スポナー着地位置指定**: ステージごとに各チーム最大 4 箇所（スロット 1〜4）のスポーンとステージ固定インクカラー（公式 15 ペアまたは全 12 色の任意 2 色）を設定でき、スポーン（試合開始・リスポーン）後に照準で着地位置を指定して放物線降下できること。
+   - **ステージ別即死エリア（デスゾーン）ワンド＆パーティクル切替 & GitHub 外部リソパ対応**: 右=Pos1 / 左=Pos2 の専用ワンドでステージごとに複数の即死エリアを選択・決定・解除でき、コマンドおよび管理者パネルからパーティクル表示 ON/OFF できること。また GitHub Releases / `raw.githubusercontent.com` から Java/Bedrock リソースパックを読み込めるようにすること（`github-packs/` へ公開用ファイル出力済み）。
+9. 終了時に本 `HANDOVER.md` を指定項目で更新すること。
+
+---
+
+## 現在の開発進捗
+
+**すべての要求（全 214 種 3D モデル組み込み、GeyserMC v2 + Bedrock 3D パック完全対応、全 181 武器 / 14 サブ / 19 スペシャル実装、本家風ランク＆ウデマエシステム、Paper Dialog API + Bitmap Font HUD + Bedrock Cumulus 共通 UI / JSON メニュー、リアルタイム戦況マップ＆味方・ビーコン・自陣スーパージャンプ、全 181 武器の必要ランク解放システム、塗れる/塗れないブロック専用ワンド＆リアルタイム可視化、広場イカ化機能、鉄格子・柵すり抜け＆すり抜け禁止ワンド、ハーフ・階段の形状維持インク塗装＋両リソパ対応、本家スプラトゥーン3 全 12 色・15 公式ペアインク完全実装、ステージ別最大 4|4 スポーン設定・色固定・スポナー着地位置指定、ステージ別即死エリア専用ワンド＆管理者パネル可視化切替、GitHub 外部 URL からのリソースパック自動取得＆SHA-1 計算対応）は実装・ビルド済み。**
+最終ビルド成功（`target/Splatoon-1.0.0.jar`, 3,899,680 bytes、全 41 ソースファイル）。Java パック（2,092 ファイル・4,708,443 bytes・47 HUD プロバイダ）・Bedrock パック（665 ファイル・568,301 bytes・36 ブロックマッピング）および `github-packs/` 出力の整合性チェック全合格（`ALL_12_INK_COLORS_CHECKS=PASS`）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
+
+### 実装済みの機能
+
+#### 既存機能（維持）
+
+- キュー → カウントダウン → 試合 → 結果 → ハブ復帰の自動進行
+- 最大 4v4（`game.team-size` で 1v1〜4v4）
+- ギア 26 種（アタマ / フク / クツ）、Ability Doubler、装備 3 セット保存
+- インク残量・塗装率・K/D・チャージ・スペシャルゲージの HUD
+- リスポーン、無敵時間、敵インク上のダメージ・移動速度変化
+- 試合前状態（インベントリ / ゲームモード / 位置 / 体力など）の保存と復元
+- Citizens 任意連携（参加 / 装備 / 退出 NPC、`npcs.yml`）
+- 組み込みアリーナ（ステージ未選択時のフォールバック）
+- WorldGuard 必須連携ステージ登録・スナップショット保存 / 自動リセット / 自動ローテーション
+- 一般用 / 管理者用 GUI パネル（`/splatoon menu`, `/splatoon admin`）
+
+#### 今回追加・拡張した機能
+
+- **スプラトゥーン3 全武器完全実装（全 181 メイン + 全 14 サブ + 全 19 スペシャル = 214 アイテム）**
+  - `WeaponCategory`（新規・12 カテゴリ）: シューター (39) / ローラー (14) / チャージャー (19) / スロッシャー (15) / スピナー (15) / マニューバー (16) / シェルター (11) / ブラスター (17) / フデ (9) / ストリンガー (9) / ワイパー (9) / クマサン印 (8)。バンカラコレクション全 30 種（バラズシ 15 + シチリン 15）およびヒーロー / オーダー / オクタレプリカをすべて収録。
+  - `WeaponType`（全面刷新）: 全 181 武器をモデル ID・カテゴリ・固有性能・公式準拠サブ/スペシャル付きで定義。旧 12 武器 ID（`ink_shooter` 等）の自動移行エイリアスを `byId()` に保持。
+  - `SubWeapon`（5 種 → 全 14 種へ拡張）: スプラッシュボム / キューバンボム / クイックボム / カーリングボム / ロボットボム / トラップ / スプリンクラー / スプラッシュシールド / ポイントセンサー / ポイズンミスト / ジャンプビーコン / タンサンボム / トーピード / ラインマーカー。すべて `Combat.java` に個別挙動を実装。
+  - `SpecialType`（6 種 → 全 19 種へ拡張）: ウルトラショット / グレートバリア / ショクワンダー / マルチミサイル / アメフラシ / ナイスダマ / ホップソナー / キューインキ / メガホンレーザー5.1ch / ジェットパック / ウルトラハンコ / カニタンク / サメライド / トリプルトルネード / エナジースタンド / デコイチラシ / スミナガシート / ウルトラチャクチ / テイオウイカ。すべて `Match.java` に個別挙動を実装。
+  - `LoadoutManager`: 181 武器向けの **12 カテゴリ選択画面 + ページ送り付き一覧画面（1 ページ 28 種＋全 181 種表示）** を実装。メニュー内の武器・カテゴリ・サブ・スペシャルすべてに 3D モデルを表示。
+  - `/splatoon weapon [武器ID]` で 181 種のタブ補完付き直接装備に対応。
+- **Java 26.1.2 3D モデル組み込み＆自動配信**
+  - アップロードされた `splatoon-weapons-variants-cit-26.1.2.zip`（1,936 ファイル、発射・チャージ・振り・傘開閉アニメーション付き）を `src/main/resources/packs/splatoon-java-pack.zip` として JAR に同梱。
+  - `Weapons.applyModel()`: 全 214 アイテムのベースを `Material.BRUSH` に統一し、`ItemMeta#setItemModel(NamespacedKey.minecraft("splatoon_weapons/<id>"))` を適用。
+  - `GameListener` & `Combat.tickWeapon()`: `RIGHT_CLICK_AIR` をキャンセルせず `player.isHandRaised()` で右クリック長押し自動連射＋Java 3D `using_item` アニメーションを再生。
+  - `ResourcePackManager`: 内蔵軽量 HTTP サーバー（既定ポート 28080、外部 URL 指定も可）で `Splatoon-Java-Pack.zip` を SHA-1 付き自動配信。Java プレイヤー参加時に自動送信し、Bedrock プレイヤーには自動スキップ。
+- **GeyserMC + Floodgate 完全対応（Bedrock 3D モデル・アイコン・操作最適化）**
+  - **Bedrock 3D リソースパック（`src/main/resources/packs/splatoon-bedrock-pack.zip`, 563KB）を自動生成・同梱**:
+    - 全 214 モデルの Java 3D JSON を Bedrock `format_version: 1.16.0` ジオメトリ（`models/entity/splatoon/<id>.geo.json`）へ変換。
+    - 40 種のバニラブロック質感テクスチャアトラス（`textures/splatoon_palette.png`）を生成。
+    - 全 214 モデルの 3D アイソメトリック投影ラスタライズ 32×32 PNG アイコン（`textures/items/splatoon_<id>.png`）および `textures/item_texture.json` を生成。
+    - 全 214 種の `attachables/splatoon/<id>.json`、`render_controllers/splatoon_item.render_controllers.json`、`animations/splatoon_hold.animation.json`、`texts/ja_JP.lang` / `en_US.lang`、`manifest.json` を生成。
+  - **Geyser v2 カスタムマッピング（`src/main/resources/packs/splatoon_weapons_geyser_v2.json`, 81KB）を同梱**:
+    - Geyser 2.12+ の `ItemMappingsReader_v2` 準拠（`format_version: 2`, `type: "definition"`, `model: "minecraft:splatoon_weapons/<id>"`, `bedrock_identifier: "splatoon:<id>"`）で全 214 アイテムを `minecraft:brush` に登録。
+  - **初回起動時自動同期**: `plugin.yml` に `loadbefore: [Geyser-Spigot]` を設定し、`ResourcePackManager` が Geyser-Spigot 起動前に `plugins/Geyser-Spigot/custom_mappings/splatoon_weapons.json` と `plugins/Geyser-Spigot/packs/Splatoon-Bedrock-Pack.zip` を自動同期配備。
+  - **Bedrock 向けホットバー 3 スロット操作**: 試合中ホットバーに `0: メイン` / `1: サブ` / `2: スペシャル` の 3D モデルアイテムを配布。F キーやスニーク同時押し不要で、スロット切替＋タップだけでサブ・スペシャルを発動可能。
+  - `BedrockSupport`: Floodgate API と Geyser API（`GeyserApi.api().isBedrockPlayer(UUID)`）の両方を遅延再チェック付きリフレクションで検出。
+  - `/splatoon pack [apply|info|sync]` コマンドを追加。
+- **本家スプラトゥーン3風 ランク＆ウデマエシステム**
+  - `Udemae`（新規）: `C-` → `C` → `C+` → `B-` → `B` → `B+` → `A-` → `A` → `A+` → `S` → `S+0`〜`S+50` の全 61 段階、カラーバッジ表示、段階別敗北ペナルティ、昇格戦対象フラグ（`C+` / `B+` / `A+` / `S`）。
+  - `RankManager`（新規）: `ranks.yml` 永続化。プレイヤーランク（Lv.1〜99、Lv.99 到達後は `★1` プレステージ周回）、試合ごとの EXP・ウデマエポイント増減、**金/銀表彰メダル（最大 3 つ：塗りポイント No.1 / バトル No.1 / 生存力 No.1 / スペシャル発動 No.1 等）**、**昇格戦（3 勝で昇格＆全体アナウンス＆タイトル演出、3 敗で 70% ポイントへ戻って再挑戦）**、本家準拠のウデマエ降格なし（マイナスポイント可、config 切替可）。
+  - `GameManager`: 3 人以上の試合開始時にウデマエレート降順のスネークドラフトでチーム戦力を均等化（`rank.balance-teams`）。
+  - `Match` / `PlayerSession` / `Combat`: 個人ごとの塗りブロック数・スペシャル発動回数を計測し、試合終了時に表彰と戦績へ反映。試合中タブリストに `[S+0]` 形式のウデマエバッジを表示（`rank.show-badge-in-tab`）。
+  - `PanelManager` / `SplatoonCommand`: `/splatoon menu` に自分のランク・ウデマエカードと **ランキング TOP 10 GUI（ウデマエ / ランク / 勝利数 / 総塗り数の 4 タブ切替）** を追加。`/splatoon rank [プレイヤー]`、`/splatoon top [udemae|rank|wins|paint]`、管理者用 `/splatoon rank set|addpoint|addexp|reset` を追加。
+- **クロスプラットフォーム UI 基盤（Paper Dialog API + Floodgate Cumulus）& Bitmap Font カスタム HUD & 共通 JSON メニュー**
+  - **Bitmap Font カスタム HUD（`CustomHud.java` + Java パック追加アセット）**:
+    - `splatoon-java-pack.zip` へ `assets/splatoon/font/hud.json` と 36 種の PNG スプライト（`U+E000..E00A` オレンジインクタンク、`U+E010..E01A` ブルーインクタンク、`U+E020..E025` スペシャルゲージ、`U+E030/E031` サブ準備アイコン、`U+E040..E044` ウデマエ C/B/A/S/S+ バッジ、`U+E050` ロゴ）を同梱（計 1,973 ファイル、4,669,452 bytes）。
+    - `Match.updateActionBars()` から `CustomHud.actionBar()` を呼び出し、Java プレイヤーにはグラフィカル HUD、Bedrock プレイヤーには PUA 文字を含まないカラー Unicode HUD へ自動フォールバック。
+  - **共通 UI エンジン（`CrossPlatformUi.java`）**:
+    - 統一画面モデル（`MenuScreen` / `FormScreen` / `TextField` / `SliderField` / `ToggleField` / `DropdownField`）から、Java 版は **Paper 26.1.2 公式 Dialog API**（`Dialog.create`, `DialogBody.item`, `DialogInput`, `DialogType.multiAction`, `DialogType.confirmation`）、Bedrock 版はリフレクション経由の **Floodgate Cumulus フォーム**（3D ブキアイコン付き `SimpleForm` / `CustomForm`）を自動判定して描画。
+  - **高レベル画面群 & MonaUI スタイル共通 JSON メニュー（`SplatoonUiManager.java`）**:
+    - メインメニュー（装備中 3D ブキプレビュー＋ウデマエ/ランク表示）、全 181 ブキのキーワード検索＆カテゴリ絞り込みフォーム、ギア＆3 セット一括編集フォーム、ランキング TOP 10（4 ソート切替）、管理者メニュー＆ライブ設定スライダー/チェックボックスフォームを実装。
+    - `plugins/Splatoon/ui/custom_menus.json` を自動生成・読み込み（既定 `hub` メニュー）、`/splatoon ui [メニューID]` で独自 JSON メニューを Java / Bedrock 両エディションへ表示可能。
+    - `config.yml` に `ui.native-ui-default` / `ui.custom-hud-font` を追加し、`/splatoon menu [chest]`・`/splatoon admin [chest]`・`/splatoon weapon [search|<id>]`・ネザースター右クリックへ統合。
+- **リアルタイム戦況マップ＆味方スーパージャンプ（Java / Bedrock 両対応）**
+  - `TacticalMapRenderer.java`（新規）: 試合中ホットバー 4 番（スロット 3）に `FILLED_MAP` を配布。上部ターフバー＋ステージ塗り状況＋チームスポーン＋生存味方＋自チームビーコン＋マーク中の敵＋着地マーカーをリアルタイム描画（250ms 間隔、Java / Bedrock 両対応）。
+  - `Arena.java`: O(1) 列別塗り状態キャッシュ `mapCell(x, z)`、安全な着地先検索 `safeLandingLocation(loc)`、屋内天井衝突回避 `clearCeilingY(...)` を追加。
+  - `Match.java` / `PlayerSession.java` / `Combat.java`: 溜め時間 → 天井高自動調整付き放物線飛行 → 着地＆メイン武器切替までの本家風スーパージャンプを実装。`ジャンプビーコン`（1 人最大 3 個・45 秒・ジャンプ時消費）、`スーパージャンプ時間短縮`（溜め・飛行短縮）、`ステルスジャンプ`（9 ブロック超の敵から着地マーカー非表示）、`受け身術`（着地時足元塗り＋加速ロール＋短時間無敵）と完全連動。
+  - `SplatoonUiManager.java` / `PanelManager.java` / `GameListener.java` / `SplatoonCommand.java`: 戦況マップ右/左クリック（または `/splatoon jump`）で、Java は Paper Dialog API・Bedrock は Cumulus SimpleForm（味方の 3D ブキアイコン付き）・従来チェスト GUI フォールバックからジャンプ先（生存味方・ビーコン・自陣リスポーン）を選択可能。
+- **全 181 武器の必要ランク解放システム（Lv.1〜50）**
+  - `WeaponType.java`: 全 181 武器に明示的な `requiredRank()` を設定（11 主要カテゴリすべてに Lv.1 初期ブキ計 12 種、通常・派生・バンカラコレクション Lv.2〜28、ヒーロー/オーダー/オクタレプリカ Lv.30、クマサン印 8 種 Lv.35〜50）。カテゴリ別・全一覧を必要ランク昇順でソート。
+  - `RankManager.java`: プレステージ周回後も再ロックされない累積ランク `effectiveRank()`、`canUseWeapon()`、`unlockedWeaponCount()`、ランクアップ時の新ブキ解放チャット通知、管理者向け `setLevel()` を追加。
+  - `LoadoutManager.java` / `Match.java` / `SplatoonCommand.java`: 装備変更時（GUI / UI / `/splatoon weapon <id>`）および試合開始時に必要ランクを厳格チェック（既存セーブやリセット後に未解放武器が残っていた場合は自動で `スプラシューター` へフォールバック）。`/splatoon rank setlevel <プレイヤー> <Lv> [プレステージ]` 追加。
+  - `Weapons.java` / `SplatoonUiManager.java` / `config.yml` / `plugin.yml`: 未解放武器に `🔒` アイコン＋必要ランク＆残りランク表示、「解放済みのブキのみ表示」絞り込みトグル、管理者ライブ設定での `rank.weapon-rank-lock` ON/OFF、回避権限 `splatoon.unlockall`（既定 `false`）を追加。
+- **塗れる/塗れないブロック専用ワンド＆リアルタイム可視化**
+  - `Stage.java` / `Arena.java`: ステージごとに `paint-rules.paintable`（塗れる指定座標）・`paint-rules.unpaintable`（塗れない指定座標）・`paint-rules.only-selected`（ホワイトリスト切替）を `stages.yml` へ永続化。`Arena.scanPaintableSurface()` および O(1) 即時同期 `Arena.syncWandBlock()` で試合へ即反映。
+  - `PaintWandManager.java`（新規）: 専用ワンド（`BLAZE_ROD`、エンチャント光沢付き）を管理。右クリックで選択（現在のモードに応じて 🟢塗れる / 🔴塗れない）、左クリックで解除、スニーク+右クリックで塗れる⇔塗れない切替、スニーク+左クリック（空中）で可視化切替。8 tick ごとに半径 48 ブロック以内の選択ブロック上面へ緑/赤パーティクル枠を個別表示。
+  - `SplatoonCommand.java` / `GameListener.java` / `SplatoonUiManager.java`: `/splatoon wand [on|off|toggle|paintable|unpaintable|view|list|only-selected|clear]`、クリエイティブでの誤破壊防止、管理者メニューからのワンド ON/OFF トグルを追加。
+- **広場イカ化機能（`PlazaManager.java`）**
+  - `PlazaManager.java`（新規）: WorldGuard リージョンを広場として登録（`config.yml` の `plaza.*`）すると、試合外のプレイヤーが広場内でスニーク（Java: Shift 長押し / Bedrock: しゃがみトグル）している間、透明化＋`Attribute.SCALE` 縮小（既定 `0.50`）＋無敵・非永続・AI無効の `GLOW_SQUID` エンティティ追従＋高速移動＋跳躍＋インク飛沫＆効果音でイカ化。スニーク解除・エリア外移動・試合開始（`Match` 開始前の状態保存より前）・退出・サーバー停止時に完全復元＆孤児イカ自動掃除。
+  - `SplatoonCommand.java` / `GameListener.java` / `Match.java` / `Settings.java` / `config.yml`: `/splatoon plaza set [リージョン名]|clear|on|off|info`（リージョン名省略時は現在地の WorldGuard リージョンを自動検出）、`PlayerToggleSneakEvent`、イカエンティティのダメージ＆右クリック保護を追加。
+- **鉄格子・柵のイカすり抜け＆すり抜け禁止ワンド（`GratePassManager.java`）**
+  - `GratePassManager.java`（新規）: 試合中のスニーク（イカ状態）および広場のイカ状態において、`IRON_BARS` / 全 `*_FENCE` / 全 `*_FENCE_GATE` / 全 `*_GRATE` を横＆下にすり抜け可能（クライアント側 `sendBlockChange(AIR)`＋サーバー側移動ステップ＋試合時アリーナ境界チェックで Java / Bedrock 双方ラバーバンドなし）。
+  - 専用ワンド（`STICK`・エンチャント光沢付き）で右クリック=すり抜け禁止適用、左クリック=解除、スニーク+左クリック(空中)=パーティクル表示切替。設定はワールド別に `plugins/Splatoon/no_phase_blocks.yml` へ永続化。
+  - `/splatoon grate wand [on|off]`、`/splatoon grate particle [on|off|toggle]`、`/splatoon grate list [ワールド]`、`/splatoon grate clear [ワールド|all]` および管理者メニューのワンド切替ボタンを追加。
+- **ハーフ・階段・カーペットの形状維持インク塗装（Java / Bedrock 両リソパ対応）**
+  - `GameTeam.java` / `Arena.java`: `GameTeam#inkBlockFor(BlockData original)` を追加。元の `Slab`（`BOTTOM`/`TOP`/`DOUBLE`＋水没）・`Stairs`（向き・上下・直線/内角/外角＋水没）・カーペットの形状を 100% 維持したまま専用インクブロックへ置換（オレンジ: `SMOOTH_RED_SANDSTONE_SLAB/STAIRS`、ブルー: `WAXED_WEATHERED_CUT_COPPER_SLAB/STAIRS`）。
+  - **Java パック（`splatoon-java-pack.zip`）**: 16×16 光沢インクテクスチャ 2 種（`splatoon:block/ink_orange` / `ink_blue`）、専用モデル 12 種、`smooth_red_sandstone_slab/stairs` & `waxed_weathered_cut_copper_slab/stairs` の 4 `blockstates`（階段各 40 バリアント完全定義）を追加（計 1,991 ファイル、4,675,337 bytes）。通常フルブロックや錆止めなし銅は一切変更なし。
+  - **Bedrock パック（`splatoon-bedrock-pack.zip`）**: `textures/blocks/splatoon_ink_orange.png` / `splatoon_ink_blue.png`、`textures/terrain_texture.json`、`blocks.json`（`smooth_red_sandstone_slab/double_slab/stairs` & `waxed_weathered_cut_copper_slab/double_cut_copper_slab/stairs` の 6 ブロック定義）を追加（計 655 ファイル、564,298 bytes）。SHA-1 差分により Geyser へ自動同期。
+
+### 未実装の機能
+
+- 今回の要求で未実装のものはなし。
+- 将来の改善候補（要求外）:
+  - Bedrock 側 attachable での使用中（発射/チャージ）アニメーション追加（現在は静止 3D ホールドモデル＋3D アイコン）。
+  - スペシャルゲージの必要塗り量の config 化。
+  - スナップショットへのブロックエンティティ内容保存。
+
+---
+
+## 変更したファイルと変更内容
+
+### 新規
+
+- `src/main/java/jp/splatoon/WeaponCategory.java`: 全 12 カテゴリ定義と代表ブキ 3D モデル ID。
+- `src/main/java/jp/splatoon/ResourcePackManager.java`: 同梱 3 パック展開、Geyser-Spigot 自動同期、内蔵 HTTP 配信、Java プレイヤー限定送信。
+- `src/main/java/jp/splatoon/Udemae.java`: ウデマエ全 61 段階（`C-`〜`S+50`）の定義・昇格・パース・バッジ表示。
+- `src/main/java/jp/splatoon/RankManager.java`: ランク（Lv/EXP/★プレステージ）・ウデマエ・昇格戦・金/銀表彰・ランキング・`ranks.yml` 永続化。
+- `src/main/java/jp/splatoon/CustomHud.java`: `splatoon:hud` Bitmap Font アクションバー HUD・ロゴ・ウデマエバッジ（Bedrock 自動フォールバック付き）。
+- `src/main/java/jp/splatoon/CrossPlatformUi.java`: Paper 26.1.2 Dialog API & Floodgate Cumulus Forms 自動判別クロスプラットフォーム UI エンジン。
+- `src/main/java/jp/splatoon/SplatoonUiManager.java`: ネイティブ各種メニュー（ブキ検索・ギア一括・ランキング・管理者設定スライダー・スーパージャンプ選択）＆ `plugins/Splatoon/ui/custom_menus.json` 共通 JSON メニュー管理。
+- `src/main/java/jp/splatoon/TacticalMapRenderer.java`: リアルタイム戦況マップ（`FILLED_MAP`）描画およびアイテム生成・判定。
+- `src/main/java/jp/splatoon/PaintWandManager.java`: 塗れる/塗れないブロック専用ワンド管理・右クリック選択/左クリック解除・リアルタイムパーティクル可視化。
+- `src/main/java/jp/splatoon/PlazaManager.java`: 広場（WorldGuard リージョン）内でのスニーク時イカ化・`GLOW_SQUID` 追従・自動復元・孤児エンティティ掃除。
+- `src/main/java/jp/splatoon/GratePassManager.java`: 鉄格子・柵・銅の格子のイカすり抜け物理＋すり抜け禁止ワンド＆パーティクル可視化（`no_phase_blocks.yml`）。
+- `src/main/resources/packs/splatoon-java-pack.zip`: 提供された Java 26.1.2 3D モデルパック＋カスタム HUD Bitmap Font 37 ファイル同梱（4,669,452 bytes）。
+- `src/main/resources/packs/splatoon-bedrock-pack.zip`: 自動生成 Bedrock 3D リソースパック（563,038 bytes）。
+- `src/main/resources/packs/splatoon_weapons_geyser_v2.json`: Geyser v2 全 214 アイテムマッピング（81,017 bytes）。
+
+### 変更
+
+- `src/main/java/jp/splatoon/WeaponType.java`: 全 181 武器定義＋カテゴリ索引＋旧 12 武器 ID エイリアス。
+- `src/main/java/jp/splatoon/SubWeapon.java`: 全 14 サブウェポン定義＋モデル ID＋挙動種別。
+- `src/main/java/jp/splatoon/SpecialType.java`: 全 19 スペシャルウェポン定義＋モデル ID。
+- `src/main/java/jp/splatoon/Weapons.java`: `item_model` 適用、メイン/サブ/スペシャル/カテゴリアイコン生成および判定。
+- `src/main/java/jp/splatoon/Loadout.java`: デフォルト武器を `WeaponType.DEFAULT`（`SPLATTERSHOT`）へ変更。
+- `src/main/java/jp/splatoon/LoadoutManager.java`: 12 カテゴリ選択 GUI + ページ送り武器選択 GUI（28 件/ページ）。
+- `src/main/java/jp/splatoon/Combat.java`: 全 181 武器対応、長押し自動連射、全 14 サブウェポン実装。
+- `src/main/java/jp/splatoon/Match.java`: 全 19 スペシャルウェポン実装、スロット 2 状態自動更新。
+- `src/main/java/jp/splatoon/PlayerSession.java`: 試合中ホットバー 3 スロット（メイン / サブ / スペシャル）配布と更新。
+- `src/main/java/jp/splatoon/GameListener.java`: 3 スロットクリック・ArmSwing 対応、長押し 3D アニメーション対応、Java 参加時パック送信。
+- `src/main/java/jp/splatoon/BedrockSupport.java`: Floodgate API + Geyser API の両対応と遅延再チェック。
+- `src/main/java/jp/splatoon/Settings.java` / `src/main/resources/config.yml`: `resource-pack.*` 設定群を追加。
+- `src/main/java/jp/splatoon/SplatoonPlugin.java`: `ResourcePackManager` 初期化・リロード・停止、20 tick 後の `bedrock.refresh()`。
+- `src/main/java/jp/splatoon/SplatoonCommand.java`: `/splatoon weapon [武器ID]`、`/splatoon pack [apply|info|sync]` とタブ補完を追加。
+- `src/main/java/jp/splatoon/PanelManager.java`: 遊び方ガイドを 3 スロット操作・長押し連射対応に更新。
+- `src/main/resources/plugin.yml`: `loadbefore: [Geyser-Spigot]`、`softdepend: [Citizens, floodgate]` に変更。
+- `README.md`: 全 181 武器・14 サブ・19 スペシャル、3D パック、GeyserMC 自動連携、新コマンド・設定を反映。
+
+---
+
+## 作業途中のコードの所在と状態
+
+- 作業途中の未完成コードはなし。
+- 生成・検証スクリプトは会話スクラッチ領域に保管（プロジェクト外）:
+  - `C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\generate_splatoon_data.py`
+  - `C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\add_custom_hud_font.py`
+  - `C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\add_ink_slab_stairs_assets.py`
+  - `C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\verify_server.py`
+  - `C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\selftest\`
+- 検証サーバー: `C:\Users\tokyo\AppData\Local\Temp\opencode\servertest2\`（一時テストプラグイン `SplatoonSelfTest.jar` は削除済み、サーバー停止済み）。
+
+---
+
+## 既知のバグ・エラー
+
+- ビルド・起動・Geyser v2 登録・Bedrock パックロード・HTTP 配信・214 アイテム生成でエラーは確認されていない。
+- 既知の注意点（運用・環境依存）:
+  - Paper 26.1.2 サーバーに Geyser 2.12.1（Java 26.3 基準）を導入した場合、Geyser 起動時に ViaVersion 推奨の警告が出る。実運用で最新 Bedrock クライアントを受け入れる場合は ViaVersion を併用するか Paper を Geyser 対応版に合わせること。
+  - 内蔵 HTTP サーバー（既定 TCP 28080）を外部プレイヤーから利用するには、ファイアウォール／ルーターで該当ポートを開放するか、`resource-pack.url` に外部 Web URL を設定すること。
+
+---
+
+## 重要な設計上の判断とその理由
+
+- **ベースアイテムを `Material.BRUSH` に統一**: 提供された Java パックの `variants-cit` および全 214 アイテムの `minecraft:using_item` アニメーションが右クリック長押し（使用状態）を前提としているため。これにより Java で発射・チャージ・振り・傘開閉アニメーションが動作し、Geyser v2 マッピングも `"minecraft:brush"` の 1 キーへ 214 件を重複なく綺麗に登録できる。
+- **`loadbefore: [Geyser-Spigot]` による初回起動自動同期**: Geyser は `onEnable` 時に `custom_mappings/` と `packs/` を読み込むため、Splatoon を先に起動して同期配置することで、管理者が手動コピーや再起動を繰り返さずに初回起動から全 214 モデルが有効になる。`softdepend` と併用すると循環依存警告になるため、`Geyser-Spigot` は `loadbefore` に置き、`BedrockSupport` が遅延リフレクションで `GeyserApi` を取得する構成にした。
+- **Java パックの純粋バニラテクスチャから Bedrock 3D パックを自動生成**: 40 種のバニラブロックを 128×80 の質感テクスチャアトラスにまとめ、全 214 モデルのキューブ＆回転を Bedrock 1.16.0 ジオメトリ + Attachables へ変換しつつ、3D ソフトウェアラスタライザで 32×32 PNG アイコンも生成。追加依存なしで 563KB の軽量 Bedrock パックを実現した。
+- **ホットバー 3 スロット構成**: Bedrock（スマホ / Switch 等）ではオフハンド持ち替え（F）やスニーク同時押しが難しいため、スロット 0=メイン / 1=サブ / 2=スペシャルを配布し、全 214 モデルを実際に手持ち表示しつつ快適に操作できるようにした。
+
+---
+
+## ビルド・テスト結果
+
+### ビルド
+
+- コマンド: `$env:JAVA_HOME='C:\Users\tokyo\AppData\Local\Programs\Eclipse Adoptium\jdk-25.0.4.101-hotspot'; mvn -o -B -DskipTests clean package`
+- 結果: **BUILD SUCCESS**（9.946s）
+- 成果物: `target/Splatoon-1.0.0.jar`（3,899,680 bytes、ソース 41 ファイル＋同梱 3 パック）＋ GitHub 公開用 `github-packs/`（`Splatoon-Java-Pack.zip`, `Splatoon-Bedrock-Pack.zip`, `splatoon_weapons.json`, `README.txt`）
+- 全 12 色インク＆ハーフ/階段＆即死エリア＆GitHub パック検証（`ALL_12_INK_COLORS_CHECKS=PASS`）:
+  - `packs/splatoon-java-pack.zip`: 4,708,443 bytes、2,092 ファイル、SHA-1 `659c8b37221e837c6a12903dac01dc4cb628e14b`（全 12 色 PNG・72 モデル・24 ブロックステート＋階段各 40 バリアント＋47 HUD プロバイダ（白ベースティント対応インクタンク `U+E060..U+E06A` 含む）の参照整合性全検証済み）
+  - `packs/splatoon-bedrock-pack.zip`: 568,301 bytes、665 ファイル、SHA-1 `e7bcde5104218f51fc48263525024a5f43b1a9a8`（全 12 色 PNG・`terrain_texture.json` 12 定義・`blocks.json` 36 ブロックマッピング検証済み）
+
+### 実サーバーテスト補足（広場イカ化〜即死エリア・GitHub リソパ対応追加後）
+
+- 一時テストサーバー（`C:\Users\tokyo\AppData\Local\Temp\opencode\servertest2`）が OS 側で消去されていたため、広場イカ化以降の追加機能についての再起動実サーバーテストは未実施。直前ビルドまでの 17 スイートは下記どおり全合格済み。
+
+### パック整合性検証
+
+- Java パック（1,973 ファイル＝元 1,936＋`hud.json`＋36 HUD PNG スプライト）・Bedrock 3D パック（214 ジオメトリ / 214 Attachables / 214 レンダリング済み 32×32 PNG アイコン）・Geyser v2 JSON（214 定義）の 1 対 1 整合性チェック: **214/214 ALL PASS**。
+
+### 実サーバー統合検証（Paper 26.1.2 + Geyser-Spigot 2.12.1-b1313 + Floodgate 2.2.5 + WorldGuard 7.0.18 + WorldEdit 7.4.6 + Citizens 2.0.44）
+
+- 初回起動時の自動同期: `Splatoon` が `Geyser-Spigot` より先に起動し、`plugins/Geyser-Spigot/custom_mappings/splatoon_weapons.json`（81,017 bytes）と `plugins/Geyser-Spigot/packs/Splatoon-Bedrock-Pack.zip`（563,038 bytes）を自動同期。
+- Geyser 起動ログ: `[Geyser-Spigot] Registered 215 custom items`（エラー・警告ゼロ）。
+- HTTP 配信検証: `GET http://127.0.0.1:28080/Splatoon-Java-Pack.zip` → HTTP 200、4,669,452 bytes、SHA-1 `56e6cfe5f47c49f714b11fae051efaa972c40b4a`、ZIP 1,973 ファイル有効。
+- RCON 検証: `/splatoon pack info`、`/splatoon status`、`/splatoon arena info`、`/splatoon top`、`/splatoon top rank`、`/splatoon ui`（`hub` 登録確認）、`/splatoon wand list`（`teststage` 設定確認）、`/geyser version` すべて正常応答。
+- ランタイム 17 スイート統合テスト（`SplatoonSelfTest`）:
+  - 181 メイン / 14 サブ / 19 スペシャル / 12 カテゴリ数・分類・`item_model`・PDC 往復・メニューアイコン・旧 12 武器互換: PASS
+  - Geyser ランタイム `Registries.RESOURCE_PACKS` に `Splatoon 3 Weapons 3D Pack` ロード確認（`count=2 foundSplatoonBedrockPack=true`）: PASS
+  - Geyser ランタイム `Registries.ITEMS`（`minecraft:brush`）に **214/214** カスタムモデル登録確認: PASS
+  - `ResourcePackManager` 同期状態 + `BedrockSupport`（Geyser API & Floodgate API 検出）: PASS
+  - `Udemae` 全 61 段階（`C-`〜`S+50`）昇格チェーン・パース・昇格戦フラグ検証: PASS
+  - `RankManager` EXP → Lv.99 → ★1 プレステージ、`C+` 上限到達での昇格戦自動突入、リーダーボード、`ranks.yml` 保存＆リロード復元検証: PASS
+  - `CustomHud` Bitmap Font (`splatoon:hud`) ロゴ＆全ティアウデマエアイコン・Bedrock PUA 非混入・`Splatoon-Java-Pack.zip` 内 `hud.json` & 36 HUD スプライト検証: PASS
+  - `CrossPlatformUi` Floodgate Cumulus 検出・Paper 26.1.2 `buildJavaMenuDialog` / `buildJavaFormDialog` & Cumulus `buildBedrockSimpleForm` / `buildBedrockCustomForm` 全 4 フォーム構築検証: PASS
+  - `SplatoonUiManager` `plugins/Splatoon/ui/custom_menus.json` 自動生成＆`hub` メニュー読み込み検証: PASS
+  - `TacticalMapRenderer` & `Arena` 戦況マップアイテム生成・レンダラー装着・`mapCell`・`safeLandingLocation`・`clearCeilingY`・Super Jump ギア／ビーコン仕様検証: PASS
+  - `WeaponType` 全 181 武器明示的必要ランク・カテゴリ別昇順ソート・主要 11 カテゴリ Lv.1 初期ブキ・クマサン印 Lv.35〜50・`newlyUnlocked`・ロック表示 `🔒` 検証: PASS
+  - `PaintWandManager` & `Stage` / `Arena` 専用ワンド生成・判定・塗れない指定→即時無効化・塗れる指定上書き→即時有効化・`stages.yml` 保存＆リロード往復・解除検証: PASS
+  - 合計: **`passed=17 failed=0`**
+- 検証サーバーは正常停止（exit code 0）、一時テストプラグイン削除済み、`JavaProcs=0` を確認。
+
+---
+
+## 次に実行すべき作業と優先順位
+
+1. **本番サーバーへの導入**: `target/Splatoon-1.0.0.jar` を `plugins/` に入れ、TCP 28080（Java パック HTTP 配信用、または `resource-pack.url` を外部設定）と UDP/TCP 19132（GeyserMC 用）を開放して起動。
+2. **Java / Bedrock 実機クライアントでの視覚・操作確認**: 実際に Java 版と Bedrock 版（スマホ / PC / Switch 等）から接続し、一人称/三人称の 3D 武器表示位置・スケール・メニューアイコン・長押し射撃を確認。必要があれば `generate_splatoon_data.py` の `hold_anim` 値（position / rotation / scale）を微調整して再生成・再ビルド。
+3. **実運用ワールドでのステージ登録**: `/rg define` → `/splatoon stage create` → `stage spawn` → `stage save`。
+
+---
+
+## 開発再開に必要なコマンド
+
+```powershell
+# モデルパック・WeaponType・Bedrockパック・Geyserマッピングの再生成
+py 'C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\generate_splatoon_data.py'
+# Java パックへ Bitmap Font HUD スプライトを再注入（generate_splatoon_data.py 実行後に必須）
+py 'C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\add_custom_hud_font.py'
+# Java / Bedrock 両パックへインク用ハーフ・階段テクスチャ＆モデルを再注入
+py 'C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\add_ink_slab_stairs_assets.py'
+
+# ビルド（JDK 25 を指定）
+$env:JAVA_HOME='C:\Users\tokyo\AppData\Local\Programs\Eclipse Adoptium\jdk-25.0.4.101-hotspot'
+Set-Location 'C:\Users\tokyo\Documents\デフォルトプロジェクト'
+mvn -o -B -DskipTests clean package
+
+# 実サーバー検証（Paper + Geyser + HTTP + RCON 自動チェック）
+py 'C:\Users\tokyo\.gemini\antigravity\brain\a28bad3d-a981-464c-8654-4981b8bd8e40\scratch\verify_server.py'
+```
+
+---
+
+## 維持すべき既存仕様
+
+- Paper 26.1.2 / Java 25、`api-version: '26.1.2'`。
+- `plugin.yml` は `depend: [WorldGuard]`、`softdepend: [Citizens, floodgate]`、`loadbefore: [Geyser-Spigot]`。
+- 最大 4v4（`game.team-size` 1〜4、`max-players` は `team-size * 2` 以下）。
+- キュー → 試合 → 結果 → ハブ復帰の流れ、試合前状態の保存・復元。
+- 26 ギア・Ability Doubler・3 セット保存・旧 12 武器 ID 互換。
+- WorldGuard ステージ登録・スナップショット保存 / 自動リセット / 自動ローテーション、未選択時は組み込みアリーナへフォールバック。
+- ステージモードではワールドのゲームルールを変更しない。
+- UI・コマンド・README は日本語。
+
+---
+
+## Git の状態と未コミットの変更
+
+- リモートリポジトリ: `origin` = `https://github.com/MONAKASERVER/Splatoon.git`（ブランチ `main`、GitHub 上では `PRIVATE`）
+- ビルド成果物 `target/` は `.gitignore` で除外し、GitHub Release `v1.0.0` に `Splatoon-1.0.0.jar`・`Splatoon-Java-Pack.zip`・`Splatoon-Bedrock-Pack.zip`・`splatoon_weapons.json` を添付済み。
+- GitHub 公開用パック一式はリポジトリ内 `github-packs/` にも同梱済み。

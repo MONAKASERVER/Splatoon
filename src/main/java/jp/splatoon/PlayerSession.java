@@ -1,0 +1,504 @@
+package jp.splatoon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.scoreboard.Scoreboard;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+/** Per-player match state plus everything needed to restore the hub appearance. */
+public final class PlayerSession {
+
+    public final Player player;
+    public final UUID uuid;
+    public final WeaponType weapon;
+    public final Loadout loadout;
+    private final Weapons weapons;
+    public GameTeam team;
+    private Location spawn;
+
+    public double ink;
+    public long lastShotAt;
+    public long lastBombAt;
+    public long lastInkDamageAt;
+    public long lastAttackerAt;
+    public UUID lastAttacker;
+    public int kills;
+    public int deaths;
+    public int paintedBlocks;
+    public int specialUses;
+    public boolean damageAllowed;
+    public boolean restoring;
+    public boolean alive = true;
+    public long protectedUntil;
+
+    public boolean charging;
+    public long chargeStartedAt;
+    public int burstShotsLeft;
+    public long nextBurstAt;
+    public long shieldUntil;
+    public boolean superJumpCharging;
+    public boolean superJumping;
+    public boolean spawnLandingChoosing;
+    private ItemStack tacticalMapItem;
+
+    /** Splatoon-style special gauge (0-100). Activated with the swap-hands key or after 5s. */
+    public double special;
+    public long specialReadyAt;
+    public long glowImmuneUntil;
+    public boolean teamBehind;
+    private long matchStartedAt;
+    private long matchEndsAt;
+    private long respawnedAt;
+
+    private final Location savedLocation;
+    private final Location savedRespawnLocation;
+    private final GameMode savedGameMode;
+    private final ItemStack[] savedStorage;
+    private final ItemStack[] savedArmor;
+    private final ItemStack savedOffhand;
+    private final int savedHeldSlot;
+    private final double savedHealth;
+    private final int savedFood;
+    private final float savedSaturation;
+    private final float savedExp;
+    private final int savedLevel;
+    private final float savedWalkSpeed;
+    private final boolean savedAllowFlight;
+    private final boolean savedFlying;
+    private final boolean savedCanPickup;
+    private final int savedFireTicks;
+    private final Collection<PotionEffect> savedEffects;
+    private final Component savedDisplayName;
+    private final Component savedListName;
+    private final Scoreboard savedScoreboard;
+
+    public PlayerSession(Player player, GameTeam team, Weapons weapons, Loadout loadout) {
+        this.player = player;
+        this.uuid = player.getUniqueId();
+        this.team = team;
+        this.weapons = weapons;
+        this.loadout = loadout;
+        this.weapon = loadout.weapon();
+
+        PlayerInventory inventory = player.getInventory();
+        this.savedLocation = player.getLocation().clone();
+        Location respawnLocation = player.getRespawnLocation();
+        this.savedRespawnLocation = respawnLocation == null ? null : respawnLocation.clone();
+        this.savedGameMode = player.getGameMode();
+        this.savedStorage = copy(inventory.getStorageContents());
+        this.savedArmor = copy(inventory.getArmorContents());
+        this.savedOffhand = inventory.getItemInOffHand().clone();
+        this.savedHeldSlot = inventory.getHeldItemSlot();
+        this.savedHealth = player.getHealth();
+        this.savedFood = player.getFoodLevel();
+        this.savedSaturation = player.getSaturation();
+        this.savedExp = player.getExp();
+        this.savedLevel = player.getLevel();
+        this.savedWalkSpeed = player.getWalkSpeed();
+        this.savedAllowFlight = player.getAllowFlight();
+        this.savedFlying = player.isFlying();
+        this.savedCanPickup = player.getCanPickupItems();
+        this.savedFireTicks = player.getFireTicks();
+        this.savedEffects = new ArrayList<>(player.getActivePotionEffects());
+        this.savedDisplayName = player.displayName();
+        Component listName = player.playerListName();
+        this.savedListName = listName == null ? player.displayName() : listName;
+        this.savedScoreboard = player.getScoreboard();
+    }
+
+    // ------------------------------------------------------------------
+    // Gear counts and modifiers
+    // ------------------------------------------------------------------
+
+    /** Effective count, doubled by Gear Ability Doubler. Doubler does not double itself. */
+    public int count(GearAbility ability) {
+        int base = loadout.count(ability);
+        if (base == 0) {
+            return 0;
+        }
+        if (ability != GearAbility.ABILITY_DOUBLER
+                && loadout.count(GearAbility.ABILITY_DOUBLER) > 0) {
+            return base * 2;
+        }
+        return base;
+    }
+
+    public boolean has(GearAbility ability) {
+        return count(ability) > 0;
+    }
+
+    private boolean openingActive() {
+        return matchStartedAt > 0 && System.currentTimeMillis() - matchStartedAt < 30_000L;
+    }
+
+    private boolean comebackActive() {
+        return respawnedAt > 0 && System.currentTimeMillis() - respawnedAt < 20_000L;
+    }
+
+    private boolean lastDitchActive() {
+        long now = System.currentTimeMillis();
+        return (matchEndsAt > 0 && matchEndsAt - now <= 30_000L) || teamBehind;
+    }
+
+    public double mainInkCostMultiplier() {
+        double multiplier = 1.0 - 0.15 * count(GearAbility.INK_SAVER_MAIN);
+        if (comebackActive()) {
+            multiplier *= 1.0 - 0.10 * count(GearAbility.COMEBACK);
+        }
+        if (openingActive()) {
+            multiplier *= 1.0 - 0.10 * count(GearAbility.OPENING_GAMBIT);
+        }
+        if (lastDitchActive()) {
+            multiplier *= 1.0 - 0.10 * count(GearAbility.LAST_DITCH);
+        }
+        return Math.max(0.40, multiplier);
+    }
+
+    public double bombInkCostMultiplier() {
+        return Math.max(0.40, 1.0 - 0.15 * count(GearAbility.INK_SAVER_SUB));
+    }
+
+    public double regenMultiplier() {
+        double multiplier = 1.0 + 0.25 * count(GearAbility.INK_RECOVERY);
+        if (comebackActive()) {
+            multiplier *= 1.0 + 0.15 * count(GearAbility.COMEBACK);
+        }
+        if (lastDitchActive()) {
+            multiplier *= 1.0 + 0.25 * count(GearAbility.LAST_DITCH);
+        }
+        if (teamBehind) {
+            multiplier *= 1.0 + 0.10 * count(GearAbility.TENACITY);
+        }
+        return multiplier;
+    }
+
+    public double walkSpeedMultiplier() {
+        double multiplier = 1.0 + 0.08 * count(GearAbility.RUN_SPEED);
+        if (comebackActive()) {
+            multiplier *= 1.0 + 0.05 * count(GearAbility.COMEBACK);
+        }
+        if (openingActive()) {
+            multiplier *= 1.0 + 0.15 * count(GearAbility.OPENING_GAMBIT);
+        }
+        return Math.min(1.60, multiplier);
+    }
+
+    public double bombPowerMultiplier() {
+        return 1.0 + 0.20 * count(GearAbility.SUB_POWER)
+                + 0.15 * count(GearAbility.OBJECT_SHREDDER);
+    }
+
+    public double spreadMultiplier() {
+        return Math.max(0.10, 1.0 - 0.30 * count(GearAbility.INTENSIFY_ACTION));
+    }
+
+    public double inkResistance() {
+        return Math.min(1.0, 0.5 * count(GearAbility.INK_RESIST));
+    }
+
+    public int protectionBonusTicks() {
+        return 30 * count(GearAbility.QUICK_RESPAWN);
+    }
+
+    /** Super Jump windup ticks (base 24 = 1.2s, reduced by Quick Super Jump). */
+    public int superJumpWindupTicks() {
+        return Math.max(8, 24 - 5 * count(GearAbility.QUICK_SUPER_JUMP));
+    }
+
+    /** Super Jump airborne flight ticks (base 26 = 1.3s, reduced by Quick Super Jump). */
+    public int superJumpFlightTicks() {
+        return Math.max(12, 26 - 4 * count(GearAbility.QUICK_SUPER_JUMP));
+    }
+
+    public void assignTacticalMap(ItemStack mapItem) {
+        this.tacticalMapItem = mapItem == null ? null : mapItem.clone();
+    }
+
+    /** Fraction of the special gauge kept on death. */
+    public double specialRetention() {
+        return Math.min(0.90, 0.50 + 0.20 * count(GearAbility.SPECIAL_SAVER));
+    }
+
+    public double specialGainMultiplier() {
+        double multiplier = 1.0 + 0.25 * count(GearAbility.SPECIAL_CHARGE);
+        if (openingActive()) {
+            multiplier *= 1.0 + 0.20 * count(GearAbility.OPENING_GAMBIT);
+        }
+        if (teamBehind) {
+            multiplier *= 1.0 + 0.30 * count(GearAbility.TENACITY);
+        }
+        return multiplier;
+    }
+
+    public void addSpecial(double amount) {
+        if (amount <= 0) {
+            return;
+        }
+        special = Math.min(100.0, special + amount * specialGainMultiplier());
+    }
+
+    public boolean specialFull() {
+        return special >= 100.0;
+    }
+
+    /** Applies the death gauge penalty, including the killer's Respawn Punisher. */
+    public void applyDeathPenalty(PlayerSession killer) {
+        double retention = specialRetention();
+        if (killer != null) {
+            retention *= Math.max(0.10, 1.0 - 0.25 * killer.count(GearAbility.RESPAWN_PUNISHER));
+        }
+        special = Math.max(0.0, special * retention);
+        specialReadyAt = 0L;
+    }
+
+    // ------------------------------------------------------------------
+    // Lifecycle
+    // ------------------------------------------------------------------
+
+    public Location savedLocation() {
+        return savedLocation.clone();
+    }
+
+    public void assignSpawn(Location spawn) {
+        this.spawn = spawn == null ? null : spawn.clone();
+    }
+
+    public Location spawnLocation() {
+        return spawn == null ? null : spawn.clone();
+    }
+
+    public void assignTeam(GameTeam team) {
+        this.team = team;
+    }
+
+    /** Marks the start of the playing phase so timed abilities can measure elapsed time. */
+    public void beginPlaying(long durationMs) {
+        long now = System.currentTimeMillis();
+        matchStartedAt = now;
+        matchEndsAt = now + durationMs;
+        respawnedAt = 0L;
+        special = 0.0;
+        specialReadyAt = 0L;
+        teamBehind = false;
+        glowImmuneUntil = 0L;
+    }
+
+    /** Puts the player into the arena with the selected weapon, gear and team colours. */
+    public void apply(double maxInk, Location spawn, Scoreboard board, Component displayName) {
+        PlayerInventory inventory = player.getInventory();
+        player.closeInventory();
+        player.setGameMode(GameMode.ADVENTURE);
+        player.teleport(spawn);
+        player.setFallDistance(0);
+        player.setFireTicks(0);
+        player.setHealth(player.getMaxHealth());
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        player.clearActivePotionEffects();
+        player.setCanPickupItems(false);
+        player.setWalkSpeed(matchWalkSpeed());
+        player.setAllowFlight(false);
+        player.setFlying(false);
+        player.setNoDamageTicks(0);
+        player.displayName(displayName);
+        player.playerListName(displayName);
+        player.setScoreboard(board);
+
+        inventory.clear();
+        inventory.setArmorContents(createArmor(team, loadout));
+        giveMatchHotbar(inventory);
+        inventory.setItemInOffHand(new ItemStack(Material.AIR));
+        inventory.setHeldItemSlot(0);
+
+        ink = maxInk;
+        kills = 0;
+        deaths = 0;
+        paintedBlocks = 0;
+        specialUses = 0;
+        lastShotAt = 0L;
+        lastBombAt = 0L;
+        lastInkDamageAt = 0L;
+        lastAttacker = null;
+        lastAttackerAt = 0L;
+        alive = true;
+        damageAllowed = false;
+        protectedUntil = 0L;
+        special = 0.0;
+        specialReadyAt = 0L;
+        glowImmuneUntil = 0L;
+        teamBehind = false;
+        resetWeaponState();
+    }
+
+    public float matchWalkSpeed() {
+        return (float) Math.min(0.30, 0.2 * walkSpeedMultiplier());
+    }
+
+    public void resetWeaponState() {
+        charging = false;
+        chargeStartedAt = 0L;
+        burstShotsLeft = 0;
+        nextBurstAt = 0L;
+        shieldUntil = 0L;
+        superJumpCharging = false;
+        superJumping = false;
+        spawnLandingChoosing = false;
+    }
+
+    private static ItemStack[] createArmor(GameTeam team, Loadout loadout) {
+        ItemStack boots = dyed(Material.LEATHER_BOOTS, team, GearSlot.SHOES, loadout);
+        ItemStack leggings = dyed(Material.LEATHER_LEGGINGS, team, null, loadout);
+        ItemStack chestplate = dyed(Material.LEATHER_CHESTPLATE, team, GearSlot.CLOTHING, loadout);
+        ItemStack helmet = dyed(Material.LEATHER_HELMET, team, GearSlot.HEAD, loadout);
+        return new ItemStack[]{boots, leggings, chestplate, helmet};
+    }
+
+    private static ItemStack dyed(Material material, GameTeam team, GearSlot slot, Loadout loadout) {
+        ItemStack item = new ItemStack(material);
+        LeatherArmorMeta meta = (LeatherArmorMeta) item.getItemMeta();
+        meta.setColor(team.inkColor());
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
+        if (slot != null) {
+            GearAbility ability = loadout.gear(slot);
+            meta.displayName(Component.text(slot.displayName() + ": " + ability.displayName(),
+                            ability.color(), TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(Component.text(ability.description(), NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false)));
+        } else {
+            meta.displayName(Component.text("インナー", NamedTextColor.DARK_GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Called after a respawn (or immediately when (re)entering the arena). */
+    public void respawn(double maxInk, Location spawn, int protectionTicks) {
+        int ticks = protectionTicks + protectionBonusTicks();
+        player.teleport(spawn);
+        player.setHealth(player.getMaxHealth());
+        player.setFoodLevel(20);
+        player.setSaturation(20f);
+        player.setFireTicks(0);
+        player.setFallDistance(0);
+        player.setWalkSpeed(matchWalkSpeed());
+        player.clearActivePotionEffects();
+        player.setNoDamageTicks(ticks);
+        protectedUntil = System.currentTimeMillis() + Math.max(0, ticks) * 50L;
+        respawnedAt = System.currentTimeMillis();
+        glowImmuneUntil = has(GearAbility.STEALTH_JUMP) ? respawnedAt + 4000L : 0L;
+        ink = maxInk;
+        alive = true;
+        lastInkDamageAt = 0L;
+        lastShotAt = 0L;
+        resetWeaponState();
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 0.7f, 1.4f);
+        // Make sure the loadout survived the death screen.
+        if (!hasWeapon()) {
+            giveMatchHotbar(player.getInventory());
+        } else {
+            refreshSpecialSlot();
+        }
+        if (!(player.getInventory().getHelmet() != null
+                && player.getInventory().getHelmet().getType() == Material.LEATHER_HELMET)) {
+            player.getInventory().setArmorContents(createArmor(team, loadout));
+        }
+    }
+
+    /** Equips main (slot 0), sub (slot 1), special (slot 2), and tactical map (slot 3). */
+    public void giveMatchHotbar(PlayerInventory inventory) {
+        inventory.setItem(0, weapons.create(weapon, team));
+        inventory.setItem(1, weapons.createSubItem(weapon.subWeapon(), team));
+        inventory.setItem(2, weapons.createSpecialItem(weapon.specialWeapon(), team, specialFull()));
+        if (tacticalMapItem != null) {
+            inventory.setItem(3, tacticalMapItem.clone());
+        }
+    }
+
+    /** Updates the slot 2 special weapon indicator when readiness changes. */
+    public void refreshSpecialSlot() {
+        if (player.isOnline()) {
+            player.getInventory().setItem(2,
+                    weapons.createSpecialItem(weapon.specialWeapon(), team, specialFull()));
+        }
+    }
+
+    /** Restores the hub state. When teleport is false the player is left in place (quit). */
+    public void restore(boolean teleport, Location destination) {
+        if (restoring) {
+            return;
+        }
+        restoring = true;
+        PlayerInventory inventory = player.getInventory();
+        inventory.clear();
+        inventory.setStorageContents(copy(savedStorage));
+        inventory.setArmorContents(copy(savedArmor));
+        inventory.setItemInOffHand(savedOffhand == null ? new ItemStack(Material.AIR) : savedOffhand.clone());
+        inventory.setHeldItemSlot(savedHeldSlot);
+
+        player.setGameMode(savedGameMode);
+        player.clearActivePotionEffects();
+        for (PotionEffect effect : savedEffects) {
+            player.addPotionEffect(effect);
+        }
+        double maxHealth = player.getMaxHealth();
+        player.setHealth(Math.max(1.0, Math.min(savedHealth <= 0 ? maxHealth : savedHealth, maxHealth)));
+        player.setFoodLevel(savedFood);
+        player.setSaturation(savedSaturation);
+        player.setExp(savedExp);
+        player.setLevel(savedLevel);
+        player.setWalkSpeed(savedWalkSpeed);
+        player.setAllowFlight(savedAllowFlight);
+        player.setFlying(savedFlying && savedAllowFlight);
+        player.setCanPickupItems(savedCanPickup);
+        player.setFireTicks(savedFireTicks);
+        player.setFallDistance(0);
+        player.displayName(savedDisplayName);
+        player.playerListName(savedListName);
+        player.setScoreboard(savedScoreboard);
+        player.setRespawnLocation(savedRespawnLocation);
+        player.setNoDamageTicks(0);
+        resetWeaponState();
+
+        if (teleport) {
+            Location target = destination != null ? destination : savedLocation;
+            player.teleport(target);
+        }
+    }
+
+    public boolean hasWeapon() {
+        return weapons.of(player.getInventory().getItem(0)) == weapon;
+    }
+
+    private static ItemStack[] copy(ItemStack[] source) {
+        if (source == null) {
+            return new ItemStack[0];
+        }
+        ItemStack[] copy = Arrays.copyOf(source, source.length);
+        for (int i = 0; i < copy.length; i++) {
+            if (copy[i] != null) {
+                copy[i] = copy[i].clone();
+            }
+        }
+        return copy;
+    }
+}

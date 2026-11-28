@@ -1,0 +1,623 @@
+package jp.splatoon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+
+/** All gameplay listeners. */
+public final class GameListener implements Listener {
+
+    private final SplatoonPlugin plugin;
+
+    public GameListener(SplatoonPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onInteract(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        Match match = plugin.games().active();
+        PlayerSession session = match == null ? null : match.session(player);
+
+        if (session != null) {
+            ItemStack item = event.getItem();
+            boolean mainWeapon = plugin.weapons().of(item) != null;
+            boolean subWeapon = plugin.weapons().subOf(item) != null;
+            boolean specialWeapon = plugin.weapons().specialOf(item) != null;
+            boolean tacticalMap = TacticalMapRenderer.isTacticalMap(plugin, item);
+            if (session.spawnLandingChoosing) {
+                event.setCancelled(true);
+                if (tacticalMap) {
+                    plugin.ui().openSuperJumpMenu(player);
+                } else if (event.getAction() != org.bukkit.event.block.Action.PHYSICAL) {
+                    match.confirmSpawnLanding(session, false);
+                }
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_AIR -> {
+                    if (tacticalMap) {
+                        event.setCancelled(true);
+                        plugin.ui().openSuperJumpMenu(player);
+                        return;
+                    }
+                    if (mainWeapon) {
+                        if (player.isSneaking()) {
+                            event.setCancelled(true);
+                            plugin.combat().throwBomb(player, session);
+                        } else {
+                            // Leave RIGHT_CLICK_AIR uncancelled so BRUSH using_item 3D firing animations play.
+                            plugin.combat().useWeapon(player, session);
+                        }
+                        return;
+                    }
+                    if (subWeapon) {
+                        event.setCancelled(true);
+                        plugin.combat().throwBomb(player, session);
+                        return;
+                    }
+                    if (specialWeapon) {
+                        event.setCancelled(true);
+                        triggerSpecialFromItem(player, match, session);
+                        return;
+                    }
+                }
+                case RIGHT_CLICK_BLOCK -> {
+                    if (tacticalMap) {
+                        event.setCancelled(true);
+                        plugin.ui().openSuperJumpMenu(player);
+                        return;
+                    }
+                    if (mainWeapon) {
+                        event.setCancelled(true);
+                        if (player.isSneaking()) {
+                            plugin.combat().throwBomb(player, session);
+                        } else {
+                            plugin.combat().useWeapon(player, session);
+                        }
+                        return;
+                    }
+                    if (subWeapon) {
+                        event.setCancelled(true);
+                        plugin.combat().throwBomb(player, session);
+                        return;
+                    }
+                    if (specialWeapon) {
+                        event.setCancelled(true);
+                        triggerSpecialFromItem(player, match, session);
+                        return;
+                    }
+                }
+                case LEFT_CLICK_AIR, LEFT_CLICK_BLOCK -> {
+                    if (tacticalMap) {
+                        event.setCancelled(true);
+                        plugin.ui().openSuperJumpMenu(player);
+                        return;
+                    }
+                    if (mainWeapon && plugin.settings().shootOnLeftClick) {
+                        event.setCancelled(true);
+                        if (player.isSneaking()) {
+                            plugin.combat().throwBomb(player, session);
+                        } else {
+                            plugin.combat().useWeapon(player, session);
+                        }
+                        return;
+                    }
+                    if (subWeapon && plugin.settings().shootOnLeftClick) {
+                        event.setCancelled(true);
+                        plugin.combat().throwBomb(player, session);
+                        return;
+                    }
+                    if (specialWeapon && plugin.settings().shootOnLeftClick) {
+                        event.setCancelled(true);
+                        triggerSpecialFromItem(player, match, session);
+                        return;
+                    }
+                }
+                default -> {
+                }
+            }
+            event.setCancelled(true);
+            return;
+        }
+
+        ItemStack item = event.getItem();
+        if (plugin.deathZones().isWand(item)) {
+            event.setCancelled(true);
+            if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.deathZones().handleBlockClick(player, event.getClickedBlock(), true);
+                    }
+                }
+                case LEFT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.deathZones().handleBlockClick(player, event.getClickedBlock(), false);
+                    }
+                }
+                case RIGHT_CLICK_AIR -> plugin.deathZones().handleAirClick(player, true);
+                case LEFT_CLICK_AIR -> plugin.deathZones().handleAirClick(player, false);
+                default -> {
+                }
+            }
+            return;
+        }
+        if (plugin.grates().isNoPhaseWand(item)) {
+            event.setCancelled(true);
+            if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.grates().handleWandBlockClick(player, event.getClickedBlock(), true);
+                    }
+                }
+                case LEFT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.grates().handleWandBlockClick(player, event.getClickedBlock(), false);
+                    }
+                }
+                case RIGHT_CLICK_AIR -> plugin.grates().handleWandAirClick(player, true);
+                case LEFT_CLICK_AIR -> plugin.grates().handleWandAirClick(player, false);
+                default -> {
+                }
+            }
+            return;
+        }
+        if (plugin.paintWand().isWand(item)) {
+            event.setCancelled(true);
+            if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.paintWand().handleBlockClick(player, event.getClickedBlock(), true);
+                    }
+                }
+                case LEFT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.paintWand().handleBlockClick(player, event.getClickedBlock(), false);
+                    }
+                }
+                case RIGHT_CLICK_AIR -> plugin.paintWand().handleAirClick(player, true);
+                case LEFT_CLICK_AIR -> plugin.paintWand().handleAirClick(player, false);
+                default -> {
+                }
+            }
+            return;
+        }
+        if (item != null && item.getItemMeta() != null) {
+            if (item.getType() == Material.COMPASS
+                    && item.getItemMeta().getPersistentDataContainer()
+                    .has(plugin.hubItemKey(), PersistentDataType.BYTE)) {
+                event.setCancelled(true);
+                plugin.games().join(player);
+                return;
+            }
+            if (item.getItemMeta().getPersistentDataContainer()
+                    .has(plugin.loadoutItemKey(), PersistentDataType.BYTE)) {
+                event.setCancelled(true);
+                if (plugin.games().isPlaying(player)) {
+                    player.sendMessage(Text.error("試合中は装備を変更できません。"));
+                } else if (plugin.settings().uiNativeUiDefault) {
+                    plugin.ui().openMainMenu(player);
+                } else {
+                    plugin.loadouts().openMain(player);
+                }
+            }
+        }
+    }
+
+    @EventHandler
+    public void onArmSwing(PlayerAnimationEvent event) {
+        // Geyser/Bedrock "attack" on air or an entity only sends an arm swing, so use it as
+        // a left-click trigger as well. The shot cooldown de-duplicates the interact event.
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING
+                || !plugin.settings().shootOnLeftClick) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Match match = plugin.games().active();
+        PlayerSession session = match == null ? null : match.session(player);
+        if (session == null) {
+            return;
+        }
+        ItemStack item = player.getInventory().getItemInMainHand();
+        if (session.spawnLandingChoosing) {
+            if (TacticalMapRenderer.isTacticalMap(plugin, item)) {
+                plugin.ui().openSuperJumpMenu(player);
+            } else {
+                match.confirmSpawnLanding(session, false);
+            }
+            return;
+        }
+        if (TacticalMapRenderer.isTacticalMap(plugin, item)) {
+            plugin.ui().openSuperJumpMenu(player);
+            return;
+        }
+        if (plugin.weapons().of(item) != null) {
+            if (player.isSneaking()) {
+                plugin.combat().throwBomb(player, session);
+            } else {
+                plugin.combat().useWeapon(player, session);
+            }
+        } else if (plugin.weapons().subOf(item) != null) {
+            plugin.combat().throwBomb(player, session);
+        } else if (plugin.weapons().specialOf(item) != null) {
+            triggerSpecialFromItem(player, match, session);
+        }
+    }
+
+    private void triggerSpecialFromItem(Player player, Match match, PlayerSession session) {
+        if (!match.activateSpecial(session)) {
+            int pct = (int) Math.floor(Math.max(0.0, Math.min(100.0, session.special)));
+            player.sendActionBar(Component.text("スペシャル未満タン (" + pct + "%)", NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.4f, 0.7f);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        Match match = plugin.games().active();
+        if (match == null) {
+            return;
+        }
+        PlayerSession session = match.session(event.getPlayer());
+        if (session == null || session.restoring) {
+            return;
+        }
+        if (match.state() == Match.State.ENDING) {
+            return;
+        }
+        Location to = event.getTo();
+        if (to == null || to.getWorld() == null) {
+            return;
+        }
+        if (plugin.arena().world() != null && !to.getWorld().equals(plugin.arena().world())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(Text.error("試合中はテレポートできません。"));
+        }
+    }
+
+    @EventHandler
+    public void onMove(PlayerMoveEvent event) {
+        Match match = plugin.games().active();
+        if (match != null && match.isFrozen(event.getPlayer().getUniqueId())) {
+            Location from = event.getFrom();
+            Location to = event.getTo();
+            if (to == null) {
+                return;
+            }
+            if (from.getX() != to.getX() || from.getY() != to.getY() || from.getZ() != to.getZ()) {
+                Location locked = from.clone();
+                locked.setYaw(to.getYaw());
+                locked.setPitch(to.getPitch());
+                event.setTo(locked);
+            }
+            return;
+        }
+        plugin.grates().onMove(event.getPlayer(), event.getFrom(), event.getTo());
+    }
+
+    @EventHandler
+    public void onDamage(EntityDamageEvent event) {
+        if (plugin.plaza().isPlazaSquidEntity(event.getEntity())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        Match match = plugin.games().active();
+        if (match == null) {
+            return;
+        }
+        PlayerSession session = match.session(player);
+        if (session == null) {
+            return;
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.KILL) {
+            return;
+        }
+        if (!session.damageAllowed) {
+            event.setCancelled(true);
+        }
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
+            event.setCancelled(true);
+            Location spawn = session.spawnLocation() != null
+                    ? session.spawnLocation()
+                    : plugin.arena().spawn(session.team);
+            session.respawn(plugin.settings().inkMax, spawn, plugin.settings().spawnProtectionTicks);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Player player = event.getPlayer();
+        Match match = plugin.games().active();
+        if (match == null) {
+            return;
+        }
+        PlayerSession session = match.session(player);
+        if (session == null) {
+            return;
+        }
+
+        event.setKeepInventory(true);
+        event.setKeepLevel(true);
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        event.setShowDeathMessages(false);
+        event.deathMessage(null);
+
+        session.deaths++;
+        session.alive = false;
+        match.cancelSpawnLanding(session);
+        match.cancelSuperJump(session);
+
+        long now = System.currentTimeMillis();
+        PlayerSession killer = session.lastAttacker == null ? null : match.session(session.lastAttacker);
+        boolean validKill = killer != null
+                && !killer.uuid.equals(session.uuid)
+                && now - session.lastAttackerAt <= 8000L;
+
+        // Special gauge penalty (Special Saver / Respawn Punisher).
+        session.applyDeathPenalty(validKill ? killer : null);
+
+        if (validKill) {
+            killer.kills++;
+            killer.addSpecial(6.0);
+            if (session.has(GearAbility.HAUNT)) {
+                match.glow(killer, 160);
+            }
+            match.broadcast(Component.text("☠ ", NamedTextColor.RED)
+                    .append(session.team.colored(plugin.bedrock().displayName(player)))
+                    .append(Component.text(" が ", NamedTextColor.GRAY))
+                    .append(killer.team.colored(plugin.bedrock().displayName(killer.player)))
+                    .append(Component.text(" を倒した！", NamedTextColor.GRAY)));
+            killer.player.playSound(killer.player.getLocation(),
+                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
+        } else {
+            match.broadcast(Component.text("☠ ", NamedTextColor.RED)
+                    .append(session.team.colored(plugin.bedrock().displayName(player)))
+                    .append(Component.text(" が倒れた", NamedTextColor.GRAY)));
+        }
+        session.lastAttacker = null;
+        session.lastAttackerAt = 0L;
+
+        Location spawn = session.spawnLocation() != null
+                ? session.spawnLocation()
+                : plugin.arena().spawn(session.team);
+        if (spawn != null) {
+            player.setRespawnLocation(spawn, true);
+        }
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Match match = plugin.games().active();
+        if (match == null) {
+            return;
+        }
+        PlayerSession session = match.session(event.getPlayer());
+        if (session == null) {
+            return;
+        }
+        Location spawn = session.spawnLocation() != null
+                ? session.spawnLocation()
+                : plugin.arena().spawn(session.team);
+        if (spawn != null) {
+            event.setRespawnLocation(spawn);
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Match current = plugin.games().active();
+            if (current == match && match.session(event.getPlayer()) == session) {
+                match.onRespawn(session);
+            }
+        });
+    }
+
+    @EventHandler
+    public void onProjectileHit(ProjectileHitEvent event) {
+        plugin.combat().handleProjectileHit(event);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        plugin.games().handleQuit(event.getPlayer());
+        plugin.paintWand().handleQuit(event.getPlayer());
+        plugin.plaza().exitSquid(event.getPlayer());
+        plugin.grates().handleQuit(event.getPlayer());
+        plugin.deathZones().handleQuit(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onToggleSneak(PlayerToggleSneakEvent event) {
+        plugin.plaza().onToggleSneak(event.getPlayer(), event.isSneaking());
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        plugin.plaza().normalizeOnJoin(player);
+        if (plugin.arena().isBuilt() && plugin.arena().contains(player.getLocation())
+                && !plugin.games().isPlaying(player)) {
+            Location destination = plugin.settings().lobby();
+            if (destination == null) {
+                destination = plugin.fallbackHub();
+            }
+            player.teleport(destination);
+        }
+        if ((plugin.settings().giveJoinItem || plugin.settings().giveLoadoutItem)
+                && !plugin.games().isPlaying(player)
+                && !plugin.games().isQueued(player)
+                && player.hasPermission("splatoon.play")) {
+            plugin.giveHubItemsOnJoin(player);
+        }
+        if (plugin.settings().resourcePackEnabled) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline()) {
+                    plugin.resourcePacks().sendToPlayer(player);
+                }
+            }, 20L);
+        }
+    }
+
+    @EventHandler
+    public void onDrop(PlayerDropItemEvent event) {
+        if (isInMatch(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof PanelManager.Holder holder) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player
+                    && event.getClickedInventory() == event.getView().getTopInventory()) {
+                plugin.panels().handleClick(player, holder, event);
+            }
+            return;
+        }
+        if (event.getView().getTopInventory().getHolder() instanceof LoadoutManager.MenuHolder holder) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player
+                    && event.getClickedInventory() == event.getView().getTopInventory()) {
+                plugin.loadouts().handleClick(player, holder, event.getRawSlot());
+            }
+            return;
+        }
+        if (event.getWhoClicked() instanceof Player player && isInMatch(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof PanelManager.Holder) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getView().getTopInventory().getHolder() instanceof LoadoutManager.MenuHolder) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getWhoClicked() instanceof Player player && isInMatch(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        Match match = plugin.games().active();
+        Player player = event.getPlayer();
+        if (match == null || !match.contains(player.getUniqueId())) {
+            return;
+        }
+        event.setCancelled(true);
+        PlayerSession session = match.session(player);
+        if (session != null) {
+            // The swap-hands key doubles as the special activation key in the arena.
+            match.activateSpecial(session);
+        }
+    }
+
+    @EventHandler
+    public void onPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && isInMatch(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onFood(FoodLevelChangeEvent event) {
+        if (event.getEntity() instanceof Player player && isInMatch(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onToggleFlight(PlayerToggleFlightEvent event) {
+        Match match = plugin.games().active();
+        if (match != null && match.contains(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+            PlayerSession session = match.session(event.getPlayer());
+            if (session != null && session.spawnLandingChoosing) {
+                event.getPlayer().setFlying(true);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        if (plugin.plaza().isPlazaSquidEntity(event.getRightClicked())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (isInMatch(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onBreak(BlockBreakEvent event) {
+        ItemStack hand = event.getPlayer().getInventory().getItemInMainHand();
+        if (plugin.paintWand().isWand(hand) || plugin.grates().isNoPhaseWand(hand)
+                || plugin.deathZones().isWand(hand)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (isInMatch(event.getPlayer()) || plugin.arena().contains(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onPlace(BlockPlaceEvent event) {
+        if (isInMatch(event.getPlayer()) || plugin.arena().contains(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    private boolean isInMatch(Player player) {
+        Match match = plugin.games().active();
+        return match != null && match.contains(player.getUniqueId());
+    }
+}

@@ -1,0 +1,218 @@
+# ============================================================
+# Splatoon - ハブサーバー用ターフウォー・ミニゲーム
+# ============================================================
+# WorldGuard は必須です。ステージは WorldGuard リージョンで登録します。
+# ステージを 1 つも選択していない場合だけ、下の arena: 設定で
+# 組み込みアリーナを自動建築します (すぐ遊びたいとき用)。
+# ============================================================
+
+arena:
+  # アリーナを作るワールド。存在しない場合は自動でフラットワールドを作成します。
+  # ハブワールドに作りたい場合は "world" などに変更してください。
+  # (その場合、center-x / center-z / floor-y の周囲 radius ブロックを上書きします)
+  world: splatoon_arena
+  center-x: 0
+  center-z: 0
+  # 床の Y 座標。空中にアリーナを作るので、ハブの建築と重なりにくい値がおすすめです。
+  floor-y: 100
+  # アリーナの半径 (20 なら 41x41 の床)
+  radius: 20
+  # 起動時に自動でアリーナを建築する
+  build-on-startup: true
+  # 組み込みアリーナのワールド設定 (即時リスポーン、Mob 湧き禁止、時刻固定など) を変更する。
+  # 既存のハブワールドを arena.world に指定する場合は false にすることを強く推奨。
+  # WorldGuard ステージでは、この設定に関係なくワールド設定を変更しません。
+  configure-world: true
+  # アリーナを建築するときに周囲を空気で消す高さ (床から上)
+  clear-height: 8
+
+game:
+  # 1 チームの最大人数 (4 なら最大 4v4。1〜4 で設定可能)
+  team-size: 4
+  # 試合開始に必要な最低人数
+  min-players: 2
+  # 1 試合の最大人数 (team-size * 2 が上限)
+  max-players: 8
+  # 参加者が min-players に達してから試合が始まるまでの秒数
+  queue-countdown-seconds: 20
+  # 試合開始前のカウントダウン秒数
+  pre-game-countdown-seconds: 3
+  # 試合時間 (秒)
+  duration-seconds: 120
+  # 試合終了後、結果画面を表示する秒数
+  results-seconds: 10
+  # リスポーン後の無敵時間 (tick)
+  spawn-protection-ticks: 20
+  # 試合結果をサーバー全体にもアナウンスする
+  broadcast-results: true
+  # スプラトゥーン3風 スポナー着地位置指定（スポーン後に照準で着地地点を選んで降下）
+  spawn-landing:
+    enabled: true
+    # 試合開始時にも着地位置指定を行う
+    on-match-start: true
+    # 倒されてリスポーンしたときにも着地位置指定を行う
+    on-respawn: true
+    # 着地位置を選ぶ制限時間（秒）。時間切れで照準位置へ自動降下
+    select-seconds: 5
+    # スポーン地点から指定できる着地半径（ブロック）
+    range-radius: 18.0
+    # 選択中にスポーン地点の上空で待機する高さ（ブロック、0で地上スポーンそのまま）
+    hover-height: 6.0
+    # 降下飛行にかかる時間（tick、20 tick = 1秒）
+    flight-ticks: 16
+
+ink:
+  # 試合で使用するインクカラーの組み合わせ (本家スプラトゥーン3 全12色・全15ペア対応)
+  # "random" で毎試合ランダム抽選、または以下のIDで固定できます:
+  # yellow_blue, orange_blue, orange_sky, orange_lime, pink_green, pink_lime,
+  # pink_turquoise, pink_sky, purple_lime, purple_yellow, turquoise_orange,
+  # magenta_turquoise, green_blue, red_sky, white_purple
+  palette: "random"
+  # インクタンクの最大値
+  max: 100
+  # 1 発のインク消費量
+  shot-cost: 2.5
+  # インクボムのインク消費量
+  bomb-cost: 45
+  # 1 秒あたりのインク回復量
+  regen-per-second: 7.0
+  # 自分のインクの上にいるときの 1 秒あたりのインク回復量
+  regen-in-own-ink-per-second: 22.0
+  # 敵インクの上にいるときの 1 秒あたりのダメージ
+  enemy-ink-damage-per-second: 2.0
+
+weapons:
+  shooter:
+    # 1 発のダメージ (ハートは 20)
+    damage: 4.0
+    # 射程 (ブロック)
+    range: 22.0
+    # 1 発で塗る半径 (ブロック)
+    paint-radius: 1.9
+    # 連射間隔 (ミリ秒)
+    cooldown-ms: 260
+    # 命中時のノックバック
+    knockback: 0.25
+    # 左クリックでも射撃する (Bedrock / Geyser の攻撃ボタン用)
+    allow-left-click: true
+  bomb:
+    damage: 8.0
+    # 爆発のダメージ半径
+    radius: 4.0
+    # 爆発で塗る半径
+    paint-radius: 3.6
+    cooldown-ms: 7000
+
+stages:
+  # 起動時に選択中ステージを読み込む
+  load-on-startup: true
+  # 選択中ステージがない場合、stages.yml の最初のステージを自動選択する
+  auto-select-first: false
+  # 試合終了ごとに次の登録ステージへ自動ローテーションする
+  rotate: true
+  # 初回読み込み時に、リセット用のスナップショットを自動保存する
+  snapshot-on-load: true
+  # ステージ読み込み時に走査する最大ブロック数 (リージョンの体積)。
+  # 大きすぎるリージョンは読み込みを中止します。
+  max-scan-blocks: 2000000
+  # スナップショット保存・復元を許可する最大ブロック数。
+  # これを超えるリージョンでは stage save / reset が失敗します。
+  snapshot-max-blocks: 1500000
+  # 塗装可能にするブロック。空の場合は露出した固体ブロックすべて。
+  # 例: [GRASS_BLOCK, STONE, WHITE_CONCRETE]
+  paintable-materials: []
+
+hub:
+  # 参加用のコンパスをサーバー参加時に配る
+  give-join-item: true
+  # 武器・ギア変更用の装備メニューアイテムをサーバー参加時に配る
+  give-loadout-item: true
+  # 試合終了後に戻るロケーション ("world,x,y,z,yaw,pitch")。
+  # 空欄なら試合参加前の場所に戻ります。
+  lobby: ""
+
+integrations:
+  floodgate:
+    # Floodgate API が利用できない場合のフォールバック。
+    # 名前の先頭がこの文字列なら表示時に取り除きます (Floodgate の既定プレフィックスは ".")。
+    fallback-prefix: "."
+
+resource-pack:
+  # Java プレイヤー参加時に 3D 武器モデル＆全12色インクパックを自動送信する
+  # (Bedrock / Geyser プレイヤーには送信せず、Geyser 経由の Bedrock 3D パックを使用します)
+  enabled: true
+  # 外部配信 URL（GitHub Releases や raw.githubusercontent.com 推奨）
+  # 例: "https://github.com/<ユーザー>/<リポ>/releases/download/v1.0/Splatoon-Java-Pack.zip"
+  # または: "https://raw.githubusercontent.com/<ユーザー>/<リポ>/main/packs/Splatoon-Java-Pack.zip"
+  # （github.com/.../blob/... を貼っても自動で raw.githubusercontent.com へ変換します）
+  url: ""
+  # 外部 URL 使用時の SHA-1 (40桁16進数)。空欄なら auto-fetch-sha1 によりリモートから自動取得します
+  sha1: ""
+  # 外部 URL 設定時に起動・変更時へ SHA-1 を自動取得してクライアントへ渡す（キャッシュ更新を確実に反映）
+  auto-fetch-sha1: true
+  # Bedrock (Geyser) 用パックも GitHub 等の外部 URL から自動ダウンロードしたい場合に指定（空欄なら JAR 同梱版を使用）
+  bedrock-url: ""
+  # Geyser 用 custom_mappings JSON も外部 URL から取得したい場合に指定（空欄なら JAR 同梱版を使用）
+  geyser-mappings-url: ""
+  # リソースパック適用を必須にするか
+  required: false
+  # 適用確認ダイアログのメッセージ
+  prompt: "スプラトゥーン3 全214種 3D武器モデル＆全12色インクパックを適用しますか？"
+  # url が空欄のときのフォールバック用内蔵 HTTP サーバー（GitHub 等の url 指定時は自動停止します）
+  http-enabled: true
+  # 内蔵 HTTP サーバーの待受ポート (TCP を開放してください)
+  http-port: 28080
+  # 公開ホスト名 / IP (空欄ならプレイヤーが接続したサーバーホストを自動使用)
+  public-host: ""
+  # Geyser-Spigot が同じサーバーにある場合、custom_mappings と Bedrock 3D パックを自動同期する
+  geyser-auto-install: true
+  # Geyser フォルダを明示指定する場合のパス (空欄なら plugins/Geyser-Spigot を自動検出)
+  geyser-folder: ""
+
+rank:
+  # 本家スプラトゥーン3風のランク（レベル＋EXP）＆ウデマエ（C-〜S+50・昇格戦・表彰）を有効化
+  enabled: true
+  # 相手チームが不在の1人テスト試合でもランク・ウデマエを変動させるか (本番は false 推奨)
+  allow-solo-progress: false
+  # 3人以上の試合開始時、ウデマエレートを基準にチーム戦力を均等化する
+  balance-teams: true
+  # 勝利時の基本ウデマエポイント
+  win-points: 100
+  # 引き分け時の基本ウデマエポイント
+  draw-points: 20
+  # 勝利 / 敗北時の基本経験値 (塗り数・キル・表彰ボーナスが別途加算)
+  win-exp: 300
+  lose-exp: 120
+  # 試合表彰（金 / 銀）1つあたりのウデマエポイントボーナス
+  gold-medal-points: 15
+  silver-medal-points: 5
+  # C+ / B+ / A+ / S で上限に達したとき昇格戦（3勝先取・3敗終了）を行うか
+  promotion-series-enabled: true
+  # 本家スプラ3同様、敗北時にポイントがマイナスになることを許可する (ウデマエ降格はなし)
+  allow-negative-points: true
+  # ランクに応じて高ランク武器の使用を制限する (Lv.1〜50 / 権限 splatoon.unlockall で回避可能)
+  weapon-rank-lock: true
+  # 試合中のタブリスト・表示名に [S+0] のようなウデマエバッジを付ける
+  show-badge-in-tab: true
+
+ui:
+  # /splatoon menu・/splatoon admin で Java版は Paper Dialog API、
+  # 統合版は Floodgate Cumulus フォームを優先表示する (false なら従来のチェスト GUI)
+  native-ui-default: true
+  # Java版の試合中アクションバーに Bitmap Font のグラフィカル HUD (インクタンク・SP・サブアイコン) を使用
+  # (Bedrock プレイヤーには自動でテキスト HUD が使われます)
+  custom-hud-font: true
+
+plaza:
+  # 広場として設定した WorldGuard リージョン内でスニーク（しゃがみ）するとイカに変身できる
+  enabled: true
+  # 広場があるワールド名（/splatoon plaza set で自動設定）
+  world: ""
+  # 広場の WorldGuard リージョン名（/splatoon plaza set [リージョン名] で自動設定）
+  region: ""
+  # イカ状態の移動速度ボーナス (0=速度I, 1=速度II, 2=速度III)
+  swim-speed-amplifier: 2
+  # イカ状態のジャンプ力ボーナス (0=跳躍I, 1=跳躍II)
+  jump-boost-amplifier: 1
+  # イカ状態のプレイヤー縮小率 (0.35〜1.0)
+  squid-scale: 0.50

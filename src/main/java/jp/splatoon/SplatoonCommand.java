@@ -1,0 +1,2146 @@
+package jp.splatoon;
+
+import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Location;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** /splatoon ... */
+public final class SplatoonCommand implements CommandExecutor, TabCompleter {
+
+    private final SplatoonPlugin plugin;
+
+    public SplatoonCommand(SplatoonPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            sendHelp(sender);
+            return true;
+        }
+
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "join" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                plugin.games().join(player);
+            }
+            case "leave" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                plugin.games().leave(player);
+            }
+            case "status" -> status(sender);
+            case "item" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (plugin.games().isPlaying(player)) {
+                    sender.sendMessage(Text.error("試合中は受け取れません。"));
+                    return true;
+                }
+                plugin.giveHubItem(player);
+                sender.sendMessage(Text.success("参加用コンパスと装備メニューを渡しました。"));
+            }
+            case "loadout", "gear" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (plugin.games().isPlaying(player)) {
+                    sender.sendMessage(Text.error("試合中は装備を変更できません。"));
+                    return true;
+                }
+                plugin.loadouts().openMain(player);
+            }
+            case "menu", "panel" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                boolean forceChest = args.length >= 2 && args[1].equalsIgnoreCase("chest");
+                if (forceChest || !plugin.settings().uiNativeUiDefault) {
+                    plugin.panels().openMain(player);
+                } else {
+                    plugin.ui().openMainMenu(player);
+                }
+            }
+            case "admin" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("管理パネルはプレイヤーのみ開けます。"));
+                    return true;
+                }
+                boolean forceChest = args.length >= 2 && args[1].equalsIgnoreCase("chest");
+                if (forceChest || !plugin.settings().uiNativeUiDefault) {
+                    plugin.panels().openAdmin(player);
+                } else {
+                    plugin.ui().openAdminMenu(player);
+                }
+            }
+            case "ui" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.info("登録済みカスタム JSON メニュー: "
+                            + String.join(", ", plugin.ui().customMenus().keySet())));
+                    return true;
+                }
+                String targetId = args.length >= 2 ? args[1] : "hub";
+                if (!plugin.ui().openCustomMenu(player, targetId)) {
+                    sender.sendMessage(Text.error("メニュー '" + targetId + "' は見つかりません。"
+                            + " (plugins/Splatoon/ui/custom_menus.json)"));
+                }
+            }
+            case "weapon" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (plugin.games().isPlaying(player)) {
+                    sender.sendMessage(Text.error("試合中は武器を変更できません。"));
+                    return true;
+                }
+                if (args.length >= 2) {
+                    if (args[1].equalsIgnoreCase("search")) {
+                        plugin.ui().openWeaponSearch(player);
+                        return true;
+                    }
+                    WeaponType selected = WeaponType.byId(args[1]);
+                    if (selected == null) {
+                        sender.sendMessage(Text.error("武器 '" + args[1] + "' は見つかりません。/splatoon weapon で一覧を開けます。"));
+                        return true;
+                    }
+                    if (!plugin.loadouts().setWeapon(player, selected)) {
+                        return true;
+                    }
+                    sender.sendMessage(Text.success("武器を「" + selected.displayName() + "」に変更しました ("
+                            + selected.kitSummary() + ")。"));
+                    return true;
+                }
+                if (plugin.settings().uiNativeUiDefault) {
+                    plugin.ui().openWeaponSearch(player);
+                } else {
+                    plugin.loadouts().openWeaponMenu(player);
+                }
+            }
+            case "pack", "resourcepack" -> pack(sender, args);
+            case "rank", "udemae" -> rank(sender, args);
+            case "top", "ranking", "leaderboard" -> top(sender, args);
+            case "jump", "superjump", "map" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                plugin.ui().openSuperJumpMenu(player);
+            }
+            case "start" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                plugin.games().startFromQueue(sender);
+            }
+            case "stop" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                plugin.games().stop(sender);
+            }
+            case "setlobby" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                Location location = player.getLocation();
+                String value = location.getWorld().getName() + ","
+                        + location.getX() + "," + location.getY() + "," + location.getZ() + ","
+                        + location.getYaw() + "," + location.getPitch();
+                plugin.getConfig().set("hub.lobby", value);
+                plugin.saveConfig();
+                plugin.reloadPlugin(sender, false);
+                sender.sendMessage(Text.success("ロビー位置を保存しました。"));
+            }
+            case "arena" -> arena(sender, args);
+            case "stage" -> stage(sender, args);
+            case "color", "ink", "palette" -> color(sender, args);
+            case "wand", "paintwand" -> wand(sender, args);
+            case "plaza" -> plaza(sender, args);
+            case "grate", "nophase", "fence" -> grate(sender, args);
+            case "deathzone", "dz", "killzone", "hazard" -> deathzone(sender, args);
+            case "npc" -> npc(sender, args);
+            case "reload" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                plugin.reloadPlugin(sender, true);
+            }
+            case "help" -> sendHelp(sender);
+            default -> sendHelp(sender);
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Stage management
+    // ------------------------------------------------------------------
+
+    private void stage(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "help";
+        switch (action) {
+            case "list" -> stageList(sender);
+            case "info" -> stageInfo(sender, args);
+            case "create" -> stageCreate(sender, args);
+            case "remove" -> stageRemove(sender, args);
+            case "select" -> stageSelect(sender, args);
+            case "unselect" -> stageUnselect(sender);
+            case "spawn" -> stageSpawn(sender, args);
+            case "color", "ink" -> stageColor(sender, args);
+            case "landing", "drop" -> stageLanding(sender, args);
+            case "save" -> stageSave(sender, args);
+            case "reset" -> stageReset(sender, args);
+            case "next" -> stageNext(sender);
+            case "reload" -> stageReload(sender);
+            default -> stageHelp(sender);
+        }
+    }
+
+    private void stageCreate(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("ステージ登録はプレイヤーのみ実行できます。"));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage create <ステージ名> [WorldGuardリージョン名]"));
+            return;
+        }
+        String name = args[2];
+        String regionId = args.length >= 4 ? args[3] : name;
+        if (!StageManager.isValidName(name)) {
+            sender.sendMessage(Text.error("ステージ名は英数字・アンダースコア・ハイフン 32 文字以内にしてください。"));
+            return;
+        }
+        if (plugin.stages().has(name)) {
+            sender.sendMessage(Text.error("ステージ '" + name + "' はすでに登録されています。"));
+            return;
+        }
+        if (StageManager.GLOBAL_REGION.equalsIgnoreCase(regionId)) {
+            sender.sendMessage(Text.error("グローバルリージョンはステージに使えません。"));
+            return;
+        }
+        ProtectedRegion region = plugin.stages().region(player.getWorld(), regionId);
+        if (region == null) {
+            sender.sendMessage(Text.error("ワールド '" + player.getWorld().getName()
+                    + "' に WorldGuard リージョン '" + regionId + "' が見つかりません。"));
+            sender.sendMessage(Text.info("先に WorldEdit の //wand で範囲を選択し、/rg define "
+                    + regionId + " でリージョンを作成してください。"));
+            return;
+        }
+        if (!region.isPhysicalArea()) {
+            sender.sendMessage(Text.error("そのリージョンは 3D の範囲を持っていません。"));
+            return;
+        }
+
+        Stage stage = new Stage(name, player.getWorld().getName(), regionId, null);
+        plugin.stages().add(stage);
+        sender.sendMessage(Text.success("ステージ '" + name + "' を登録しました (リージョン "
+                + regionId + " / " + StageManager.describeBounds(region) + ")。"));
+
+        StageSnapshot.Result snapshot = plugin.stages().saveSnapshot(stage);
+        if (snapshot.ok()) {
+            sender.sendMessage(Text.success("リセット用スナップショットも保存しました ("
+                    + snapshot.blocks() + " ブロック)。"));
+        } else {
+            sender.sendMessage(Text.info("自動スナップショットは作成できませんでした: "
+                    + snapshot.message()));
+        }
+
+        boolean autoSelected = false;
+        if (plugin.stages().selected() == null && plugin.games().active() == null) {
+            plugin.stages().select(name);
+            autoSelected = true;
+        }
+        sender.sendMessage(Text.info("スポーンは未設定なら自動配置されます。調整するには "
+                + "/splatoon stage spawn " + name + " orange をスポーン地点で実行してください。"));
+        if (autoSelected) {
+            if (plugin.arena().rebuild()) {
+                sender.sendMessage(Text.success("ステージを選択して読み込みました (塗装可能 "
+                        + plugin.arena().totalPaintable() + " ブロック)。"));
+            } else {
+                sender.sendMessage(Text.error("ステージは登録しましたが、読み込みに失敗しました。"
+                        + "範囲とブロックを確認してください。"));
+            }
+        }
+    }
+
+    private void stageList(CommandSender sender) {
+        Map<String, Stage> stages = plugin.stages().stages();
+        if (stages.isEmpty()) {
+            sender.sendMessage(Text.info("ステージが登録されていません。"
+                    + "/splatoon stage create <名前> で登録できます。"));
+            return;
+        }
+        sender.sendMessage(Component.text("===== 登録ステージ (" + stages.size() + ") =====",
+                NamedTextColor.AQUA));
+        for (Stage stage : stages.values()) {
+            String mark = stage.name().equals(plugin.stages().selectedName()) ? " [選択中]" : "";
+            String colorTag = stage.inkColorSpec() != null ? " / 色: " + stage.inkColorDisplay() : "";
+            sender.sendMessage(Text.info("* " + stage.name() + mark
+                    + " - " + stage.worldName() + " / " + stage.regionId()
+                    + " / スポーン " + stage.spawnCount(GameTeam.ORANGE) + "/4 | "
+                    + stage.spawnCount(GameTeam.BLUE) + "/4" + colorTag));
+        }
+    }
+
+    private void stageInfo(CommandSender sender, String[] args) {
+        Stage stage = args.length >= 3 ? plugin.stages().get(args[2]) : plugin.stages().selected();
+        if (stage == null) {
+            sender.sendMessage(Text.error(args.length >= 3
+                    ? "ステージ '" + args[2] + "' は登録されていません。"
+                    : "ステージが選択されていません。/splatoon stage list で確認してください。"));
+            return;
+        }
+        ProtectedRegion region = plugin.stages().region(stage);
+        boolean active = stage == plugin.arena().stage();
+        sender.sendMessage(Component.text("===== ステージ: " + stage.name() + " =====",
+                NamedTextColor.AQUA));
+        sender.sendMessage(Text.info("選択中: " + (stage.name().equals(plugin.stages().selectedName())
+                ? "はい" : "いいえ")));
+        sender.sendMessage(Text.info("ワールド: " + stage.worldName()
+                + " / リージョン: " + stage.regionId()
+                + (region == null ? " (見つかりません)" : "")));
+        sender.sendMessage(Text.info("範囲: " + StageManager.describeBounds(region)));
+        sender.sendMessage(Text.info("床Y: " + (stage.floorY() != null
+                ? String.valueOf(stage.floorY())
+                : (active ? plugin.arena().floorY() + " (自動検出)" : "自動検出"))));
+        sender.sendMessage(Text.info("塗装可能: " + (active
+                ? plugin.arena().totalPaintable() + " ブロック"
+                : "選択して読み込むと計算されます")));
+        sender.sendMessage(Text.info("スポーン (最大4|4): チーム1(orange) "
+                + stage.spawnCount(GameTeam.ORANGE) + "/4 / チーム2(blue) "
+                + stage.spawnCount(GameTeam.BLUE) + "/4"));
+        sender.sendMessage(Text.info("固定インクカラー: " + stage.inkColorDisplay()));
+        String rad = stage.landingRadius() != null
+                ? String.format(Locale.ROOT, "%.1fm", stage.landingRadius())
+                : String.format(Locale.ROOT, "%.1fm (既定)", plugin.settings().spawnLandingRangeRadius);
+        String hgt = stage.landingHoverHeight() != null
+                ? String.format(Locale.ROOT, "%.1fm", stage.landingHoverHeight())
+                : String.format(Locale.ROOT, "%.1fm (既定)", plugin.settings().spawnLandingHoverHeight);
+        sender.sendMessage(Text.info("スポナー着地: 半径 " + rad + " / 待機高度 " + hgt
+                + " / 固定着地候補 O" + stage.landingPointCount(GameTeam.ORANGE)
+                + " B" + stage.landingPointCount(GameTeam.BLUE)));
+        sender.sendMessage(Text.info("即死エリア: " + stage.deathZoneCount() + " 件"));
+        sender.sendMessage(Text.info("スナップショット: " + plugin.stages().snapshotInfo(stage)));
+    }
+
+    private void stageSelect(CommandSender sender, String[] args) {
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage select <ステージ名>"));
+            return;
+        }
+        if (plugin.games().active() != null) {
+            sender.sendMessage(Text.error("試合中はステージを変更できません。先に /splatoon stop してください。"));
+            return;
+        }
+        String name = args[2];
+        if (!plugin.stages().has(name)) {
+            sender.sendMessage(Text.error("ステージ '" + name + "' は登録されていません。"));
+            return;
+        }
+        String previous = plugin.stages().selectedName();
+        plugin.stages().select(name);
+        if (plugin.arena().rebuild()) {
+            applyStageColorPreview(plugin.stages().selected());
+            sender.sendMessage(Text.success("ステージ '" + name + "' を選択しました (塗装可能 "
+                    + plugin.arena().totalPaintable() + " ブロック)。"));
+        } else {
+            plugin.stages().select(previous);
+            plugin.arena().rebuild();
+            sender.sendMessage(Text.error("ステージの読み込みに失敗したため、元の選択に戻しました。"
+                    + "範囲とブロックを確認してください。"));
+        }
+    }
+
+    private void stageUnselect(CommandSender sender) {
+        if (plugin.games().active() != null) {
+            sender.sendMessage(Text.error("試合中はステージを変更できません。先に /splatoon stop してください。"));
+            return;
+        }
+        plugin.stages().select(null);
+        if (plugin.arena().rebuild()) {
+            sender.sendMessage(Text.success("ステージ選択を解除し、組み込みアリーナに戻しました。"));
+        } else {
+            sender.sendMessage(Text.error("組み込みアリーナの準備に失敗しました。コンソールを確認してください。"));
+        }
+    }
+
+    private void stageRemove(CommandSender sender, String[] args) {
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage remove <ステージ名>"));
+            return;
+        }
+        if (plugin.games().active() != null) {
+            sender.sendMessage(Text.error("試合中はステージを削除できません。先に /splatoon stop してください。"));
+            return;
+        }
+        String name = args[2];
+        boolean wasSelected = name.equals(plugin.stages().selectedName());
+        if (!plugin.stages().remove(name)) {
+            sender.sendMessage(Text.error("ステージ '" + name + "' は登録されていません。"));
+            return;
+        }
+        sender.sendMessage(Text.success("ステージ '" + name + "' を削除しました。"));
+        if (wasSelected) {
+            plugin.arena().rebuild();
+            sender.sendMessage(Text.info("選択が解除されたため、組み込みアリーナに戻しました。"));
+        }
+    }
+
+    private void stageSpawn(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage spawn <ステージ名> <orange|blue|alpha|bravo> "
+                    + "[add|set <1-4>|remove <1-4>|tp <1-4>|clear|list|color <色ID>]"));
+            return;
+        }
+        Stage stage = plugin.stages().get(args[2]);
+        if (stage == null) {
+            sender.sendMessage(Text.error("ステージ '" + args[2] + "' は登録されていません。"));
+            return;
+        }
+        GameTeam team = parseTeam(args[3]);
+        if (team == null) {
+            sender.sendMessage(Text.error("チームは orange(alpha/1) または blue(bravo/2) で指定してください。"));
+            return;
+        }
+        String teamLabel = team == GameTeam.ORANGE ? "チーム1 (orange/alpha)" : "チーム2 (blue/bravo)";
+        String operation = args.length >= 5 ? args[4].toLowerCase(Locale.ROOT) : "add";
+        switch (operation) {
+            case "list" -> {
+                sender.sendMessage(Text.info("ステージ '" + stage.name() + "' の " + teamLabel
+                        + " スポーン: " + stage.spawnCount(team) + "/" + Stage.MAX_SPAWNS_PER_TEAM));
+                for (int slot = 1; slot <= Stage.MAX_SPAWNS_PER_TEAM; slot++) {
+                    Location loc = stage.spawnSlot(team, slot);
+                    if (loc == null) {
+                        sender.sendMessage(Text.info("  #" + slot + ": (未設定)"));
+                    } else {
+                        sender.sendMessage(Text.info(String.format(Locale.ROOT,
+                                "  #%d: %d, %d, %d (yaw %.0f)",
+                                slot, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), loc.getYaw())));
+                    }
+                }
+                sender.sendMessage(Text.info("固定インクカラー: " + stage.inkColorDisplay()));
+            }
+            case "clear" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                stage.clearSpawns(team);
+                plugin.stages().save();
+                reloadIfSelected(stage);
+                sender.sendMessage(Text.success(teamLabel + " のスポーンをすべて削除しました (0/4)。"));
+            }
+            case "add" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("スポーン追加はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                Location spawn = validateStageSpawnLocation(sender, stage, player);
+                if (spawn == null) {
+                    return;
+                }
+                int slot = stage.addSpawn(team, spawn);
+                if (slot < 0) {
+                    sender.sendMessage(Text.error(teamLabel + " のスポーンはすでに最大 4/4 件登録されています。"
+                            + "上書きは /splatoon stage spawn " + stage.name() + " " + args[3] + " set <1-4> を使ってください。"));
+                    return;
+                }
+                plugin.stages().save();
+                reloadIfSelected(stage);
+                sender.sendMessage(Text.success(teamLabel + " のスポーン #" + slot + " を追加しました ("
+                        + stage.spawnCount(team) + "/4)。"));
+            }
+            case "set" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("スポーン設定はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                int slot = parseSpawnSlot(sender, args, 5);
+                if (slot < 0) {
+                    return;
+                }
+                Location spawn = validateStageSpawnLocation(sender, stage, player);
+                if (spawn == null) {
+                    return;
+                }
+                stage.setSpawn(team, slot, spawn);
+                plugin.stages().save();
+                reloadIfSelected(stage);
+                sender.sendMessage(Text.success(teamLabel + " のスポーン #" + slot + " を現在位置に設定しました ("
+                        + stage.spawnCount(team) + "/4)。"));
+            }
+            case "remove", "del", "delete" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                int slot = parseSpawnSlot(sender, args, 5);
+                if (slot < 0) {
+                    return;
+                }
+                if (!stage.removeSpawn(team, slot)) {
+                    sender.sendMessage(Text.error(teamLabel + " のスポーン #" + slot + " は未設定です。"));
+                    return;
+                }
+                plugin.stages().save();
+                reloadIfSelected(stage);
+                sender.sendMessage(Text.success(teamLabel + " のスポーン #" + slot + " を削除しました ("
+                        + stage.spawnCount(team) + "/4)。"));
+            }
+            case "tp" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("テレポートはプレイヤーのみ実行できます。"));
+                    return;
+                }
+                int slot = parseSpawnSlot(sender, args, 5);
+                if (slot < 0) {
+                    return;
+                }
+                Location loc = stage.spawnSlot(team, slot);
+                if (loc == null) {
+                    sender.sendMessage(Text.error(teamLabel + " のスポーン #" + slot + " は未設定です。"));
+                    return;
+                }
+                player.teleport(loc);
+                sender.sendMessage(Text.success(teamLabel + " のスポーン #" + slot + " へ移動しました。"));
+            }
+            case "color", "ink" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                if (args.length < 6) {
+                    sender.sendMessage(Text.info("使い方: /splatoon stage spawn " + stage.name() + " " + args[3]
+                            + " color <yellow|blue|orange|sky_blue|pink|magenta|purple|lime|green|turquoise|red|white>"));
+                    return;
+                }
+                InkColor color = InkColor.byId(args[5]);
+                if (color == null) {
+                    sender.sendMessage(Text.error("インク色 '" + args[5] + "' は無効です。/splatoon color list で全12色を確認できます。"));
+                    return;
+                }
+                InkColor[] pair = stage.setTeamInkColor(team, color);
+                plugin.stages().save();
+                applyStageColorPreview(stage);
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の " + teamLabel + " を「"
+                        + color.displayName() + "」に固定しました → ")
+                        .append(pair[0].colored(pair[0].displayName()))
+                        .append(Component.text(" × ", NamedTextColor.GRAY))
+                        .append(pair[1].colored(pair[1].displayName())));
+            }
+            default -> sender.sendMessage(Text.info(
+                    "使い方: /splatoon stage spawn <ステージ名> <orange|blue|alpha|bravo> "
+                            + "[add|set <1-4>|remove <1-4>|tp <1-4>|clear|list|color <色ID>]"));
+        }
+    }
+
+    private Location validateStageSpawnLocation(CommandSender sender, Stage stage, Player player) {
+        if (!player.getWorld().getName().equals(stage.worldName())) {
+            sender.sendMessage(Text.error("ステージのワールド '" + stage.worldName() + "' で実行してください。"));
+            return null;
+        }
+        Location spawn = player.getLocation();
+        ProtectedRegion region = plugin.stages().region(stage);
+        if (region != null && !region.contains(spawn.getBlockX(), spawn.getBlockY(), spawn.getBlockZ())) {
+            sender.sendMessage(Text.error("その位置はステージのリージョン '" + stage.regionId()
+                    + "' の外です。リージョン内で実行してください。"));
+            return null;
+        }
+        return spawn;
+    }
+
+    private int parseSpawnSlot(CommandSender sender, String[] args, int index) {
+        if (args.length <= index) {
+            sender.sendMessage(Text.error("スロット番号 (1〜4) を指定してください。"));
+            return -1;
+        }
+        try {
+            int slot = Integer.parseInt(args[index]);
+            if (slot < 1 || slot > Stage.MAX_SPAWNS_PER_TEAM) {
+                sender.sendMessage(Text.error("スロット番号は 1〜" + Stage.MAX_SPAWNS_PER_TEAM + " の範囲で指定してください。"));
+                return -1;
+            }
+            return slot;
+        } catch (NumberFormatException ex) {
+            sender.sendMessage(Text.error("スロット番号は 1〜4 の整数で指定してください: " + args[index]));
+            return -1;
+        }
+    }
+
+    private void stageColor(CommandSender sender, String[] args) {
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage color <ステージ名> [default|random|<パレットID>|<色1> <色2>]"));
+            return;
+        }
+        Stage stage = plugin.stages().get(args[2]);
+        if (stage == null) {
+            sender.sendMessage(Text.error("ステージ '" + args[2] + "' は登録されていません。"));
+            return;
+        }
+        if (args.length < 4) {
+            sender.sendMessage(Text.info("ステージ '" + stage.name() + "' のインクカラー設定: " + stage.inkColorDisplay()));
+            sender.sendMessage(Text.info("変更: /splatoon stage color " + stage.name()
+                    + " <default|random|<パレットID>|<色1> <色2>>"));
+            return;
+        }
+        if (!ensureNoMatch(sender)) {
+            return;
+        }
+        String arg = args[3].toLowerCase(Locale.ROOT);
+        if (arg.equals("default") || arg.equals("inherit") || arg.equals("clear")) {
+            stage.setInkColorSpec(null);
+            plugin.stages().save();
+            sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の色固定を解除しました（config.yml の設定に従います）。"));
+            return;
+        }
+        if (arg.equals("random") || arg.equals("auto")) {
+            stage.setInkColorSpec("random");
+            plugin.stages().save();
+            sender.sendMessage(Text.success("ステージ '" + stage.name() + "' を「毎試合ランダム」に設定しました。"));
+            return;
+        }
+        if (args.length >= 5) {
+            InkColor c1 = InkColor.byId(args[3]);
+            InkColor c2 = InkColor.byId(args[4]);
+            if (c1 == null || c2 == null) {
+                sender.sendMessage(Text.error("インク色が無効です。/splatoon color list で全12色を確認できます。"));
+                return;
+            }
+            if (c1 == c2) {
+                sender.sendMessage(Text.error("チーム1とチーム2には異なるインク色を指定してください。"));
+                return;
+            }
+            InkPalette matched = null;
+            for (InkPalette p : InkPalette.values()) {
+                if (p.alpha() == c1 && p.bravo() == c2) {
+                    matched = p;
+                    break;
+                }
+            }
+            stage.setInkColorSpec(matched != null ? matched.id() : (c1.id() + ":" + c2.id()));
+            plugin.stages().save();
+            applyStageColorPreview(stage);
+            sender.sendMessage(Text.success("ステージ '" + stage.name() + "' のインクカラーを固定しました → ")
+                    .append(c1.colored(c1.displayName()))
+                    .append(Component.text(" × ", NamedTextColor.GRAY))
+                    .append(c2.colored(c2.displayName())));
+            return;
+        }
+        InkColor[] parsed = Stage.parseColorSpec(args[3]);
+        if (parsed == null) {
+            sender.sendMessage(Text.error("パレットまたは色指定 '" + args[3]
+                    + "' が見つかりません。/splatoon color list で確認するか、<色1> <色2> の2色で指定してください。"));
+            return;
+        }
+        stage.setInkColorSpec(args[3]);
+        plugin.stages().save();
+        applyStageColorPreview(stage);
+        sender.sendMessage(Text.success("ステージ '" + stage.name() + "' のインクカラーを固定しました → ")
+                .append(parsed[0].colored(parsed[0].displayName()))
+                .append(Component.text(" × ", NamedTextColor.GRAY))
+                .append(parsed[1].colored(parsed[1].displayName())));
+    }
+
+    private void stageLanding(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sender.sendMessage(Text.info("使い方: /splatoon stage landing <ステージ名> "
+                    + "<radius <数値|default>|height <数値|default>|<orange|blue> [add|clear|list]>"));
+            return;
+        }
+        Stage stage = plugin.stages().get(args[2]);
+        if (stage == null) {
+            sender.sendMessage(Text.error("ステージ '" + args[2] + "' は登録されていません。"));
+            return;
+        }
+        String sub = args[3].toLowerCase(Locale.ROOT);
+        if (sub.equals("radius")) {
+            if (!ensureNoMatch(sender)) return;
+            if (args.length < 5) {
+                sender.sendMessage(Text.info("現在の着地指定半径: "
+                        + (stage.landingRadius() != null ? stage.landingRadius() + "m" : "既定 ("
+                        + plugin.settings().spawnLandingRangeRadius + "m)")));
+                return;
+            }
+            if (args[4].equalsIgnoreCase("default") || args[4].equalsIgnoreCase("clear")) {
+                stage.setLandingRadius(null);
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の着地指定半径をサーバー既定に戻しました。"));
+                return;
+            }
+            try {
+                double r = Math.max(4.0, Math.min(64.0, Double.parseDouble(args[4])));
+                stage.setLandingRadius(r);
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の着地指定半径を " + r + "m に設定しました。"));
+            } catch (NumberFormatException ex) {
+                sender.sendMessage(Text.error("数値で指定してください: " + args[4]));
+            }
+            return;
+        }
+        if (sub.equals("height")) {
+            if (!ensureNoMatch(sender)) return;
+            if (args.length < 5) {
+                sender.sendMessage(Text.info("現在の待機高度: "
+                        + (stage.landingHoverHeight() != null ? stage.landingHoverHeight() + "m" : "既定 ("
+                        + plugin.settings().spawnLandingHoverHeight + "m)")));
+                return;
+            }
+            if (args[4].equalsIgnoreCase("default") || args[4].equalsIgnoreCase("clear")) {
+                stage.setLandingHoverHeight(null);
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の着地待機高度をサーバー既定に戻しました。"));
+                return;
+            }
+            try {
+                double h = Math.max(0.0, Math.min(20.0, Double.parseDouble(args[4])));
+                stage.setLandingHoverHeight(h);
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の着地待機高度を " + h + "m に設定しました。"));
+            } catch (NumberFormatException ex) {
+                sender.sendMessage(Text.error("数値で指定してください: " + args[4]));
+            }
+            return;
+        }
+        GameTeam team = parseTeam(sub);
+        if (team == null) {
+            sender.sendMessage(Text.error("radius / height / orange / blue のいずれかを指定してください。"));
+            return;
+        }
+        String op = args.length >= 5 ? args[4].toLowerCase(Locale.ROOT) : "add";
+        String teamLabel = team == GameTeam.ORANGE ? "チーム1 (orange)" : "チーム2 (blue)";
+        switch (op) {
+            case "list" -> {
+                List<Location> pts = stage.landingPoints(team);
+                sender.sendMessage(Text.info("ステージ '" + stage.name() + "' の " + teamLabel
+                        + " 固定着地候補: " + pts.size() + " 件（0 件なら半径内の自由照準）"));
+                int i = 1;
+                for (Location loc : pts) {
+                    sender.sendMessage(Text.info("  #" + (i++) + ": "
+                            + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ()));
+                }
+            }
+            case "clear" -> {
+                if (!ensureNoMatch(sender)) return;
+                stage.clearLandingPoints(team);
+                plugin.stages().save();
+                sender.sendMessage(Text.success(teamLabel + " の固定着地候補をクリアしました（自由照準モード）。"));
+            }
+            case "add" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("着地候補の追加はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!ensureNoMatch(sender)) return;
+                Location loc = validateStageSpawnLocation(sender, stage, player);
+                if (loc == null) return;
+                stage.addLandingPoint(team, loc);
+                plugin.stages().save();
+                sender.sendMessage(Text.success(teamLabel + " の固定着地候補を追加しました (計 "
+                        + stage.landingPointCount(team) + " 件)。"));
+            }
+            default -> sender.sendMessage(Text.info(
+                    "使い方: /splatoon stage landing <ステージ名> <orange|blue> [add|clear|list]"));
+        }
+    }
+
+    private void applyStageColorPreview(Stage stage) {
+        if (stage == null || plugin.games().active() != null) {
+            return;
+        }
+        if (stage.name().equals(plugin.stages().selectedName())) {
+            InkColor[] fixed = Stage.parseColorSpec(stage.inkColorSpec());
+            if (fixed != null) {
+                GameTeam.setActiveColors(fixed[0], fixed[1]);
+            }
+        }
+    }
+
+    private void stageSave(CommandSender sender, String[] args) {
+        if (!ensureNoMatch(sender)) {
+            return;
+        }
+        Stage stage = args.length >= 3 ? plugin.stages().get(args[2]) : plugin.stages().selected();
+        if (stage == null) {
+            sender.sendMessage(Text.error(args.length >= 3
+                    ? "ステージ '" + args[2] + "' は登録されていません。"
+                    : "ステージが選択されていません。"));
+            return;
+        }
+        StageSnapshot.Result result = plugin.stages().saveSnapshot(stage);
+        sender.sendMessage(result.ok() ? Text.success(result.message()) : Text.error(result.message()));
+        if (result.ok()) {
+            sender.sendMessage(Text.info("試合終了時にこの状態へ自動でリセットされます。"
+                    + " 現在のブロック配置が基準になります。"));
+        }
+    }
+
+    private void stageReset(CommandSender sender, String[] args) {
+        if (!ensureNoMatch(sender)) {
+            return;
+        }
+        Stage stage = args.length >= 3 ? plugin.stages().get(args[2]) : plugin.stages().selected();
+        if (stage == null) {
+            sender.sendMessage(Text.error(args.length >= 3
+                    ? "ステージ '" + args[2] + "' は登録されていません。"
+                    : "ステージが選択されていません。"));
+            return;
+        }
+        StageSnapshot.Result result = stage.name().equals(plugin.stages().selectedName())
+                ? plugin.arena().resetStage()
+                : plugin.stages().restoreSnapshot(stage);
+        sender.sendMessage(result.ok() ? Text.success(result.message()) : Text.error(result.message()));
+    }
+
+    private void stageNext(CommandSender sender) {
+        if (!ensureNoMatch(sender)) {
+            return;
+        }
+        Stage next = plugin.stages().rotateToNext();
+        if (next == null) {
+            sender.sendMessage(Text.error("ローテーションできるステージがありません（2 つ以上必要）。"));
+            return;
+        }
+        if (plugin.arena().rebuild()) {
+            sender.sendMessage(Text.success("次のステージ '" + next.name() + "' を読み込みました ("
+                    + plugin.arena().totalPaintable() + " ブロック)。"));
+        } else {
+            sender.sendMessage(Text.error("ステージ '" + next.name() + "' の読み込みに失敗しました。"));
+        }
+    }
+
+    private void stageReload(CommandSender sender) {
+        if (!ensureNoMatch(sender)) {
+            return;
+        }
+        plugin.stages().load();
+        if (plugin.arena().rebuild()) {
+            sender.sendMessage(Text.success("stages.yml を読み直し、アリーナを再読み込みしました。"));
+        } else {
+            sender.sendMessage(Text.error("stages.yml は読み込みましたが、ステージの準備に失敗しました。"));
+        }
+    }
+
+    private void reloadIfSelected(Stage stage) {
+        if (stage.name().equals(plugin.stages().selectedName())) {
+            plugin.arena().rebuild();
+        }
+    }
+
+    private boolean ensureNoMatch(CommandSender sender) {
+        if (plugin.games().active() != null) {
+            sender.sendMessage(Text.error("試合中は変更できません。先に /splatoon stop してください。"));
+            return false;
+        }
+        return true;
+    }
+
+    private static GameTeam parseTeam(String raw) {
+        return switch (raw.toLowerCase(Locale.ROOT)) {
+            case "orange", "o", "alpha", "a", "1", "team1", "オレンジ", "アルファ" -> GameTeam.ORANGE;
+            case "blue", "b", "bravo", "2", "team2", "ブルー", "ブラボー" -> GameTeam.BLUE;
+            default -> null;
+        };
+    }
+
+    private void stageHelp(CommandSender sender) {
+        sender.sendMessage(Component.text("===== ステージ管理 =====", NamedTextColor.AQUA));
+        sender.sendMessage(Text.info("/splatoon stage create <名前> [リージョン名] - 現在のワールドの WorldGuard リージョンを登録"));
+        sender.sendMessage(Text.info("/splatoon stage spawn <名前> <orange|blue> [add|set <1-4>|remove <1-4>|tp <1-4>|clear|list|color <色>] - 最大4|4スポーン＆チーム色固定"));
+        sender.sendMessage(Text.info("/splatoon stage color <名前> [default|random|<パレットID>|<色1> <色2>] - ステージ固定インクカラー設定"));
+        sender.sendMessage(Text.info("/splatoon stage landing <名前> <radius <数値>|height <数値>|<orange|blue> [add|clear|list]> - スポナー着地範囲/高度/固定候補設定"));
+        sender.sendMessage(Text.info("/splatoon stage select <名前> - ステージを選択して読み込む"));
+        sender.sendMessage(Text.info("/splatoon stage unselect - 組み込みアリーナに戻す"));
+        sender.sendMessage(Text.info("/splatoon stage save [名前] - リセット用の基準状態を保存"));
+        sender.sendMessage(Text.info("/splatoon stage reset [名前] - 保存した状態へ戻す"));
+        sender.sendMessage(Text.info("/splatoon stage next - 次のステージへローテーション"));
+        sender.sendMessage(Text.info("/splatoon stage list|info [名前]|remove <名前>|reload"));
+        sender.sendMessage(Text.info("ステージは試合終了ごとに自動リセットされ、"
+                + "複数登録時は次のステージへ自動ローテーションします。"));
+        sender.sendMessage(Text.info("先に WorldEdit で範囲を選択し、/rg define <リージョン名> でリージョンを作成してください。"));
+    }
+
+    // ------------------------------------------------------------------
+    // NPC management (Citizens optional)
+    // ------------------------------------------------------------------
+
+    private void npc(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "help";
+        switch (action) {
+            case "create" -> npcCreate(sender, args);
+            case "remove" -> npcRemove(sender);
+            case "list" -> npcList(sender);
+            default -> npcHelp(sender);
+        }
+    }
+
+    private void npcCreate(CommandSender sender, String[] args) {
+        NpcManager manager = plugin.npcs();
+        if (manager == null || !manager.available()) {
+            sender.sendMessage(Text.error("NPC 機能には Citizens が必要です。サーバーに導入してください。"));
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("NPC 作成はプレイヤーのみ実行できます。"));
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon npc create <join|loadout|leave> [表示名]"));
+            return;
+        }
+        NpcAction npcAction = NpcAction.byName(args[2]);
+        if (npcAction == null) {
+            sender.sendMessage(Text.error("種類は join / loadout / leave で指定してください。"));
+            return;
+        }
+        String name = args.length >= 4
+                ? String.join(" ", Arrays.copyOfRange(args, 3, args.length))
+                : null;
+        if (manager.create(player, npcAction, name)) {
+            sender.sendMessage(Text.success(npcAction.description() + " NPC を作成しました。"
+                    + "右クリックで動作します。"));
+        } else {
+            sender.sendMessage(Text.error("NPC の作成に失敗しました。Citizens の状態を確認してください。"));
+        }
+    }
+
+    private void npcRemove(CommandSender sender) {
+        NpcManager manager = plugin.npcs();
+        if (manager == null || !manager.available()) {
+            sender.sendMessage(Text.error("NPC 機能には Citizens が必要です。"));
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("NPC 削除はプレイヤーのみ実行できます。"));
+            return;
+        }
+        int removed = manager.removeNear(player, 5.0);
+        if (removed == 0) {
+            sender.sendMessage(Text.error("5 ブロック以内に管理対象の NPC がありません。"));
+        } else {
+            sender.sendMessage(Text.success("NPC を削除しました。"));
+        }
+    }
+
+    private void npcList(CommandSender sender) {
+        NpcManager manager = plugin.npcs();
+        if (manager == null || !manager.available()) {
+            sender.sendMessage(Text.error("NPC 機能には Citizens が必要です。"));
+            return;
+        }
+        List<String> lines = manager.list();
+        if (lines.isEmpty()) {
+            sender.sendMessage(Text.info("登録された NPC はありません。"
+                    + "/splatoon npc create join で作成できます。"));
+            return;
+        }
+        sender.sendMessage(Component.text("===== NPC (" + lines.size() + ") =====", NamedTextColor.AQUA));
+        for (String line : lines) {
+            sender.sendMessage(Text.info(line));
+        }
+    }
+
+    private void npcHelp(CommandSender sender) {
+        sender.sendMessage(Component.text("===== NPC 管理 (Citizens) =====", NamedTextColor.AQUA));
+        sender.sendMessage(Text.info("/splatoon npc create <join|loadout|leave> [表示名] - 現在地に NPC を作成"));
+        sender.sendMessage(Text.info("/splatoon npc remove - 5 ブロック以内の NPC を削除"));
+        sender.sendMessage(Text.info("/splatoon npc list - 登録 NPC の一覧"));
+    }
+
+    // ------------------------------------------------------------------
+    // Existing arena / status / help
+    // ------------------------------------------------------------------
+
+    private void arena(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        switch (action) {
+            case "rebuild" -> {
+                if (plugin.games().active() != null) {
+                    sender.sendMessage(Text.error("試合中はアリーナを再建築できません。"));
+                    return;
+                }
+                sender.sendMessage(Text.info(plugin.arena().isStageMode()
+                        ? "ステージを再読み込みしています..."
+                        : "アリーナを建築しています..."));
+                if (plugin.arena().rebuild()) {
+                    sender.sendMessage(Text.success(plugin.arena().isStageMode()
+                            ? "ステージを再読み込みしました。"
+                            : "アリーナを再建築しました。"));
+                } else {
+                    sender.sendMessage(Text.error("アリーナの準備に失敗しました。コンソールを確認してください。"));
+                }
+            }
+            case "tp" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.arena().ensureBuilt()) {
+                    sender.sendMessage(Text.error("アリーナが準備されていません。"));
+                    return;
+                }
+                Location spawn = plugin.arena().spawn(GameTeam.ORANGE);
+                if (spawn != null) {
+                    player.teleport(spawn);
+                    sender.sendMessage(Text.success("アリーナへテレポートしました。"));
+                }
+            }
+            default -> {
+                Settings settings = plugin.settings();
+                Stage stage = plugin.arena().stage();
+                if (stage != null) {
+                    sender.sendMessage(Text.info("ステージ: " + stage.name()
+                            + " (" + stage.worldName() + " / " + stage.regionId() + ")"));
+                } else {
+                    sender.sendMessage(Text.info("アリーナ: " + settings.arenaWorld
+                            + " / 中心 " + settings.centerX + ", " + settings.floorY + ", " + settings.centerZ
+                            + " / 半径 " + settings.radius));
+                }
+                sender.sendMessage(Text.info("準備済み: " + (plugin.arena().isBuilt() ? "はい" : "いいえ")
+                        + " / 塗装可能ブロック: " + plugin.arena().totalPaintable()));
+                sender.sendMessage(Text.info("最大 " + settings.teamSize + "v" + settings.teamSize
+                        + " (" + settings.maxPlayers + "人) / Bedrock 連携: "
+                        + (plugin.bedrock().available() ? "有効" : "無効")
+                        + " / NPC 連携: " + (plugin.npcs() != null && plugin.npcs().available()
+                        ? "有効" : "無効")));
+                sender.sendMessage(Text.info("塗装状況: " + GameTeam.ORANGE.displayName() + " "
+                        + plugin.arena().paintedCount(GameTeam.ORANGE) + " ("
+                        + Text.percent(plugin.arena().percent(GameTeam.ORANGE)) + ") / "
+                        + GameTeam.BLUE.displayName() + " "
+                        + plugin.arena().paintedCount(GameTeam.BLUE) + " ("
+                        + Text.percent(plugin.arena().percent(GameTeam.BLUE)) + ")"));
+            }
+        }
+    }
+
+    private void color(CommandSender sender, String[] args) {
+        if (args.length < 2) {
+            InkColor alpha = GameTeam.activeAlpha();
+            InkColor bravo = GameTeam.activeBravo();
+            String configured = plugin.settings().inkPalette;
+            sender.sendMessage(Component.text("===== インクカラー（スプラトゥーン3 全12色・15ペア） =====", NamedTextColor.AQUA));
+            sender.sendMessage(Text.info("現在のインク: ")
+                    .append(alpha.colored(alpha.displayName()))
+                    .append(Component.text(" × ", NamedTextColor.GRAY))
+                    .append(bravo.colored(bravo.displayName()))
+                    .append(Component.text(" (" + GameTeam.activeColorId() + ")", NamedTextColor.DARK_GRAY)));
+            sender.sendMessage(Text.info("設定モード (ink.palette): "
+                    + ("random".equalsIgnoreCase(configured) ? "ランダム（毎試合抽選）" : configured)));
+            Stage selected = plugin.stages().selected();
+            if (selected != null && selected.inkColorSpec() != null) {
+                sender.sendMessage(Text.info("選択中ステージ '" + selected.name() + "' の固定色: "
+                        + selected.inkColorDisplay()));
+            }
+            sender.sendMessage(Text.info("/splatoon color list で全15ペアと全12色を確認できます。"));
+            if (sender.hasPermission("splatoon.admin")) {
+                sender.sendMessage(Text.info("管理者変更: /splatoon color <random|パレットID> / ステージ別固定: /splatoon stage color <ステージ> ..."));
+            }
+            return;
+        }
+        String arg = args[1].toLowerCase(Locale.ROOT);
+        if (arg.equals("list") || arg.equals("all") || arg.equals("help")) {
+            sender.sendMessage(Component.text("===== 本家インクカラー 全12色 =====", NamedTextColor.AQUA));
+            Component colorsLine = Component.empty();
+            InkColor[] colors = InkColor.values();
+            for (int i = 0; i < colors.length; i++) {
+                if (i > 0) {
+                    colorsLine = colorsLine.append(Component.text(" / ", NamedTextColor.DARK_GRAY));
+                }
+                colorsLine = colorsLine.append(colors[i].colored(colors[i].displayName()));
+            }
+            sender.sendMessage(colorsLine);
+            sender.sendMessage(Component.text("===== 公式インクペア 全" + InkPalette.values().length + "種 =====", NamedTextColor.AQUA));
+            String configured = plugin.settings().inkPalette;
+            for (InkPalette p : InkPalette.values()) {
+                boolean selected = p.id().equalsIgnoreCase(configured);
+                sender.sendMessage(Component.text((selected ? "▶ " : "・ ") + p.id() + ": ",
+                                selected ? NamedTextColor.GREEN : NamedTextColor.GRAY)
+                        .append(p.alpha().colored(p.alpha().displayName()))
+                        .append(Component.text(" × ", NamedTextColor.DARK_GRAY))
+                        .append(p.bravo().colored(p.bravo().displayName())));
+            }
+            return;
+        }
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        if (arg.equals("random") || arg.equals("rand") || arg.equals("auto")) {
+            plugin.getConfig().set("ink.palette", "random");
+            plugin.saveConfig();
+            plugin.applySettingsFromConfig();
+            sender.sendMessage(Text.success("インクカラーを「ランダム（毎試合、全15ペアから自動抽選）」に設定しました。"));
+            return;
+        }
+        InkPalette chosen = InkPalette.byId(arg);
+        if (chosen == null) {
+            sender.sendMessage(Text.error("パレット '" + args[1] + "' が見つかりません。/splatoon color list で一覧を確認してください。"));
+            return;
+        }
+        plugin.getConfig().set("ink.palette", chosen.id());
+        plugin.saveConfig();
+        plugin.applySettingsFromConfig();
+        if (plugin.games().active() == null) {
+            GameTeam.setActivePalette(chosen);
+        }
+        sender.sendMessage(Text.success("インクカラーを「" + chosen.displayName() + " (" + chosen.id() + ")」に固定しました。"
+                + (plugin.games().active() != null ? "（次回の試合から適用されます）" : "")));
+    }
+
+    private void status(CommandSender sender) {
+        Match match = plugin.games().active();
+        if (match != null) {
+            sender.sendMessage(Text.info("試合中: " + match.state() + " / 残り "
+                    + Text.time(match.remainingSeconds()) + " / 参加者 " + match.sessions().size() + "人"));
+            sender.sendMessage(Text.info(GameTeam.ORANGE.displayName() + " "
+                    + Text.percent(plugin.arena().percent(GameTeam.ORANGE))
+                    + " / " + GameTeam.BLUE.displayName() + " "
+                    + Text.percent(plugin.arena().percent(GameTeam.BLUE))));
+        } else if (plugin.games().queueSize() > 0) {
+            String countdown = plugin.games().queueCountdown() >= 0
+                    ? " / 開始まで " + plugin.games().queueCountdown() + "秒"
+                    : "";
+            sender.sendMessage(Text.info("参加待機 " + plugin.games().queueSize()
+                    + "/" + plugin.settings().maxPlayers + "人" + countdown));
+        } else {
+            sender.sendMessage(Text.info("現在参加待機中のプレイヤーはいません。"));
+        }
+        if (sender instanceof Player player) {
+            GameTeam team = plugin.games().teamOf(player);
+            if (team != null) {
+                sender.sendMessage(Text.info("あなたのチーム: ").append(team.display()));
+            }
+        }
+        sender.sendMessage(Text.info("アリーナ準備済み: " + (plugin.arena().isBuilt() ? "はい" : "いいえ")
+                + (plugin.arena().stage() != null ? " / ステージ: " + plugin.arena().stage().name() : "")));
+    }
+
+    private void sendHelp(CommandSender sender) {
+        sender.sendMessage(Component.text("===== スプラトゥーン =====", NamedTextColor.AQUA));
+        sender.sendMessage(Component.text("/splatoon join", NamedTextColor.YELLOW)
+                .append(Component.text(" - ターフウォーに参加", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon leave", NamedTextColor.YELLOW)
+                .append(Component.text(" - 参加待機/試合から退出", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon status", NamedTextColor.YELLOW)
+                .append(Component.text(" - 状況確認", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon item", NamedTextColor.YELLOW)
+                .append(Component.text(" - 参加用コンパスと装備メニューを取得", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon menu|panel [chest]", NamedTextColor.YELLOW)
+                .append(Component.text(" - ネイティブ UI（Java Dialog / Bedrock Form）メニューを開く", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon ui [メニューID]", NamedTextColor.YELLOW)
+                .append(Component.text(" - 共通 JSON カスタムメニューを開く (ui/custom_menus.json)", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon loadout|weapon|gear", NamedTextColor.YELLOW)
+                .append(Component.text(" - 全" + WeaponType.values().length + "武器・ギア・3セットを変更", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon pack [apply|info|sync]", NamedTextColor.YELLOW)
+                .append(Component.text(" - 3D武器モデルパック適用・Geyser連携確認", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon rank [プレイヤー]", NamedTextColor.YELLOW)
+                .append(Component.text(" - ランク・ウデマエ・昇格戦・戦績を確認", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon top [udemae|rank|wins|paint]", NamedTextColor.YELLOW)
+                .append(Component.text(" - サーバーランキング TOP 10 を表示", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon jump", NamedTextColor.YELLOW)
+                .append(Component.text(" - 試合中に戦況マップから味方・ビーコン・自陣へスーパージャンプ", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon color [list|random|<パレットID>]", NamedTextColor.YELLOW)
+                .append(Component.text(" - インクカラー（全12色・15ペア）確認・変更", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon admin", NamedTextColor.YELLOW)
+                .append(Component.text(" - 管理者向け GUI パネル", NamedTextColor.WHITE)));
+        if (sender.hasPermission("splatoon.admin")) {
+            sender.sendMessage(Component.text("--- 管理者 ---", NamedTextColor.DARK_GRAY));
+            sender.sendMessage(Component.text("/splatoon start|stop|reload", NamedTextColor.YELLOW));
+            sender.sendMessage(Component.text("/splatoon setlobby", NamedTextColor.YELLOW)
+                    .append(Component.text(" - 試合後の戻り先を設定", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon stage ...", NamedTextColor.YELLOW)
+                    .append(Component.text(" - WorldGuard ステージの登録・選択", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon wand [on|off|paintable|unpaintable|view|list|only-selected|clear]", NamedTextColor.YELLOW)
+                    .append(Component.text(" - 塗れる/塗れないブロック専用ワンド＆可視化 ON/OFF", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon plaza <set [リージョン]|clear|on|off|info>", NamedTextColor.YELLOW)
+                    .append(Component.text(" - イカになれる広場（WorldGuard リージョン）を設定", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon grate <wand [on|off]|particle [on|off]|list|clear>", NamedTextColor.YELLOW)
+                    .append(Component.text(" - 鉄格子・柵のすり抜け禁止ワンド＆パーティクル表示 ON/OFF", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon deathzone <wand|confirm|remove|list|clear|particle [on|off]>", NamedTextColor.YELLOW)
+                    .append(Component.text(" - ステージ別即死エリア専用ワンド＆パーティクル表示 ON/OFF", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon npc ...", NamedTextColor.YELLOW)
+                    .append(Component.text(" - Citizens NPC の設置", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon arena rebuild|tp|info", NamedTextColor.YELLOW));
+        }
+        sender.sendMessage(Component.text("遊び方: 右クリック/左クリックでインクを発射、スニーク+クリックでボム。"
+                + " 自分のインクの上では移動が速く、敵インクの上ではダメージを受けます。",
+                NamedTextColor.GRAY));
+    }
+
+    private void deathzone(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "wand";
+        switch (action) {
+            case "wand", "on", "off", "toggle" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("ワンドはプレイヤーのみ使用できます。"));
+                    return;
+                }
+                if (action.equals("on")) {
+                    plugin.deathZones().setWandEnabled(player, true);
+                } else if (action.equals("off")) {
+                    plugin.deathZones().setWandEnabled(player, false);
+                } else if (args.length >= 3) {
+                    String mode = args[2].toLowerCase(Locale.ROOT);
+                    if (mode.equals("on")) plugin.deathZones().setWandEnabled(player, true);
+                    else if (mode.equals("off")) plugin.deathZones().setWandEnabled(player, false);
+                    else plugin.deathZones().toggleWand(player);
+                } else {
+                    plugin.deathZones().toggleWand(player);
+                }
+            }
+            case "confirm", "add", "save" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                String name = args.length >= 3 ? args[2] : null;
+                plugin.deathZones().confirmSelection(player, name);
+            }
+            case "cancel" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.deathZones().clearSelection(player);
+            }
+            case "particle", "particles", "view" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("パーティクル表示はプレイヤーのみ切り替えできます。"));
+                    return;
+                }
+                if (args.length >= 3) {
+                    String v = args[2].toLowerCase(Locale.ROOT);
+                    if (v.equals("on")) plugin.deathZones().setParticles(player, true);
+                    else if (v.equals("off")) plugin.deathZones().setParticles(player, false);
+                    else plugin.deathZones().toggleParticles(player);
+                } else {
+                    plugin.deathZones().toggleParticles(player);
+                }
+            }
+            case "list" -> {
+                Stage target = args.length >= 3 ? plugin.stages().get(args[2]) : plugin.stages().selected();
+                if (target == null && args.length >= 3) {
+                    sender.sendMessage(Text.error("ステージ '" + args[2] + "' は登録されていません。"));
+                    return;
+                }
+                plugin.deathZones().sendList(sender, target);
+            }
+            case "remove", "del", "delete" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon deathzone remove <番号|エリア名> [ステージ名]"));
+                    return;
+                }
+                Stage target = args.length >= 4 ? plugin.stages().get(args[3]) : plugin.stages().selected();
+                if (target == null) {
+                    sender.sendMessage(Text.error("対象ステージが選択されていません。"));
+                    return;
+                }
+                Stage.DeathZone removed = target.removeDeathZone(args[2]);
+                if (removed == null) {
+                    sender.sendMessage(Text.error("即死エリア '" + args[2] + "' が見つかりません。/splatoon deathzone list で確認してください。"));
+                    return;
+                }
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + target.name() + "' の即死エリア「"
+                        + removed.describe() + "」を解除しました (残り " + target.deathZoneCount() + " 件)。"));
+            }
+            case "clear" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                Stage target = args.length >= 3 ? plugin.stages().get(args[2]) : plugin.stages().selected();
+                if (target == null) {
+                    sender.sendMessage(Text.error("対象ステージが選択されていません。"));
+                    return;
+                }
+                int count = target.clearDeathZones();
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ '" + target.name() + "' の即死エリアをすべて解除しました (" + count + " 件)。"));
+            }
+            default -> {
+                sender.sendMessage(Component.text("===== 即死エリア管理 (/splatoon deathzone) =====", NamedTextColor.RED));
+                sender.sendMessage(Text.info("/splatoon deathzone wand [on|off] - 即死エリア設定ワンド取得/解除"));
+                sender.sendMessage(Text.info("  右クリック=Pos1 / 左クリック=Pos2 / スニーク+右クリック=決定 / スニーク+左クリック=解除"));
+                sender.sendMessage(Text.info("/splatoon deathzone confirm [名前] - 選択中の Pos1〜Pos2 を即死エリアとして登録"));
+                sender.sendMessage(Text.info("/splatoon deathzone remove <番号|名前> [ステージ] - 即死エリアを解除"));
+                sender.sendMessage(Text.info("/splatoon deathzone list [ステージ] / clear [ステージ] - 一覧表示 / 全解除"));
+                sender.sendMessage(Text.info("/splatoon deathzone particle [on|off|toggle] - パーティクル枠表示の ON/OFF（管理者パネルからも切替可）"));
+            }
+        }
+    }
+
+    private void pack(CommandSender sender, String[] args) {
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : (sender instanceof Player ? "apply" : "info");
+        switch (action) {
+            case "info" -> {
+                ResourcePackManager rpm = plugin.resourcePacks();
+                sender.sendMessage(Component.text("===== 3D 武器モデル＆インクパック情報 =====", NamedTextColor.AQUA));
+                sender.sendMessage(Text.info("収録武器: メイン " + WeaponType.values().length
+                        + "種 / サブ " + SubWeapon.values().length
+                        + "種 / スペシャル " + SpecialType.values().length + "種 (計 "
+                        + (WeaponType.values().length + SubWeapon.values().length + SpecialType.values().length) + " モデル) + 本家全12色インク"));
+                sender.sendMessage(Text.info("Java パック自動送信: " + (plugin.settings().resourcePackEnabled ? "有効" : "無効")
+                        + " / 配信方式: " + rpm.remoteStatus()
+                        + (rpm.boundPort() > 0 ? " (内蔵HTTP ポート " + rpm.boundPort() + ")" : "")));
+                if (rpm.isExternalJavaUrl()) {
+                    sender.sendMessage(Text.info("Java 外部 URL: " + rpm.effectiveUrl(null)));
+                }
+                sender.sendMessage(Text.info("適用 SHA-1: " + rpm.activeJavaSha1Hex()));
+                sender.sendMessage(Text.info("GeyserMC 連携: " + rpm.geyserStatus()
+                        + " / API検出: " + (plugin.bedrock().geyserAvailable() ? "Geyser有効" : "Geyser未検出")
+                        + ", " + (plugin.bedrock().floodgateAvailable() ? "Floodgate有効" : "Floodgate未検出")));
+                sender.sendMessage(Text.info("出力フォルダ: " + rpm.packsDir().getPath()));
+            }
+            case "url" -> {
+                if (!requireAdmin(sender)) {
+                    return;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon pack url <GitHub等のURL | local>"));
+                    sender.sendMessage(Text.info("例: /splatoon pack url https://github.com/user/repo/releases/download/v1.0/Splatoon-Java-Pack.zip"));
+                    return;
+                }
+                String raw = args[2].trim();
+                if (raw.equalsIgnoreCase("local") || raw.equalsIgnoreCase("clear") || raw.equalsIgnoreCase("off")) {
+                    plugin.getConfig().set("resource-pack.url", "");
+                    plugin.getConfig().set("resource-pack.sha1", "");
+                    plugin.saveConfig();
+                    plugin.refreshResourcePacks();
+                    sender.sendMessage(Text.success("Java リソースパックをローカル内蔵 HTTP 配信に戻しました。"));
+                    return;
+                }
+                String normalized = ResourcePackManager.normalizeExternalUrl(raw);
+                plugin.getConfig().set("resource-pack.url", normalized);
+                plugin.getConfig().set("resource-pack.sha1", "");
+                plugin.saveConfig();
+                plugin.refreshResourcePacks();
+                sender.sendMessage(Text.success("Java リソースパック外部 URL を設定しました: " + normalized));
+                sender.sendMessage(Text.info("リモートから SHA-1 を自動取得中です。完了状況は /splatoon pack info で確認できます。"));
+            }
+            case "bedrockurl" -> {
+                if (!requireAdmin(sender)) {
+                    return;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon pack bedrockurl <GitHub等のURL | local>"));
+                    return;
+                }
+                String raw = args[2].trim();
+                if (raw.equalsIgnoreCase("local") || raw.equalsIgnoreCase("clear") || raw.equalsIgnoreCase("off")) {
+                    plugin.getConfig().set("resource-pack.bedrock-url", "");
+                    plugin.saveConfig();
+                    plugin.refreshResourcePacks();
+                    sender.sendMessage(Text.success("Bedrock パックを JAR 同梱版へ戻しました。"));
+                    return;
+                }
+                String normalized = ResourcePackManager.normalizeExternalUrl(raw);
+                plugin.getConfig().set("resource-pack.bedrock-url", normalized);
+                plugin.saveConfig();
+                plugin.refreshResourcePacks();
+                sender.sendMessage(Text.success("Bedrock パック外部 URL を設定しました: " + normalized));
+                sender.sendMessage(Text.info("ダウンロード後に Geyser へ自動同期されます（反映には /geyser reload または再起動）。"));
+            }
+            case "fetch" -> {
+                if (!requireAdmin(sender)) {
+                    return;
+                }
+                sender.sendMessage(Text.info("外部 URL からリソースパック情報（SHA-1 / Bedrock パック）を取得しています..."));
+                plugin.resourcePacks().fetchRemoteAssetsAsync(msg -> sender.sendMessage(Text.success("取得完了: " + msg)));
+            }
+            case "sync" -> {
+                if (!requireAdmin(sender)) {
+                    return;
+                }
+                boolean ok = plugin.resourcePacks().syncToGeyser();
+                if (ok) {
+                    sender.sendMessage(Text.success("GeyserMC へカスタムマッピングと Bedrock 3D パックを同期しました ("
+                            + plugin.resourcePacks().geyserStatus() + ")。反映にはサーバー再起動または /geyser reload を実行してください。"));
+                } else {
+                    sender.sendMessage(Text.error("GeyserMC 同期に失敗しました: " + plugin.resourcePacks().geyserStatus()));
+                }
+            }
+            default -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.info("コンソールからは /splatoon pack info または /splatoon pack sync を使用してください。"));
+                    return;
+                }
+                if (plugin.bedrock().isBedrock(player)) {
+                    sender.sendMessage(Text.info("Bedrock 版は GeyserMC の Bedrock 3D パックが自動適用されます。"));
+                    return;
+                }
+                if (plugin.resourcePacks().sendToPlayer(player)) {
+                    sender.sendMessage(Text.success("Java 版 3D 武器モデルパックを送信しました。画面の確認ダイアログを承認してください。"));
+                } else {
+                    sender.sendMessage(Text.error("リソースパック配信が無効、または HTTP サーバーが起動していません。"));
+                }
+            }
+        }
+    }
+
+    private void rank(CommandSender sender, String[] args) {
+        if (args.length >= 2) {
+            String sub = args[1].toLowerCase(Locale.ROOT);
+            if (sub.equals("set") || sub.equals("setlevel") || sub.equals("addpoint")
+                    || sub.equals("addexp") || sub.equals("reset")) {
+                rankAdmin(sender, sub, args);
+                return;
+            }
+            RankManager.Record target = plugin.ranks().findByName(args[1]);
+            if (target == null) {
+                sender.sendMessage(Text.error("プレイヤー '" + args[1] + "' の戦績が見つかりません。"));
+                return;
+            }
+            sendRankProfile(sender, target);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.info("使い方: /splatoon rank <プレイヤー名> または /splatoon rank set|addpoint|addexp|reset ..."));
+            return;
+        }
+        sendRankProfile(sender, plugin.ranks().record(player));
+    }
+
+    private void rankAdmin(CommandSender sender, String op, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage(Text.info("使い方: /splatoon rank set <プレイヤー> <ウデマエ> | setlevel <プレイヤー> <Lv> | addpoint <プレイヤー> <数値> | addexp <プレイヤー> <数値> | reset <プレイヤー>"));
+            return;
+        }
+        RankManager.Record rec = plugin.ranks().findByName(args[2]);
+        if (rec == null) {
+            sender.sendMessage(Text.error("プレイヤー '" + args[2] + "' が見つかりません（オンラインまたは記録済みである必要があります）。"));
+            return;
+        }
+        switch (op) {
+            case "set" -> {
+                if (args.length < 4) {
+                    sender.sendMessage(Text.info("使い方: /splatoon rank set <プレイヤー> <C-|C|C+|B-|B|B+|A-|A|A+|S|S+0..S+50>"));
+                    return;
+                }
+                Udemae parsed = Udemae.parse(args[3]);
+                if (parsed == null) {
+                    sender.sendMessage(Text.error("不正なウデマエです: " + args[3] + " (例: C-, B+, S, S+0, S+10)"));
+                    return;
+                }
+                plugin.ranks().setUdemae(rec, parsed);
+                sender.sendMessage(Text.success(rec.lastName + " のウデマエを " + parsed.displayName() + " に設定しました。"));
+            }
+            case "setlevel" -> {
+                if (args.length < 4) {
+                    sender.sendMessage(Text.info("使い方: /splatoon rank setlevel <プレイヤー> <レベル(1-99)> [プレステージ]"));
+                    return;
+                }
+                int lv;
+                int prestige = rec.prestige;
+                try {
+                    lv = Integer.parseInt(args[3]);
+                    if (args.length >= 5) {
+                        prestige = Integer.parseInt(args[4]);
+                    }
+                } catch (NumberFormatException ex) {
+                    sender.sendMessage(Text.error("整数で指定してください: " + args[3]));
+                    return;
+                }
+                plugin.ranks().setLevel(rec, lv, prestige);
+                sender.sendMessage(Text.success(rec.lastName + " のランクを " + rec.rankLabel() + " に設定しました。"));
+            }
+            case "addpoint" -> {
+                if (args.length < 4) {
+                    sender.sendMessage(Text.info("使い方: /splatoon rank addpoint <プレイヤー> <ポイント>"));
+                    return;
+                }
+                int pts;
+                try {
+                    pts = Integer.parseInt(args[3]);
+                } catch (NumberFormatException ex) {
+                    sender.sendMessage(Text.error("整数で指定してください: " + args[3]));
+                    return;
+                }
+                plugin.ranks().addPoints(rec, pts);
+                sender.sendMessage(Text.success(rec.lastName + " に " + pts + "p を加算しました → 現在: "
+                        + rec.udemae.displayName() + " " + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p"
+                        + (rec.inPromotion ? " [昇格戦中]" : "")));
+            }
+            case "addexp" -> {
+                if (args.length < 4) {
+                    sender.sendMessage(Text.info("使い方: /splatoon rank addexp <プレイヤー> <経験値>"));
+                    return;
+                }
+                int exp;
+                try {
+                    exp = Integer.parseInt(args[3]);
+                } catch (NumberFormatException ex) {
+                    sender.sendMessage(Text.error("整数で指定してください: " + args[3]));
+                    return;
+                }
+                int ups = plugin.ranks().addExp(rec, exp);
+                sender.sendMessage(Text.success(rec.lastName + " に " + exp + " EXP を加算しました → 現在: "
+                        + rec.rankLabel() + " (" + rec.exp + "/" + rec.expNeededForNextLevel() + ")"
+                        + (ups > 0 ? " [+" + ups + " LvUP!]" : "")));
+            }
+            case "reset" -> {
+                plugin.ranks().resetRecord(rec);
+                sender.sendMessage(Text.success(rec.lastName + " のランク・ウデマエ・戦績をリセットしました。"));
+            }
+        }
+    }
+
+    private void sendRankProfile(CommandSender sender, RankManager.Record rec) {
+        sender.sendMessage(Component.text("===== " + rec.lastName + " のランク・ウデマエ =====",
+                NamedTextColor.AQUA, TextDecoration.BOLD));
+        String udemaeLine = rec.inPromotion
+                ? rec.udemae.displayName() + " 【昇格戦中: " + rec.promoWins + "勝 " + rec.promoLosses
+                        + "敗 (あと" + (RankManager.PROMOTION_WINS_NEEDED - rec.promoWins) + "勝で "
+                        + rec.udemae.next().displayName() + ")】"
+                : rec.udemae.displayName() + "  " + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p  ["
+                        + RankManager.progressBar(Math.max(0, rec.udemaePoints), rec.udemae.pointsToNext(), 10) + "]";
+        sender.sendMessage(Component.text("ウデマエ: ", NamedTextColor.GRAY)
+                .append(Component.text(udemaeLine, rec.udemae.color(), TextDecoration.BOLD)));
+        sender.sendMessage(Text.info("ランク: " + rec.rankLabel() + "  (" + rec.exp + "/"
+                + rec.expNeededForNextLevel() + " EXP)  ["
+                + RankManager.progressBar(rec.exp, rec.expNeededForNextLevel(), 10) + "]"));
+        sender.sendMessage(Text.info("戦績: " + rec.wins + "勝 " + rec.losses + "敗 " + rec.draws + "分"
+                + " (勝率 " + String.format(Locale.ROOT, "%.1f%%", rec.winRate())
+                + " / 連勝 " + rec.winStreak + " / 最高 " + rec.bestWinStreak + ")"));
+        sender.sendMessage(Text.info("総塗り: " + rec.totalPainted + " ブロック / K"
+                + rec.totalKills + " D" + rec.totalDeaths
+                + " (K/D " + String.format(Locale.ROOT, "%.2f", rec.kdRatio()) + ")"));
+        sender.sendMessage(Text.info("表彰メダル: 金 " + rec.goldMedals + " / 銀 " + rec.silverMedals));
+    }
+
+    private void top(CommandSender sender, String[] args) {
+        RankManager.LeaderboardKind kind = args.length >= 2
+                ? RankManager.LeaderboardKind.parse(args[1])
+                : RankManager.LeaderboardKind.UDEMAE;
+        List<RankManager.Record> top = plugin.ranks().leaderboard(kind, 10);
+        sender.sendMessage(Component.text("===== スプラトゥーン ランキング TOP 10 (" + kind.displayName() + ") =====",
+                NamedTextColor.GOLD, TextDecoration.BOLD));
+        if (top.isEmpty()) {
+            sender.sendMessage(Text.info("まだ戦績データがありません。"));
+            return;
+        }
+        for (int i = 0; i < top.size(); i++) {
+            RankManager.Record r = top.get(i);
+            String detail = switch (kind) {
+                case UDEMAE -> r.udemae.displayName() + " (" + r.udemaePoints + "p) / " + r.wins + "勝";
+                case RANK -> r.rankLabel() + " (" + r.exp + " EXP) / " + r.udemae.displayName();
+                case WINS -> r.wins + "勝 " + r.losses + "敗 ("
+                        + String.format(Locale.ROOT, "%.1f%%", r.winRate()) + ")";
+                case PAINT -> r.totalPainted + " ブロック / " + r.udemae.displayName();
+            };
+            sender.sendMessage(Component.text("#" + (i + 1) + " ", NamedTextColor.YELLOW, TextDecoration.BOLD)
+                    .append(Component.text(r.lastName + " ", NamedTextColor.WHITE))
+                    .append(Component.text("- " + detail, NamedTextColor.GRAY)));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Paint Wand (Paintable / Non-paintable block selection & visualizer)
+    // ------------------------------------------------------------------
+
+    private void wand(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "toggle";
+        switch (action) {
+            case "on" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンド ON はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.paintWand().setEnabled(p, true);
+            }
+            case "off" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンド OFF はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.paintWand().setEnabled(p, false);
+            }
+            case "toggle" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.info("使い方: /splatoon wand list [ステージ名]"));
+                    return;
+                }
+                plugin.paintWand().toggle(p);
+            }
+            case "paintable", "allow", "green" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.paintWand().isEnabled(p)) {
+                    plugin.paintWand().setEnabled(p, true);
+                }
+                plugin.paintWand().setMode(p, PaintWandManager.WandMode.PAINTABLE);
+            }
+            case "unpaintable", "deny", "block", "red" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.paintWand().isEnabled(p)) {
+                    plugin.paintWand().setEnabled(p, true);
+                }
+                plugin.paintWand().setMode(p, PaintWandManager.WandMode.UNPAINTABLE);
+            }
+            case "view", "show", "preview" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                boolean next = args.length >= 3
+                        ? args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("true")
+                        : !plugin.paintWand().isPreviewVisible(p);
+                plugin.paintWand().setPreview(p, next);
+            }
+            case "list", "info" -> {
+                Stage stage = args.length >= 3
+                        ? plugin.stages().get(args[2])
+                        : (sender instanceof Player p
+                        ? plugin.paintWand().resolveTargetStage(p, null)
+                        : plugin.stages().selected());
+                plugin.paintWand().sendList(sender, stage);
+            }
+            case "only-selected", "whitelist" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                Stage stage = sender instanceof Player p
+                        ? plugin.paintWand().resolveTargetStage(p, null)
+                        : plugin.stages().selected();
+                if (stage == null) {
+                    sender.sendMessage(Text.error("ステージが選択されていません。"));
+                    return;
+                }
+                boolean val = args.length >= 3
+                        ? args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("true")
+                        : !stage.onlySelectedPaintable();
+                stage.setOnlySelectedPaintable(val);
+                plugin.stages().save();
+                reloadIfSelected(stage);
+                sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の「指定ブロックのみ塗れるモード」を "
+                        + (val ? "ON（ホワイトリスト）" : "OFF（通常走査＋追加・除外）") + " にしました。"));
+            }
+            case "clear" -> {
+                if (!ensureNoMatch(sender)) {
+                    return;
+                }
+                Stage stage = sender instanceof Player p
+                        ? plugin.paintWand().resolveTargetStage(p, null)
+                        : plugin.stages().selected();
+                if (stage == null) {
+                    sender.sendMessage(Text.error("ステージが選択されていません。"));
+                    return;
+                }
+                String scope = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "all";
+                switch (scope) {
+                    case "paintable", "green" -> {
+                        int n = stage.paintableBlocks().size();
+                        for (Stage.BlockPos bp : new ArrayList<>(stage.paintableBlocks())) {
+                            stage.clearBlockMark(bp.x(), bp.y(), bp.z());
+                        }
+                        plugin.stages().save();
+                        reloadIfSelected(stage);
+                        sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の塗れる指定 (" + n + " 件) を全解除しました。"));
+                    }
+                    case "unpaintable", "red" -> {
+                        int n = stage.unpaintableBlocks().size();
+                        for (Stage.BlockPos bp : new ArrayList<>(stage.unpaintableBlocks())) {
+                            stage.clearBlockMark(bp.x(), bp.y(), bp.z());
+                        }
+                        plugin.stages().save();
+                        reloadIfSelected(stage);
+                        sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の塗れない指定 (" + n + " 件) を全解除しました。"));
+                    }
+                    default -> {
+                        int n = stage.paintableBlocks().size() + stage.unpaintableBlocks().size();
+                        stage.clearAllPaintMarks();
+                        plugin.stages().save();
+                        reloadIfSelected(stage);
+                        sender.sendMessage(Text.success("ステージ '" + stage.name() + "' の塗り指定 (計 " + n + " 件) をすべて解除しました。"));
+                    }
+                }
+            }
+            default -> {
+                sender.sendMessage(Component.text("===== 塗り設定ワンド =====", NamedTextColor.AQUA, TextDecoration.BOLD));
+                sender.sendMessage(Text.info("/splatoon wand [on|off|toggle] - ワンドモード＆可視化の ON/OFF"));
+                sender.sendMessage(Text.info("/splatoon wand paintable|unpaintable - 🟢塗れる指定 / 🔴塗れない指定へ切替"));
+                sender.sendMessage(Text.info("/splatoon wand view [on|off] - 選択中ブロックのパーティクル表示 ON/OFF"));
+                sender.sendMessage(Text.info("/splatoon wand list [ステージ名] - 選択済みブロック数と座標を表示"));
+                sender.sendMessage(Text.info("/splatoon wand only-selected <on|off> - 塗れる指定ブロックのみ塗装可能にする"));
+                sender.sendMessage(Text.info("/splatoon wand clear [all|paintable|unpaintable] - 指定を一括解除"));
+                sender.sendMessage(Text.info("ワンド操作: 右クリック=選択 / 左クリック=解除 / スニーク+右クリック=モード切替"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Plaza (Squid-form hub zone backed by a WorldGuard region)
+    // ------------------------------------------------------------------
+
+    private void plaza(CommandSender sender, String[] args) {
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        if (!action.equals("info") && !requireAdmin(sender)) {
+            return;
+        }
+        switch (action) {
+            case "set" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("広場の設定はプレイヤーがワールド内で実行してください。"));
+                    return;
+                }
+                org.bukkit.World world = player.getWorld();
+                String regionId = args.length >= 3 ? args[2] : null;
+                ProtectedRegion region = null;
+                if (regionId != null) {
+                    region = plugin.stages().region(world, regionId);
+                } else {
+                    // Auto-detect highest-priority non-global WorldGuard region at the player's feet.
+                    var rm = plugin.stages().regionManager(world);
+                    if (rm != null) {
+                        var loc = player.getLocation();
+                        var set = rm.getApplicableRegions(
+                                com.sk89q.worldedit.math.BlockVector3.at(
+                                        loc.getBlockX(), loc.getBlockY(), loc.getBlockZ()));
+                        for (ProtectedRegion r : set) {
+                            if (!StageManager.GLOBAL_REGION.equals(r.getId()) && r.isPhysicalArea()) {
+                                region = r;
+                                regionId = r.getId();
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (region == null || !region.isPhysicalArea()) {
+                    sender.sendMessage(Text.error(regionId == null
+                            ? "現在地に WorldGuard リージョンが見つかりません。/rg define plaza で作成するか /splatoon plaza set <リージョン名> を指定してください。"
+                            : "ワールド '" + world.getName() + "' に WorldGuard リージョン '" + regionId + "' が見つかりません。"));
+                    return;
+                }
+                plugin.getConfig().set("plaza.enabled", true);
+                plugin.getConfig().set("plaza.world", world.getName());
+                plugin.getConfig().set("plaza.region", regionId);
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("広場を設定しました: " + world.getName() + " / リージョン " + regionId
+                        + " (" + StageManager.describeBounds(region) + ")"));
+                sender.sendMessage(Text.info("このエリア内でスニーク（しゃがみ）するとイカに変身できます！"));
+            }
+            case "clear", "remove" -> {
+                plugin.getConfig().set("plaza.world", "");
+                plugin.getConfig().set("plaza.region", "");
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("広場の設定を解除しました。"));
+            }
+            case "on", "off" -> {
+                boolean enabled = action.equals("on");
+                plugin.getConfig().set("plaza.enabled", enabled);
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("広場のイカ化機能を " + (enabled ? "ON" : "OFF") + " にしました。"));
+            }
+            case "info" -> {
+                PlazaManager pm = plugin.plaza();
+                sender.sendMessage(Component.text("===== スプラトゥーン 広場（イカ化エリア） =====",
+                        NamedTextColor.AQUA, TextDecoration.BOLD));
+                if (pm.worldName().isEmpty() || pm.regionId().isEmpty()) {
+                    sender.sendMessage(Text.info("未設定（/splatoon plaza set <WorldGuardリージョン名> で設定）"));
+                    return;
+                }
+                org.bukkit.World w = org.bukkit.Bukkit.getWorld(pm.worldName());
+                ProtectedRegion rg = w == null ? null : plugin.stages().region(w, pm.regionId());
+                sender.sendMessage(Text.info("状態: " + (plugin.settings().plazaEnabled ? "ON" : "OFF")
+                        + " / ワールド: " + pm.worldName() + " / リージョン: " + pm.regionId()));
+                sender.sendMessage(Text.info("範囲: " + StageManager.describeBounds(rg)
+                        + " / 現在イカ化中: " + pm.activeSquidCount() + " 人"));
+            }
+            default -> {
+                sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Grate / Fence Squid Pass-Through & No-Phase Wand
+    // ------------------------------------------------------------------
+
+    private void grate(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "wand";
+        switch (action) {
+            case "on", "off", "toggle" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンドはプレイヤーのみ操作できます。"));
+                    return;
+                }
+                if (action.equals("on")) plugin.grates().setWandEnabled(p, true);
+                else if (action.equals("off")) plugin.grates().setWandEnabled(p, false);
+                else plugin.grates().toggleWand(p);
+            }
+            case "wand" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンドはプレイヤーのみ操作できます。"));
+                    return;
+                }
+                if (args.length >= 3) {
+                    String sub = args[2].toLowerCase(Locale.ROOT);
+                    if (sub.equals("on")) plugin.grates().setWandEnabled(p, true);
+                    else if (sub.equals("off")) plugin.grates().setWandEnabled(p, false);
+                    else plugin.grates().toggleWand(p);
+                } else {
+                    plugin.grates().toggleWand(p);
+                }
+            }
+            case "particle", "particles", "view", "show", "hide", "preview" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("パーティクル表示はプレイヤーのみ操作できます。"));
+                    return;
+                }
+                boolean next;
+                if (action.equals("hide")) {
+                    next = false;
+                } else if (args.length >= 3) {
+                    String sub = args[2].toLowerCase(Locale.ROOT);
+                    next = sub.equals("on") || sub.equals("true") || sub.equals("show");
+                } else {
+                    next = !plugin.grates().isParticlesVisible(p);
+                }
+                plugin.grates().setParticlesVisible(p, next);
+            }
+            case "list", "info" -> {
+                String world = args.length >= 3 ? args[2]
+                        : (sender instanceof Player p ? p.getWorld().getName() : null);
+                plugin.grates().sendList(sender, world);
+            }
+            case "clear" -> {
+                String target = args.length >= 3 ? args[2]
+                        : (sender instanceof Player p ? p.getWorld().getName() : "");
+                if (target.equalsIgnoreCase("all")) {
+                    target = "";
+                }
+                int removed = plugin.grates().clearWorld(target);
+                sender.sendMessage(Text.success((target.isEmpty() ? "全ワールド" : "ワールド '" + target + "'")
+                        + " のすり抜け禁止設定 (" + removed + " 件) を解除しました。"));
+            }
+            default -> {
+                sender.sendMessage(Component.text("===== 鉄格子・柵 すり抜け設定 =====",
+                        NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+                sender.sendMessage(Text.info("/splatoon grate wand [on|off] - すり抜け禁止ワンド ON/OFF"));
+                sender.sendMessage(Text.info("/splatoon grate particle [on|off] - すり抜け禁止パーティクルの表示/非表示"));
+                sender.sendMessage(Text.info("/splatoon grate list [ワールド名] - 登録中ブロック一覧"));
+                sender.sendMessage(Text.info("/splatoon grate clear [ワールド名|all] - 一括解除"));
+                sender.sendMessage(Text.info("ワンド操作: 右クリック=すり抜け禁止を適用 / 左クリック=解除"));
+            }
+        }
+    }
+
+    private boolean requireAdmin(CommandSender sender) {
+        if (!sender.hasPermission("splatoon.admin")) {
+            sender.sendMessage(Text.error("このコマンドには splatoon.admin 権限が必要です。"));
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 1) {
+            List<String> options = new ArrayList<>(List.of("join", "leave", "status", "item",
+                    "menu", "panel", "ui", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
+            if (sender.hasPermission("splatoon.admin")) {
+                options.addAll(List.of("admin", "start", "stop", "setlobby", "arena", "stage",
+                        "wand", "plaza", "grate", "deathzone", "npc", "reload"));
+            }
+            return filter(options, args[0]);
+        }
+        if ((args[0].equalsIgnoreCase("color") || args[0].equalsIgnoreCase("ink") || args[0].equalsIgnoreCase("palette"))
+                && args.length == 2) {
+            List<String> opts = new ArrayList<>();
+            opts.add("list");
+            if (sender.hasPermission("splatoon.admin")) {
+                opts.add("random");
+                for (InkPalette p : InkPalette.values()) {
+                    opts.add(p.id());
+                }
+            }
+            return filter(opts, args[1]);
+        }
+        if ((args[0].equalsIgnoreCase("menu") || args[0].equalsIgnoreCase("panel") || args[0].equalsIgnoreCase("admin"))
+                && args.length == 2) {
+            return filter(List.of("chest"), args[1]);
+        }
+        if (args[0].equalsIgnoreCase("ui") && args.length == 2) {
+            List<String> opts = new ArrayList<>(plugin.ui().customMenus().keySet());
+            opts.addAll(List.of("builtin:main", "builtin:weapon_search", "builtin:gear", "builtin:ranking", "builtin:chest"));
+            if (sender.hasPermission("splatoon.admin")) {
+                opts.addAll(List.of("builtin:admin", "builtin:admin_settings"));
+            }
+            return filter(opts, args[1]);
+        }
+        if (args[0].equalsIgnoreCase("top") || args[0].equalsIgnoreCase("ranking")) {
+            if (args.length == 2) {
+                return filter(List.of("udemae", "rank", "wins", "paint"), args[1]);
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("rank") || args[0].equalsIgnoreCase("udemae")) {
+            if (args.length == 2) {
+                List<String> opts = new ArrayList<>();
+                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+                    opts.add(p.getName());
+                }
+                if (sender.hasPermission("splatoon.admin")) {
+                    opts.addAll(List.of("set", "setlevel", "addpoint", "addexp", "reset"));
+                }
+                return filter(opts, args[1]);
+            }
+            if (args.length == 3 && sender.hasPermission("splatoon.admin")) {
+                List<String> names = new ArrayList<>();
+                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+                    names.add(p.getName());
+                }
+                return filter(names, args[2]);
+            }
+            if (args.length == 4 && args[1].equalsIgnoreCase("set") && sender.hasPermission("splatoon.admin")) {
+                return filter(List.of("C-", "C", "C+", "B-", "B", "B+", "A-", "A", "A+", "S", "S+0", "S+10", "S+50"), args[3]);
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("weapon") && args.length == 2) {
+            List<String> ids = new ArrayList<>();
+            for (WeaponType w : WeaponType.values()) {
+                ids.add(w.id());
+            }
+            return filter(ids, args[1]);
+        }
+        if (args[0].equalsIgnoreCase("pack") && args.length == 2) {
+            List<String> opts = new ArrayList<>(List.of("apply", "info"));
+            if (sender.hasPermission("splatoon.admin")) {
+                opts.addAll(List.of("url", "bedrockurl", "fetch", "sync"));
+            }
+            return filter(opts, args[1]);
+        }
+        if (args[0].equalsIgnoreCase("pack") && args.length == 3 && sender.hasPermission("splatoon.admin")) {
+            if (args[1].equalsIgnoreCase("url") || args[1].equalsIgnoreCase("bedrockurl")) {
+                return filter(List.of("local", "https://github.com/"), args[2]);
+            }
+        }
+        if (!sender.hasPermission("splatoon.admin")) {
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("deathzone") || args[0].equalsIgnoreCase("dz")
+                || args[0].equalsIgnoreCase("killzone") || args[0].equalsIgnoreCase("hazard")) {
+            if (args.length == 2) {
+                return filter(List.of("wand", "on", "off", "confirm", "remove", "list", "clear",
+                        "particle", "cancel", "help"), args[1]);
+            }
+            if (args.length == 3) {
+                String a1 = args[1].toLowerCase(Locale.ROOT);
+                if (a1.equals("wand") || a1.equals("particle") || a1.equals("particles") || a1.equals("view")) {
+                    return filter(List.of("on", "off", "toggle"), args[2]);
+                }
+                if (a1.equals("list") || a1.equals("clear")) {
+                    return filter(new ArrayList<>(plugin.stages().stages().keySet()), args[2]);
+                }
+                if (a1.equals("remove") || a1.equals("del") || a1.equals("delete")) {
+                    Stage sel = plugin.stages().selected();
+                    if (sel != null) {
+                        List<String> opts = new ArrayList<>();
+                        for (int i = 0; i < sel.deathZones().size(); i++) {
+                            opts.add(String.valueOf(i + 1));
+                            opts.add(sel.deathZones().get(i).name());
+                        }
+                        return filter(opts, args[2]);
+                    }
+                }
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("grate") || args[0].equalsIgnoreCase("nophase") || args[0].equalsIgnoreCase("fence")) {
+            if (args.length == 2) {
+                return filter(List.of("wand", "on", "off", "particle", "view", "list", "clear", "help"), args[1]);
+            }
+            if (args.length == 3) {
+                String a1 = args[1].toLowerCase(Locale.ROOT);
+                if (a1.equals("wand") || a1.equals("particle") || a1.equals("particles") || a1.equals("view")) {
+                    return filter(List.of("on", "off", "toggle"), args[2]);
+                }
+                if (a1.equals("clear") || a1.equals("list")) {
+                    List<String> worlds = new ArrayList<>();
+                    if (a1.equals("clear")) worlds.add("all");
+                    for (org.bukkit.World w : org.bukkit.Bukkit.getWorlds()) {
+                        worlds.add(w.getName());
+                    }
+                    return filter(worlds, args[2]);
+                }
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("plaza")) {
+            if (args.length == 2) {
+                return filter(List.of("set", "clear", "on", "off", "info"), args[1]);
+            }
+            if (args.length == 3 && args[1].equalsIgnoreCase("set") && sender instanceof Player p) {
+                var rm = plugin.stages().regionManager(p.getWorld());
+                if (rm != null) {
+                    List<String> names = new ArrayList<>();
+                    for (String id : rm.getRegions().keySet()) {
+                        if (!StageManager.GLOBAL_REGION.equals(id)) {
+                            names.add(id);
+                        }
+                    }
+                    return filter(names, args[2]);
+                }
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("wand") || args[0].equalsIgnoreCase("paintwand")) {
+            if (args.length == 2) {
+                return filter(List.of("on", "off", "toggle", "paintable", "unpaintable",
+                        "view", "list", "only-selected", "clear", "help"), args[1]);
+            }
+            if (args.length == 3) {
+                String a1 = args[1].toLowerCase(Locale.ROOT);
+                if (a1.equals("view") || a1.equals("only-selected")) {
+                    return filter(List.of("on", "off"), args[2]);
+                }
+                if (a1.equals("clear")) {
+                    return filter(List.of("all", "paintable", "unpaintable"), args[2]);
+                }
+                if (a1.equals("list") || a1.equals("info")) {
+                    return filter(new ArrayList<>(plugin.stages().stages().keySet()), args[2]);
+                }
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("arena") && args.length == 2) {
+            return filter(List.of("rebuild", "tp", "info"), args[1]);
+        }
+        if (args[0].equalsIgnoreCase("stage")) {
+            if (args.length == 2) {
+                return filter(List.of("create", "spawn", "color", "landing", "select", "unselect", "list",
+                        "info", "remove", "save", "reset", "next", "reload"), args[1]);
+            }
+            String s1 = args[1].toLowerCase(Locale.ROOT);
+            if (args.length == 3 && List.of("spawn", "color", "landing", "select", "info", "remove", "save", "reset")
+                    .contains(s1)) {
+                return filter(new ArrayList<>(plugin.stages().stages().keySet()), args[2]);
+            }
+            if (s1.equals("spawn")) {
+                if (args.length == 4) {
+                    return filter(List.of("orange", "blue", "alpha", "bravo"), args[3]);
+                }
+                if (args.length == 5) {
+                    return filter(List.of("add", "set", "remove", "tp", "clear", "list", "color"), args[4]);
+                }
+                if (args.length == 6) {
+                    String op = args[4].toLowerCase(Locale.ROOT);
+                    if (op.equals("set") || op.equals("remove") || op.equals("tp")) {
+                        return filter(List.of("1", "2", "3", "4"), args[5]);
+                    }
+                    if (op.equals("color")) {
+                        List<String> cols = new ArrayList<>();
+                        for (InkColor c : InkColor.values()) cols.add(c.id());
+                        return filter(cols, args[5]);
+                    }
+                }
+            }
+            if (s1.equals("color")) {
+                if (args.length == 4) {
+                    List<String> opts = new ArrayList<>(List.of("default", "random"));
+                    for (InkPalette p : InkPalette.values()) opts.add(p.id());
+                    for (InkColor c : InkColor.values()) opts.add(c.id());
+                    return filter(opts, args[3]);
+                }
+                if (args.length == 5) {
+                    List<String> cols = new ArrayList<>();
+                    for (InkColor c : InkColor.values()) cols.add(c.id());
+                    return filter(cols, args[4]);
+                }
+            }
+            if (s1.equals("landing")) {
+                if (args.length == 4) {
+                    return filter(List.of("radius", "height", "orange", "blue", "alpha", "bravo"), args[3]);
+                }
+                if (args.length == 5) {
+                    if (args[3].equalsIgnoreCase("radius")) {
+                        return filter(List.of("12", "18", "24", "32", "default"), args[4]);
+                    }
+                    if (args[3].equalsIgnoreCase("height")) {
+                        return filter(List.of("0", "4", "6", "8", "10", "default"), args[4]);
+                    }
+                    return filter(List.of("add", "clear", "list"), args[4]);
+                }
+            }
+        }
+        if (args[0].equalsIgnoreCase("npc")) {
+            if (args.length == 2) {
+                return filter(List.of("create", "remove", "list", "help"), args[1]);
+            }
+            if (args.length == 3 && args[1].equalsIgnoreCase("create")) {
+                return filter(List.of("join", "loadout", "leave"), args[2]);
+            }
+        }
+        return List.of();
+    }
+
+    private List<String> filter(List<String> options, String prefix) {
+        String lower = prefix.toLowerCase(Locale.ROOT);
+        return options.stream().filter(option -> option.toLowerCase(Locale.ROOT).startsWith(lower)).toList();
+    }
+}

@@ -1,0 +1,564 @@
+package jp.splatoon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/** Loadout persistence (three saved sets per player) and category/paginated selection menus. */
+public final class LoadoutManager {
+
+    public static final int SET_COUNT = 3;
+
+    private static final int[] CATEGORY_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23
+    };
+    private static final int[] WEAPON_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34,
+            37, 38, 39, 40, 41, 42, 43
+    };
+    private static final int[] ABILITY_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34,
+            37, 38, 39, 40, 41
+    };
+    private static final int[] SET_SLOTS = {19, 21, 23};
+
+    private final SplatoonPlugin plugin;
+    private final Weapons weapons;
+    private final File file;
+    private final YamlConfiguration data = new YamlConfiguration();
+    private final Map<UUID, Profile> cache = new HashMap<>();
+
+    private static final class Profile {
+        private final Loadout[] sets = new Loadout[SET_COUNT];
+        private int active;
+
+        private Profile() {
+            for (int i = 0; i < SET_COUNT; i++) {
+                sets[i] = new Loadout();
+            }
+        }
+
+        private Loadout active() {
+            return sets[active];
+        }
+    }
+
+    public LoadoutManager(SplatoonPlugin plugin, Weapons weapons) {
+        this.plugin = plugin;
+        this.weapons = weapons;
+        this.file = new File(plugin.getDataFolder(), "loadouts.yml");
+        load();
+    }
+
+    private void load() {
+        if (!file.exists()) {
+            return;
+        }
+        try {
+            data.load(file);
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
+            plugin.getLogger().warning("loadouts.yml を読み込めませんでした: " + ex.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Persistence
+    // ---------------------------------------------------------------------
+
+    public Loadout loadout(Player player) {
+        return profile(player).active();
+    }
+
+    public int activeSet(Player player) {
+        return profile(player).active;
+    }
+
+    public Loadout set(Player player, int index) {
+        Profile profile = profile(player);
+        return profile.sets[clampSet(index)];
+    }
+
+    private Profile profile(Player player) {
+        return cache.computeIfAbsent(player.getUniqueId(), this::read);
+    }
+
+    private Profile read(UUID uuid) {
+        Profile profile = new Profile();
+        String base = "players." + uuid + ".";
+        boolean migrated = false;
+        for (int i = 0; i < SET_COUNT; i++) {
+            String setBase = base + "sets." + i + ".";
+            if (data.contains(setBase + "weapon") || data.contains(setBase + "head")
+                    || data.contains(setBase + "clothing") || data.contains(setBase + "shoes")) {
+                apply(profile.sets[i], setBase);
+                migrated = true;
+            }
+        }
+        if (!migrated) {
+            apply(profile.sets[0], base);
+        }
+        profile.active = clampSet(data.getInt(base + "active-set", 0));
+        return profile;
+    }
+
+    private void apply(Loadout loadout, String base) {
+        WeaponType weapon = WeaponType.byId(data.getString(base + "weapon"));
+        if (weapon != null) {
+            loadout.weapon(weapon);
+        }
+        for (GearSlot slot : GearSlot.values()) {
+            GearAbility ability = GearAbility.byName(
+                    data.getString(base + slot.name().toLowerCase(Locale.ROOT)));
+            if (ability != null) {
+                loadout.gear(slot, ability);
+            }
+        }
+    }
+
+    /** Equips {@code weapon} if the player meets its required rank; returns false when locked. */
+    public boolean setWeapon(Player player, WeaponType weapon) {
+        if (weapon == null) {
+            return false;
+        }
+        if (plugin.ranks() != null && !plugin.ranks().canUseWeapon(player, weapon)) {
+            RankManager.Record rec = plugin.ranks().record(player);
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+            player.sendMessage(Text.error("「" + weapon.displayName() + "」はランク Lv."
+                    + weapon.requiredRank() + " で解放されます（現在: " + rec.rankLabel() + "）。"));
+            return false;
+        }
+        forceFallbackWeapon(player, weapon);
+        return true;
+    }
+
+    /** Updates the active set's weapon without rank check (used for match fallback to starter weapon). */
+    public void forceFallbackWeapon(Player player, WeaponType weapon) {
+        if (weapon == null) {
+            return;
+        }
+        Profile profile = profile(player);
+        profile.active().weapon(weapon);
+        data.set(setPath(player, profile.active) + "weapon", weapon.id());
+        save();
+    }
+
+    public void setGear(Player player, GearSlot slot, GearAbility ability) {
+        if (slot == null || ability == null) {
+            return;
+        }
+        Profile profile = profile(player);
+        profile.active().gear(slot, ability);
+        data.set(setPath(player, profile.active) + slot.name().toLowerCase(Locale.ROOT), ability.name());
+        save();
+    }
+
+    public void setActiveSet(Player player, int index) {
+        Profile profile = profile(player);
+        profile.active = clampSet(index);
+        data.set("players." + player.getUniqueId() + ".active-set", profile.active);
+        save();
+    }
+
+    private String setPath(Player player, int index) {
+        return "players." + player.getUniqueId() + ".sets." + index + ".";
+    }
+
+    private static int clampSet(int index) {
+        return Math.max(0, Math.min(SET_COUNT - 1, index));
+    }
+
+    private void save() {
+        try {
+            if (!plugin.getDataFolder().exists() && !plugin.getDataFolder().mkdirs()) {
+                plugin.getLogger().warning("データフォルダを作成できませんでした。");
+            }
+            data.save(file);
+        } catch (IOException ex) {
+            plugin.getLogger().warning("loadouts.yml を保存できませんでした: " + ex.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Menus
+    // ---------------------------------------------------------------------
+
+    public void openMain(Player player) {
+        Profile profile = profile(player);
+        Loadout loadout = profile.active();
+        MenuHolder holder = new MenuHolder(MenuKind.MAIN, null, null, 0);
+        Inventory inventory = Bukkit.createInventory(holder, 36,
+                Component.text("装備メニュー", NamedTextColor.AQUA, TextDecoration.BOLD));
+        holder.inventory = inventory;
+        fill(inventory, 36);
+
+        inventory.setItem(4, weapons.subIcon(loadout.weapon().subWeapon()));
+        inventory.setItem(6, weapons.specialIcon(loadout.weapon().specialWeapon()));
+
+        ItemStack weaponItem = weapons.icon(loadout.weapon(), true);
+        ItemMeta weaponMeta = weaponItem.getItemMeta();
+        List<Component> weaponLore = new ArrayList<>(weaponMeta.lore() == null
+                ? List.of() : weaponMeta.lore());
+        weaponLore.add(Component.empty());
+        weaponLore.add(Component.text("クリックで武器を変更（全 " + WeaponType.values().length + " 種）",
+                        NamedTextColor.WHITE)
+                .decoration(TextDecoration.ITALIC, false));
+        weaponMeta.lore(weaponLore);
+        weaponItem.setItemMeta(weaponMeta);
+        inventory.setItem(10, weaponItem);
+
+        for (GearSlot slot : GearSlot.values()) {
+            inventory.setItem(slot.menuSlot(), gearIcon(slot, loadout.gear(slot)));
+        }
+        for (int i = 0; i < SET_SLOTS.length; i++) {
+            inventory.setItem(SET_SLOTS[i], setIcon(i, profile));
+        }
+        inventory.setItem(31, button(Material.BARRIER, "閉じる", NamedTextColor.RED, List.of()));
+        player.openInventory(inventory);
+        player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
+    }
+
+    /** Opens the 12-category weapon browser (plus an "all 181 weapons" option). */
+    public void openWeaponMenu(Player player) {
+        openWeaponCategoryMenu(player);
+    }
+
+    public void openWeaponCategoryMenu(Player player) {
+        Loadout loadout = loadout(player);
+        MenuHolder holder = new MenuHolder(MenuKind.WEAPON_CATEGORY, null, null, 0);
+        Inventory inventory = Bukkit.createInventory(holder, 36,
+                Component.text("ブキ種を選ぶ（全 " + WeaponType.values().length + " 種）",
+                        NamedTextColor.AQUA, TextDecoration.BOLD));
+        holder.inventory = inventory;
+        fill(inventory, 36);
+
+        WeaponCategory[] categories = WeaponCategory.values();
+        WeaponCategory currentCat = loadout.weapon().weaponCategory();
+        for (int i = 0; i < categories.length && i < CATEGORY_SLOTS.length; i++) {
+            WeaponCategory cat = categories[i];
+            int total = WeaponType.inCategory(cat).size();
+            int unlocked = plugin.ranks() != null
+                    ? plugin.ranks().unlockedWeaponCount(player, cat) : total;
+            inventory.setItem(CATEGORY_SLOTS[i],
+                    weapons.categoryIcon(cat, unlocked, total, cat == currentCat));
+        }
+        int totalUnlocked = plugin.ranks() != null
+                ? plugin.ranks().unlockedWeaponCount(player, null) : WeaponType.values().length;
+        inventory.setItem(25, button(Material.BOOK,
+                "全ブキ一覧 (" + totalUnlocked + "/" + WeaponType.values().length + "種解放)",
+                NamedTextColor.YELLOW, List.of("すべてのブキを必要ランク順に表示")));
+        inventory.setItem(31, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
+        player.openInventory(inventory);
+        player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
+    }
+
+    /** Opens a paginated weapon list for a category (or null for all 181 weapons). */
+    public void openWeaponList(Player player, WeaponCategory category, int page) {
+        Loadout loadout = loadout(player);
+        List<WeaponType> list = WeaponType.inCategory(category);
+        int perPage = WEAPON_SLOTS.length;
+        int totalPages = Math.max(1, (list.size() + perPage - 1) / perPage);
+        int safePage = Math.max(0, Math.min(totalPages - 1, page));
+
+        MenuHolder holder = new MenuHolder(MenuKind.WEAPON, null, category, safePage);
+        String titleText = (category == null ? "全ブキ一覧" : category.displayName())
+                + " (" + (safePage + 1) + "/" + totalPages + ")";
+        Inventory inventory = Bukkit.createInventory(holder, 54,
+                Component.text(titleText, category == null ? NamedTextColor.AQUA : category.color(),
+                        TextDecoration.BOLD));
+        holder.inventory = inventory;
+        fill(inventory, 54);
+
+        int effRank = plugin.ranks() != null ? plugin.ranks().effectiveRank(player) : Integer.MAX_VALUE;
+        boolean lockActive = plugin.ranks() != null && plugin.ranks().isWeaponLockActive(player);
+        int start = safePage * perPage;
+        for (int i = 0; i < perPage && start + i < list.size(); i++) {
+            WeaponType weapon = list.get(start + i);
+            inventory.setItem(WEAPON_SLOTS[i],
+                    weapons.icon(weapon, weapon == loadout.weapon(), effRank, lockActive));
+        }
+
+        if (safePage > 0) {
+            inventory.setItem(45, button(Material.ARROW, "前のページ", NamedTextColor.YELLOW,
+                    List.of("ページ " + safePage + " / " + totalPages)));
+        }
+        inventory.setItem(49, button(Material.CHEST, "ブキ種へ戻る", NamedTextColor.WHITE,
+                List.of("カテゴリ選択画面に戻ります")));
+        inventory.setItem(48, button(Material.PAPER, "ページ " + (safePage + 1) + " / " + totalPages,
+                NamedTextColor.GRAY, List.of("表示中: " + list.size() + " 種")));
+        if (safePage + 1 < totalPages) {
+            inventory.setItem(53, button(Material.ARROW, "次のページ", NamedTextColor.YELLOW,
+                    List.of("ページ " + (safePage + 2) + " / " + totalPages)));
+        }
+
+        player.openInventory(inventory);
+        player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
+    }
+
+    public void openGearMenu(Player player, GearSlot slot) {
+        Loadout loadout = loadout(player);
+        MenuHolder holder = new MenuHolder(MenuKind.GEAR, slot, null, 0);
+        Inventory inventory = Bukkit.createInventory(holder, 54,
+                Component.text(slot.displayName() + "のギア", NamedTextColor.AQUA, TextDecoration.BOLD));
+        holder.inventory = inventory;
+        fill(inventory, 54);
+
+        GearAbility[] values = GearAbility.values();
+        GearAbility current = loadout.gear(slot);
+        for (int i = 0; i < values.length && i < ABILITY_SLOTS.length; i++) {
+            boolean selected = values[i] == current;
+            inventory.setItem(ABILITY_SLOTS[i], gearIcon(values[i], selected));
+        }
+        inventory.setItem(49, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
+        player.openInventory(inventory);
+        player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
+    }
+
+    public boolean handleClick(Player player, MenuHolder holder, int slot) {
+        switch (holder.kind) {
+            case MAIN -> {
+                if (slot == 10) {
+                    openWeaponCategoryMenu(player);
+                } else {
+                    for (GearSlot gearSlot : GearSlot.values()) {
+                        if (gearSlot.menuSlot() == slot) {
+                            openGearMenu(player, gearSlot);
+                            return true;
+                        }
+                    }
+                    for (int i = 0; i < SET_SLOTS.length; i++) {
+                        if (SET_SLOTS[i] == slot) {
+                            setActiveSet(player, i);
+                            player.playSound(player.getLocation(),
+                                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.4f);
+                            player.sendActionBar(Component.text("セット " + (i + 1)
+                                    + " に切り替えました", NamedTextColor.AQUA));
+                            openMain(player);
+                            return true;
+                        }
+                    }
+                    if (slot == 31) {
+                        player.closeInventory();
+                    }
+                }
+            }
+            case WEAPON_CATEGORY -> {
+                if (slot == 31) {
+                    openMain(player);
+                    return true;
+                }
+                if (slot == 25) {
+                    openWeaponList(player, null, 0);
+                    return true;
+                }
+                WeaponCategory category = categoryAt(slot);
+                if (category != null) {
+                    openWeaponList(player, category, 0);
+                }
+            }
+            case WEAPON -> {
+                if (slot == 49) {
+                    openWeaponCategoryMenu(player);
+                    return true;
+                }
+                if (slot == 45 && holder.page > 0) {
+                    openWeaponList(player, holder.category, holder.page - 1);
+                    return true;
+                }
+                if (slot == 53) {
+                    List<WeaponType> list = WeaponType.inCategory(holder.category);
+                    int totalPages = Math.max(1, (list.size() + WEAPON_SLOTS.length - 1) / WEAPON_SLOTS.length);
+                    if (holder.page + 1 < totalPages) {
+                        openWeaponList(player, holder.category, holder.page + 1);
+                    }
+                    return true;
+                }
+                WeaponType weapon = weaponAt(holder.category, holder.page, slot);
+                if (weapon != null) {
+                    if (setWeapon(player, weapon)) {
+                        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.6f);
+                        player.sendActionBar(Component.text("装備変更: " + weapon.displayName(), NamedTextColor.GREEN));
+                        openMain(player);
+                    }
+                }
+            }
+            case GEAR -> {
+                if (slot == 49) {
+                    openMain(player);
+                    return true;
+                }
+                GearAbility ability = abilityAt(slot);
+                if (ability != null && holder.slot != null) {
+                    setGear(player, holder.slot, ability);
+                    player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.6f);
+                    openGearMenu(player, holder.slot);
+                }
+            }
+        }
+        return true;
+    }
+
+    private WeaponCategory categoryAt(int slot) {
+        WeaponCategory[] categories = WeaponCategory.values();
+        for (int i = 0; i < CATEGORY_SLOTS.length && i < categories.length; i++) {
+            if (CATEGORY_SLOTS[i] == slot) {
+                return categories[i];
+            }
+        }
+        return null;
+    }
+
+    private WeaponType weaponAt(WeaponCategory category, int page, int slot) {
+        List<WeaponType> list = WeaponType.inCategory(category);
+        int start = page * WEAPON_SLOTS.length;
+        for (int i = 0; i < WEAPON_SLOTS.length && start + i < list.size(); i++) {
+            if (WEAPON_SLOTS[i] == slot) {
+                return list.get(start + i);
+            }
+        }
+        return null;
+    }
+
+    private GearAbility abilityAt(int slot) {
+        for (int i = 0; i < ABILITY_SLOTS.length && i < GearAbility.values().length; i++) {
+            if (ABILITY_SLOTS[i] == slot) {
+                return GearAbility.values()[i];
+            }
+        }
+        return null;
+    }
+
+    private ItemStack setIcon(int index, Profile profile) {
+        Loadout set = profile.sets[index];
+        boolean active = index == profile.active;
+        ItemStack item = new ItemStack(active ? Material.LIME_DYE : Material.GRAY_DYE);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text("セット " + (index + 1) + (active ? " (使用中)" : ""),
+                        active ? NamedTextColor.GREEN : NamedTextColor.WHITE, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        List<Component> lore = new ArrayList<>();
+        lore.add(Component.text("武器: " + set.weapon().displayName(), NamedTextColor.AQUA)
+                .decoration(TextDecoration.ITALIC, false));
+        for (GearSlot slot : GearSlot.values()) {
+            GearAbility ability = set.gear(slot);
+            lore.add(Component.text(slot.displayName() + ": " + ability.displayName(),
+                            ability.color())
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+        lore.add(Component.empty());
+        lore.add(Component.text(active ? "現在使用中" : "クリックでこのセットに切り替え",
+                        active ? NamedTextColor.GREEN : NamedTextColor.WHITE)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack gearIcon(GearSlot slot, GearAbility ability) {
+        ItemStack item = new ItemStack(slot.icon());
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text(slot.displayName() + ": " + ability.displayName(),
+                        ability.color(), TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text(ability.description(), NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.empty(),
+                Component.text("クリックで変更", NamedTextColor.WHITE)
+                        .decoration(TextDecoration.ITALIC, false)));
+        meta.setUnbreakable(true);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack gearIcon(GearAbility ability, boolean selected) {
+        ItemStack item = new ItemStack(ability.icon());
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text((selected ? "▶ " : "") + ability.displayName(),
+                        selected ? NamedTextColor.GREEN : ability.color(), TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        List<Component> lore = new ArrayList<>();
+        lore.add(Component.text(ability.description(), NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text(selected ? "現在装備中" : "クリックで装備",
+                        selected ? NamedTextColor.GREEN : NamedTextColor.WHITE)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack button(Material material, String name, NamedTextColor color, List<String> lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text(name, color).decoration(TextDecoration.ITALIC, false));
+        if (!lore.isEmpty()) {
+            List<Component> lines = new ArrayList<>();
+            for (String line : lore) {
+                lines.add(Component.text(line, NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+            meta.lore(lines);
+        }
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void fill(Inventory inventory, int size) {
+        ItemStack filler = weapons.filler(Material.GRAY_STAINED_GLASS_PANE);
+        for (int i = 0; i < size; i++) {
+            inventory.setItem(i, filler);
+        }
+    }
+
+    public enum MenuKind {
+        MAIN, WEAPON_CATEGORY, WEAPON, GEAR
+    }
+
+    public static final class MenuHolder implements InventoryHolder {
+
+        private final MenuKind kind;
+        private final GearSlot slot;
+        private final WeaponCategory category;
+        private final int page;
+        private Inventory inventory;
+
+        private MenuHolder(MenuKind kind, GearSlot slot, WeaponCategory category, int page) {
+            this.kind = kind;
+            this.slot = slot;
+            this.category = category;
+            this.page = page;
+        }
+
+        public MenuKind kind() {
+            return kind;
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+}

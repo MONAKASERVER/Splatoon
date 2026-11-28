@@ -1,0 +1,1929 @@
+package jp.splatoon;
+
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Score;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.util.Vector;
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+/** A single turf-war match, from countdown to result screen. */
+public final class Match {
+
+    public enum State {
+        COUNTDOWN, PLAYING, ENDING
+    }
+
+    /** Jumpable Squid Beakon placed by a teammate during the match. */
+    public record Beakon(UUID id, UUID ownerUuid, String ownerName, GameTeam team,
+                         Location location, int subPower, long expiresAt) {
+    }
+
+    private static final class ActiveSuperJump {
+        final PlayerSession jumper;
+        final UUID targetPlayerUuid;
+        final UUID targetBeakonId;
+        final String targetLabel;
+        final int windupTicks;
+        final int flightTicks;
+        final boolean stealthJump;
+        final boolean spawnerDive;
+        Location startLoc;
+        Location landingLoc;
+        double arcHeight;
+        int elapsedTicks;
+        boolean launched;
+
+        ActiveSuperJump(PlayerSession jumper, UUID targetPlayerUuid, UUID targetBeakonId,
+                        String targetLabel, Location startLoc, Location landingLoc,
+                        int windupTicks, int flightTicks, boolean stealthJump, boolean spawnerDive) {
+            this.jumper = jumper;
+            this.targetPlayerUuid = targetPlayerUuid;
+            this.targetBeakonId = targetBeakonId;
+            this.targetLabel = targetLabel;
+            this.startLoc = startLoc;
+            this.landingLoc = landingLoc;
+            this.windupTicks = windupTicks;
+            this.flightTicks = flightTicks;
+            this.stealthJump = stealthJump;
+            this.spawnerDive = spawnerDive;
+        }
+    }
+
+    private static final class SpawnLandingState {
+        final PlayerSession session;
+        final Location spawnBase;
+        final Location perchLoc;
+        final double maxRadius;
+        final int maxTicks;
+        Location targetLoc;
+        int elapsedTicks;
+
+        SpawnLandingState(PlayerSession session, Location spawnBase, Location perchLoc,
+                          double maxRadius, int maxTicks, Location targetLoc) {
+            this.session = session;
+            this.spawnBase = spawnBase;
+            this.perchLoc = perchLoc;
+            this.maxRadius = maxRadius;
+            this.maxTicks = maxTicks;
+            this.targetLoc = targetLoc;
+        }
+    }
+
+    private final SplatoonPlugin plugin;
+    private final Arena arena;
+    private final Settings settings;
+    private final Map<UUID, PlayerSession> sessions = new LinkedHashMap<>();
+    private final List<Beakon> beakons = new ArrayList<>();
+    private final Map<UUID, ActiveSuperJump> activeJumps = new LinkedHashMap<>();
+    private final Map<UUID, SpawnLandingState> activeSpawnLandings = new LinkedHashMap<>();
+    private final int durationTicks;
+    private org.bukkit.inventory.ItemStack tacticalMapItem;
+
+    private State state = State.COUNTDOWN;
+    private int countdownTicks;
+    private int elapsedTicks;
+    private int endingTicks;
+    private int fireworkTicker;
+    private boolean cleaned;
+
+    private final Scoreboard board;
+    private final Objective sidebar;
+    private final InkPalette palette;
+    private BossBar bossBar;
+
+    public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants) {
+        this.plugin = plugin;
+        this.arena = arena;
+        this.settings = settings;
+        this.durationTicks = settings.durationSeconds * 20;
+
+        String stageColorSpec = arena.stage() != null ? arena.stage().inkColorSpec() : null;
+        InkColor[] resolvedColors = Stage.resolveInkColors(stageColorSpec, settings.inkPalette);
+        GameTeam.setActiveColors(resolvedColors[0], resolvedColors[1]);
+        this.palette = GameTeam.activePalette();
+
+        this.board = Bukkit.getScoreboardManager().getNewScoreboard();
+        this.sidebar = board.registerNewObjective("splatoon", Criteria.DUMMY,
+                Component.text("スプラトゥーン", NamedTextColor.AQUA, TextDecoration.BOLD));
+        this.sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
+        this.sidebar.numberFormat(NumberFormat.blank());
+
+        org.bukkit.scoreboard.Team orangeTeam = board.registerNewTeam("orange");
+        orangeTeam.color(GameTeam.ORANGE.textColor());
+        orangeTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
+                org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+        org.bukkit.scoreboard.Team blueTeam = board.registerNewTeam("blue");
+        blueTeam.color(GameTeam.BLUE.textColor());
+        blueTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
+                org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+
+        int orangeSlot = 0;
+        int blueSlot = 0;
+        for (Map.Entry<UUID, GameTeam> entry : participants.entrySet()) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (plugin.plaza() != null) {
+                plugin.plaza().exitSquid(player);
+            }
+            GameTeam team = entry.getValue();
+            Loadout loadout = plugin.loadouts().loadout(player);
+            if (plugin.ranks() != null && !plugin.ranks().canUseWeapon(player, loadout.weapon())) {
+                WeaponType locked = loadout.weapon();
+                plugin.loadouts().forceFallbackWeapon(player, WeaponType.DEFAULT);
+                loadout = plugin.loadouts().loadout(player);
+                player.sendMessage(Text.error("「" + locked.displayName() + "」は必要ランク Lv."
+                        + locked.requiredRank() + " 未達のため、「" + WeaponType.DEFAULT.displayName()
+                        + "」へ切り替えました。"));
+            }
+            PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout);
+            session.assignSpawn(arena.spawn(team, team == GameTeam.ORANGE ? orangeSlot++ : blueSlot++));
+            sessions.put(player.getUniqueId(), session);
+            (team == GameTeam.ORANGE ? orangeTeam : blueTeam).addEntry(player.getName());
+        }
+    }
+
+    public void start() {
+        if (sessions.isEmpty()) {
+            return;
+        }
+        arena.restorePaintedBlocks();
+        countdownTicks = settings.preGameCountdownSeconds * 20;
+        state = State.COUNTDOWN;
+
+        bossBar = BossBar.bossBar(Component.text("スプラトゥーン"), 1.0f,
+                GameTeam.BLUE.bossBarColor(), BossBar.Overlay.PROGRESS);
+        tacticalMapItem = TacticalMapRenderer.createMapItem(plugin, this, arena);
+
+        Component paletteBanner = Text.info("今回のインクカラー: ")
+                .append(GameTeam.ORANGE.display())
+                .append(Component.text(" × ", NamedTextColor.GRAY))
+                .append(GameTeam.BLUE.display());
+
+        for (PlayerSession session : sessions.values()) {
+            Player player = session.player;
+            Component namePart = session.team.colored(plugin.bedrock().displayName(player));
+            Component display;
+            if (settings.rankEnabled && settings.rankShowBadgeInTab && plugin.ranks() != null) {
+                RankManager.Record rec = plugin.ranks().record(player);
+                display = rec.udemae.badge().append(Component.text(" ")).append(namePart);
+            } else {
+                display = namePart;
+            }
+            Location spawn = session.spawnLocation();
+            if (spawn == null) {
+                spawn = arena.spawn(session.team);
+            }
+            session.assignTacticalMap(tacticalMapItem);
+            session.apply(settings.inkMax, spawn, board, display);
+            player.showBossBar(bossBar);
+            player.sendMessage(paletteBanner);
+            player.sendMessage(Text.info("武器: " + session.weapon.displayName()
+                    + " / " + session.weapon.kitSummary()));
+            player.sendMessage(Text.info(
+                    "試合に参加しました。右/左クリックで射撃、4番「戦況マップ」クリックで味方へスーパージャンプ！"));
+            if (countdownTicks > 0) {
+                showTitle(player, Component.text("準備中...", NamedTextColor.WHITE),
+                        Component.text("床を塗りまくれ！", NamedTextColor.GRAY));
+            }
+        }
+        updateSidebar();
+        updateBossBar();
+        if (countdownTicks <= 0) {
+            beginPlaying();
+        }
+    }
+
+    private void beginPlaying() {
+        state = State.PLAYING;
+        elapsedTicks = 0;
+        for (PlayerSession session : sessions.values()) {
+            session.beginPlaying(settings.durationSeconds * 1000L);
+            Player player = session.player;
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
+            if (settings.spawnLandingEnabled && settings.spawnLandingOnMatchStart) {
+                beginSpawnLanding(session, true);
+            } else {
+                showTitle(player, Component.text("GO!", NamedTextColor.GREEN, TextDecoration.BOLD),
+                        Component.text("ターフウォー開始！", NamedTextColor.WHITE));
+            }
+        }
+    }
+
+    public void tick() {
+        if (cleaned) {
+            return;
+        }
+        switch (state) {
+            case COUNTDOWN -> tickCountdown();
+            case PLAYING -> tickPlaying();
+            case ENDING -> tickEnding();
+        }
+    }
+
+    private void tickCountdown() {
+        countdownTicks--;
+        if (countdownTicks % 20 == 0) {
+            int seconds = countdownTicks / 20;
+            if (seconds > 0 && seconds <= 3) {
+                for (PlayerSession session : sessions.values()) {
+                    Player player = session.player;
+                    showTitle(player, Component.text(String.valueOf(seconds), NamedTextColor.YELLOW, TextDecoration.BOLD),
+                            Component.text("まもなく開始", NamedTextColor.GRAY));
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.0f);
+                }
+            }
+        }
+        if (countdownTicks <= 0) {
+            beginPlaying();
+        }
+    }
+
+    private void tickPlaying() {
+        elapsedTicks++;
+        tickSpawnLandings();
+        tickSuperJumps();
+        for (PlayerSession session : sessions.values()) {
+            tickPlayer(session);
+        }
+        if (elapsedTicks % 5 == 0) {
+            updateActionBars();
+        }
+        if (elapsedTicks % 20 == 0) {
+            double orange = arena.percent(GameTeam.ORANGE);
+            double blue = arena.percent(GameTeam.BLUE);
+            for (PlayerSession session : sessions.values()) {
+                double own = session.team == GameTeam.ORANGE ? orange : blue;
+                double other = session.team == GameTeam.ORANGE ? blue : orange;
+                session.teamBehind = other > own;
+            }
+            updateSidebar();
+            updateBossBar();
+        }
+        if (elapsedTicks >= durationTicks) {
+            finish();
+        }
+    }
+
+    private void tickPlayer(PlayerSession session) {
+        Player player = session.player;
+        if (!player.isOnline() || !session.alive || player.isDead()) {
+            return;
+        }
+        if (player.getGameMode() != org.bukkit.GameMode.ADVENTURE) {
+            player.setGameMode(org.bukkit.GameMode.ADVENTURE);
+        }
+        if (session.superJumping || session.spawnLandingChoosing) {
+            player.setFallDistance(0);
+            return;
+        }
+        plugin.combat().tickWeapon(session);
+        tickSpecial(session);
+
+        Location location = player.getLocation();
+        Stage activeStage = arena.stage();
+        if (activeStage != null && activeStage.deathZoneAt(location) != null) {
+            eliminateByDeathZone(session);
+            return;
+        }
+        if (location.getY() < arena.floorY() - 2.0) {
+            Location spawn = session.spawnLocation();
+            if (spawn == null) {
+                spawn = arena.spawn(session.team);
+            }
+            session.respawn(settings.inkMax, spawn, settings.spawnProtectionTicks);
+            applyRespawnExtras(session);
+            return;
+        }
+
+        Block below = location.clone().subtract(0, 0.35, 0).getBlock();
+        GameTeam ground = arena.inkAt(below);
+        boolean ownInk = ground == session.team;
+        boolean enemyInk = ground == session.team.opposite();
+
+        double regen = ownInk ? settings.regenInOwnInkPerSecond : settings.regenPerSecond;
+        session.ink = Math.min(settings.inkMax,
+                session.ink + regen * session.regenMultiplier() / 20.0);
+
+        if (elapsedTicks % 10 == 0) {
+            player.setWalkSpeed(session.matchWalkSpeed());
+            int swim = session.count(GearAbility.SWIM_SPEED);
+            boolean ninja = session.has(GearAbility.NINJA_SQUID);
+            if (ownInk) {
+                int amplifier = Math.min(2, (player.isSneaking() ? 1 : 0) + Math.min(1, swim));
+                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, amplifier,
+                        true, false, false), true);
+            } else if (enemyInk) {
+                if (!(ninja && player.isSneaking())) {
+                    int amplifier = session.inkResistance() >= 0.5 ? 0 : 1;
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, amplifier,
+                            true, false, false), true);
+                }
+            } else if (player.isSneaking() && swim > 0) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 0,
+                        true, false, false), true);
+            }
+        }
+
+        long now = System.currentTimeMillis();
+        if (enemyInk && settings.enemyInkDamagePerSecond > 0
+                && now - session.lastInkDamageAt >= 1000L) {
+            session.lastInkDamageAt = now;
+            damage(session, settings.enemyInkDamagePerSecond * (1.0 - session.inkResistance()), null);
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.4f, 1.6f);
+        }
+
+        if (elapsedTicks % 40 == 0 && player.getFoodLevel() < 20) {
+            player.setFoodLevel(20);
+            player.setSaturation(10f);
+        }
+    }
+
+    private void eliminateByDeathZone(PlayerSession session) {
+        Player player = session.player;
+        if (!session.alive || player.isDead() || !player.isOnline()) {
+            return;
+        }
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 1.0f, 0.65f);
+        player.getWorld().spawnParticle(Particle.DUST, player.getLocation().clone().add(0, 0.8, 0),
+                24, 0.5, 0.5, 0.5, 0, new Particle.DustOptions(session.team.inkColor(), 1.5f));
+        session.protectedUntil = 0L;
+        session.shieldUntil = 0L;
+        session.damageAllowed = true;
+        player.setNoDamageTicks(0);
+        try {
+            player.damage(1000.0);
+        } finally {
+            session.damageAllowed = false;
+        }
+    }
+
+    private void tickEnding() {
+        endingTicks--;
+        fireworkTicker++;
+        if (fireworkTicker % 12 == 0) {
+            spawnFireworks();
+        }
+        if (endingTicks <= 0) {
+            // GameManager notices isFinished() and calls cleanup().
+        }
+    }
+
+    private void spawnFireworks() {
+        World world = arena.world();
+        if (world == null) {
+            return;
+        }
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (int i = 0; i < 2; i++) {
+            Location location = new Location(world,
+                    arena.minX() + 3 + random.nextDouble() * (arena.maxX() - arena.minX() - 6),
+                    arena.floorY() + 5 + random.nextDouble() * 6,
+                    arena.minZ() + 3 + random.nextDouble() * (arena.maxZ() - arena.minZ() - 6));
+            world.spawnParticle(Particle.FIREWORK, location, 35, 1.4, 1.4, 1.4, 0.18);
+            world.spawnParticle(Particle.FIREWORK, location, 35, 1.4, 1.4, 1.4, 0.22);
+        }
+    }
+
+    private void finish() {
+        if (state == State.ENDING) {
+            return;
+        }
+        state = State.ENDING;
+        endingTicks = settings.resultsSeconds * 20;
+        fireworkTicker = 0;
+        for (PlayerSession session : sessions.values()) {
+            cancelSpawnLanding(session);
+        }
+
+        double orange = arena.percent(GameTeam.ORANGE);
+        double blue = arena.percent(GameTeam.BLUE);
+        String alphaName = GameTeam.ORANGE.displayName();
+        String bravoName = GameTeam.BLUE.displayName();
+        Component main;
+        Component sub = Component.text(alphaName + " ", GameTeam.ORANGE.rgbTextColor())
+                .append(Component.text(Text.percent(orange), NamedTextColor.WHITE))
+                .append(Component.text("  /  ", NamedTextColor.DARK_GRAY))
+                .append(Component.text(bravoName + " ", GameTeam.BLUE.rgbTextColor()))
+                .append(Component.text(Text.percent(blue), NamedTextColor.WHITE));
+
+        if (Math.abs(orange - blue) < 0.05) {
+            main = Component.text("引き分け！", NamedTextColor.WHITE, TextDecoration.BOLD);
+        } else if (orange > blue) {
+            main = Component.text(alphaName + " チームの勝利！", GameTeam.ORANGE.rgbTextColor(), TextDecoration.BOLD);
+        } else {
+            main = Component.text(bravoName + " チームの勝利！", GameTeam.BLUE.rgbTextColor(), TextDecoration.BOLD);
+        }
+
+        Component resultLine = Component.text("塗装率  ", NamedTextColor.GRAY)
+                .append(Component.text(alphaName + " ", GameTeam.ORANGE.rgbTextColor()))
+                .append(Component.text(Text.percent(orange), NamedTextColor.WHITE))
+                .append(Component.text("  /  ", NamedTextColor.DARK_GRAY))
+                .append(Component.text(bravoName + " ", GameTeam.BLUE.rgbTextColor()))
+                .append(Component.text(Text.percent(blue), NamedTextColor.WHITE));
+
+        if (bossBar != null) {
+            bossBar.name(Component.text("試合終了  ", NamedTextColor.WHITE).append(resultLine));
+            bossBar.progress(0f);
+            bossBar.color(orange > blue ? GameTeam.ORANGE.bossBarColor() : GameTeam.BLUE.bossBarColor());
+        }
+
+        for (PlayerSession session : sessions.values()) {
+            Player player = session.player;
+            showTitle(player, main, sub);
+            player.sendMessage(Text.success("試合終了！ " + alphaName + " " + Text.percent(orange)
+                    + " vs " + bravoName + " " + Text.percent(blue)
+                    + " (塗り " + session.paintedBlocks + " / K" + session.kills + " D" + session.deaths + ")"));
+            player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.0f);
+        }
+
+        if (plugin.ranks() != null) {
+            plugin.ranks().processMatch(this, orange, blue);
+        }
+
+        if (settings.broadcastResults) {
+            Bukkit.broadcast(Text.info("試合終了！ " + alphaName + " " + Text.percent(orange)
+                    + " / " + bravoName + " " + Text.percent(blue)));
+        }
+        plugin.getLogger().info("試合終了: " + alphaName + " " + Text.percent(orange)
+                + " / " + bravoName + " " + Text.percent(blue)
+                + " [" + GameTeam.activeColorId() + "]");
+        spawnFireworks();
+    }
+
+    public InkPalette palette() {
+        return palette;
+    }
+
+    public void updateActionBars() {
+        for (PlayerSession session : sessions.values()) {
+            Player player = session.player;
+            if (!player.isOnline() || session.spawnLandingChoosing) {
+                continue;
+            }
+            boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(player);
+            player.sendActionBar(CustomHud.actionBar(session, settings, useCustomFont));
+        }
+    }
+
+    private void updateSidebar() {
+        if (state == State.ENDING) {
+            return;
+        }
+        int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+        setLine(0, Component.text("残り時間  " + Text.time(remaining), NamedTextColor.WHITE));
+        setLine(1, Component.text(" "));
+        setLine(2, Component.text(GameTeam.ORANGE.displayName() + "  ", GameTeam.ORANGE.rgbTextColor())
+                .append(Component.text(Text.percent(arena.percent(GameTeam.ORANGE)), NamedTextColor.WHITE)));
+        setLine(3, Component.text(GameTeam.BLUE.displayName() + "  ", GameTeam.BLUE.rgbTextColor())
+                .append(Component.text(Text.percent(arena.percent(GameTeam.BLUE)), NamedTextColor.WHITE)));
+        setLine(4, Component.text(" "));
+        setLine(5, Component.text("右/左クリック: 射撃 / 2番: サブ", NamedTextColor.DARK_GRAY));
+        setLine(6, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
+    }
+
+    private void setLine(int index, Component component) {
+        Score score = sidebar.getScore("splatoon_line_" + index);
+        score.setScore(20 - index);
+        score.customName(component);
+    }
+
+    private void updateBossBar() {
+        if (bossBar == null || state != State.PLAYING) {
+            return;
+        }
+        int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+        float progress = durationTicks <= 0 ? 0f : (float) (durationTicks - elapsedTicks) / durationTicks;
+        double alphaPct = arena.percent(GameTeam.ORANGE);
+        double bravoPct = arena.percent(GameTeam.BLUE);
+        bossBar.progress(Math.max(0f, Math.min(1f, progress)));
+        bossBar.color(alphaPct >= bravoPct ? GameTeam.ORANGE.bossBarColor() : GameTeam.BLUE.bossBarColor());
+        bossBar.name(Component.text("残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE)
+                .append(Component.text(GameTeam.ORANGE.displayName() + " " + Text.percent(alphaPct) + "  ",
+                        GameTeam.ORANGE.rgbTextColor()))
+                .append(Component.text(GameTeam.BLUE.displayName() + " " + Text.percent(bravoPct),
+                        GameTeam.BLUE.rgbTextColor())));
+    }
+
+    public void damage(PlayerSession victim, double amount, Player attacker) {
+        damage(victim, amount, attacker, false);
+    }
+
+    /** {@code sub} marks bomb/special damage, which Sub Resistance / Object Shredder react to. */
+    public void damage(PlayerSession victim, double amount, Player attacker, boolean sub) {
+        if (!victim.alive || victim.superJumping || victim.spawnLandingChoosing
+                || amount <= 0 || !victim.player.isOnline()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now < victim.protectedUntil) {
+            return;
+        }
+        PlayerSession attackerSession = attacker == null ? null : session(attacker);
+        if (sub) {
+            amount *= Math.max(0.10, 1.0 - 0.30 * victim.count(GearAbility.SUB_RESIST));
+        }
+        boolean shredder = sub && attackerSession != null
+                && attackerSession.has(GearAbility.OBJECT_SHREDDER);
+        if (now < victim.shieldUntil && !shredder) {
+            amount *= 0.3;
+        }
+        if (amount <= 0) {
+            return;
+        }
+        if (attacker != null) {
+            victim.lastAttacker = attacker.getUniqueId();
+            victim.lastAttackerAt = now;
+        }
+        victim.damageAllowed = true;
+        victim.player.setNoDamageTicks(0);
+        try {
+            if (attacker != null) {
+                victim.player.damage(amount, attacker);
+            } else {
+                victim.player.damage(amount);
+            }
+        } finally {
+            victim.damageAllowed = false;
+        }
+        if (attackerSession != null && attackerSession.has(GearAbility.THERMAL_INK) && victim.alive) {
+            glow(victim, 100);
+        }
+    }
+
+    /** Applies the Glowing marker unless Stealth Jump or the spawn shield blocks it. */
+    public void glow(PlayerSession target, int ticks) {
+        if (target == null || !target.alive || !target.player.isOnline()) {
+            return;
+        }
+        if (System.currentTimeMillis() < target.glowImmuneUntil) {
+            return;
+        }
+        target.player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, ticks, 0,
+                true, false, false), true);
+    }
+
+    // ------------------------------------------------------------------
+    // Special (Ink Wave)
+    // ------------------------------------------------------------------
+
+    private void tickSpecial(PlayerSession session) {
+        if (!session.specialFull()) {
+            session.specialReadyAt = 0L;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (session.specialReadyAt == 0L) {
+            session.specialReadyAt = now;
+            session.refreshSpecialSlot();
+            session.player.playSound(session.player.getLocation(),
+                    Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.7f);
+            session.player.sendActionBar(Component.text(
+                    "スペシャル満タン！ Fキー または 3番スロットで発動", NamedTextColor.LIGHT_PURPLE));
+        } else if (now - session.specialReadyAt >= 5000L) {
+            activateSpecial(session);
+        }
+    }
+
+    /** Unleashes the weapon's fixed Splatoon 3 special (all 19 types). */
+    public boolean activateSpecial(PlayerSession session) {
+        if (session == null || !session.alive || session.superJumping || session.spawnLandingChoosing
+                || !session.player.isOnline() || !session.specialFull()) {
+            return false;
+        }
+        Player player = session.player;
+        session.special = 0.0;
+        session.specialReadyAt = 0L;
+        session.specialUses++;
+        session.refreshSpecialSlot();
+        int power = session.count(GearAbility.SPECIAL_POWER);
+        SpecialType special = session.weapon.specialWeapon();
+
+        switch (special) {
+            case TRIZOOKA -> useTrizooka(session, power);
+            case BIG_BUBBLER -> useBigBubbler(session, power);
+            case ZIPCASTER -> useZipcaster(session, power);
+            case TENTA_MISSILES -> useTentaMissiles(session, power);
+            case INK_STORM -> useInkStorm(session, power);
+            case BOOYAH_BOMB -> useBooyahBomb(session, power);
+            case WAVE_BREAKER -> useWaveBreaker(session, power);
+            case INK_VAC -> useInkVac(session, power);
+            case KILLER_WAIL_51 -> useKillerWail51(session, power);
+            case INKJET -> useInkjet(session, power);
+            case ULTRA_STAMP -> useUltraStamp(session, power);
+            case CRAB_TANK -> useCrabTank(session, power);
+            case REEFSLIDER -> useReefslider(session, power);
+            case TRIPLE_INKSTRIKE -> useTripleInkstrike(session, power);
+            case TACTICOOLER -> useTacticooler(session, power);
+            case SUPER_CHUMP -> useSuperChump(session, power);
+            case SPLATTERCOLOR_SCREEN -> useSplattercolorScreen(session, power);
+            case TRIPLE_SPLASHDOWN -> useTripleSplashdown(session, power);
+            case KRAKEN_ROYALE -> useKrakenRoyale(session, power);
+        }
+
+        player.sendMessage(Text.success("スペシャル「" + special.displayName() + "」発動！"));
+        player.sendActionBar(Component.text(special.displayName() + "！", special.color(),
+                TextDecoration.BOLD));
+        return true;
+    }
+
+    private Vector horizontalDirection(Player player) {
+        Vector direction = player.getEyeLocation().getDirection().clone();
+        direction.setY(0);
+        if (direction.lengthSquared() < 0.0001) {
+            double yaw = Math.toRadians(player.getLocation().getYaw());
+            direction = new Vector(-Math.sin(yaw), 0, Math.cos(yaw));
+        }
+        return direction.normalize();
+    }
+
+    private void useTrizooka(PlayerSession session, int power) {
+        for (int i = 0; i < 3; i++) {
+            long delay = i * 10L;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                Player player = session.player;
+                Location eye = player.getEyeLocation();
+                Vector dir = eye.getDirection().clone().normalize();
+                Location hit = eye.clone().add(dir.multiply(12.0));
+                hit.setY(Math.max(arena.floorY() + 0.5, hit.getY()));
+                for (double d = 2.0; d <= 12.0; d += 1.2) {
+                    Location pt = eye.clone().add(eye.getDirection().clone().normalize().multiply(d));
+                    pt.getWorld().spawnParticle(Particle.DUST, pt, 3, 0.25, 0.25, 0.25, 0,
+                            new Particle.DustOptions(session.team.inkColor(), 1.5f));
+                }
+                double radius = 3.5 + 0.5 * power;
+                arena.paint(hit, session.team, radius);
+                damageAround(session, hit, radius + 1.2, 10.0 + 2.0 * power);
+                burst(hit, session.team, radius, 1.5f);
+            }, delay);
+        }
+    }
+
+    private void useBigBubbler(PlayerSession session, int power) {
+        Location center = session.player.getLocation().clone();
+        double radius = 4.5 + 0.5 * power;
+        arena.paint(center, session.team, radius);
+        center.getWorld().playSound(center, Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.0f);
+        int[] ticks = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!activeSession(session) || ++ticks[0] > 16) {
+                task.cancel();
+                return;
+            }
+            for (int a = 0; a < 12; a++) {
+                double rad = a * (Math.PI * 2 / 12.0);
+                Location pt = center.clone().add(Math.cos(rad) * radius, 1.4, Math.sin(rad) * radius);
+                center.getWorld().spawnParticle(Particle.DUST, pt, 2, 0.2, 0.6, 0.2, 0,
+                        new Particle.DustOptions(session.team.inkColor(), 1.4f));
+            }
+            long now = System.currentTimeMillis();
+            for (PlayerSession ally : sessions.values()) {
+                if (ally.team == session.team && ally.alive && ally.player.isOnline()
+                        && ally.player.getLocation().distanceSquared(center) <= radius * radius) {
+                    ally.shieldUntil = Math.max(ally.shieldUntil, now + 800L);
+                    ally.player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 30, 1,
+                            true, false, false), true);
+                }
+            }
+        }, 1L, 8L);
+    }
+
+    private void useZipcaster(PlayerSession session, int power) {
+        Player player = session.player;
+        Vector dir = horizontalDirection(player);
+        Location target = player.getLocation().clone().add(dir.multiply(10.0 + 1.5 * power));
+        target.setY(Math.max(arena.floorY() + 1.0, target.getY()));
+        player.teleport(target);
+        player.setFallDistance(0);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, true, false, false), true);
+        double radius = 4.2 + 0.6 * power;
+        Location center = target.clone().add(0, 1, 0);
+        arena.paint(center, session.team, radius);
+        damageAround(session, center, radius + 1.0, 8.0 + 1.5 * power);
+        burst(center, session.team, radius, 1.4f);
+    }
+
+    private void useTentaMissiles(PlayerSession session, int power) {
+        Player player = session.player;
+        Location center = player.getLocation().clone().add(0, 1, 0);
+        List<PlayerSession> enemies = new ArrayList<>();
+        for (PlayerSession target : sessions.values()) {
+            if (target.team != session.team && target.alive && target.player.isOnline()) {
+                enemies.add(target);
+            }
+        }
+        if (enemies.isEmpty()) {
+            arena.paint(center, session.team, 5.0 + 0.5 * power);
+            burst(center, session.team, 5.0, 1.4f);
+            return;
+        }
+        int count = Math.min(4, enemies.size());
+        for (int i = 0; i < count; i++) {
+            PlayerSession target = enemies.get(i);
+            long delay = 8L * (i + 1);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session) || !target.alive || !target.player.isOnline()) {
+                    return;
+                }
+                Location location = target.player.getLocation().clone().add(0, 1, 0);
+                double radius = 3.2 + 0.5 * power;
+                arena.paint(location, session.team, radius);
+                damageAround(session, location, radius + 1.0, 6.5 + 2.0 * power);
+                burst(location, session.team, radius, 1.3f);
+            }, delay);
+        }
+    }
+
+    private void useInkStorm(PlayerSession session, int power) {
+        Location origin = session.player.getLocation().clone();
+        Vector dir = horizontalDirection(session.player);
+        int waves = 7;
+        for (int i = 0; i < waves; i++) {
+            long delay = 10L * (i + 1);
+            int step = i;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                ThreadLocalRandom random = ThreadLocalRandom.current();
+                Location cloudCenter = origin.clone().add(dir.clone().multiply(step * 1.4));
+                double angle = random.nextDouble() * Math.PI * 2;
+                double distance = random.nextDouble() * 5.0;
+                Location location = cloudCenter.clone().add(
+                        Math.cos(angle) * distance, 1.0, Math.sin(angle) * distance);
+                double radius = 2.8 + 0.3 * power;
+                arena.paint(location, session.team, radius);
+                damageAround(session, location, 3.4 + 0.3 * power, 3.5 + 1.0 * power);
+                burst(location, session.team, radius, 1.2f);
+            }, delay);
+        }
+    }
+
+    private void useBooyahBomb(PlayerSession session, int power) {
+        Player player = session.player;
+        player.setVelocity(new Vector(0, 0.75, 0));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 50, 2, true, false, false), true);
+        Vector dir = horizontalDirection(player);
+        Location target = player.getLocation().clone().add(dir.multiply(9.0));
+        target.setY(Math.max(arena.floorY() + 1.0, target.getY()));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!activeSession(session)) return;
+            for (int wave = 0; wave < 3; wave++) {
+                double radius = 4.5 + wave * 1.4 + 0.5 * power;
+                long delay = wave * 6L;
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (!activeSession(session)) return;
+                    arena.paint(target, session.team, radius);
+                    damageAround(session, target, radius + 1.2, 6.0 + 1.5 * power);
+                    burst(target, session.team, radius, 1.8f);
+                }, delay);
+            }
+        }, 14L);
+    }
+
+    private void useWaveBreaker(PlayerSession session, int power) {
+        Location center = session.player.getLocation().clone();
+        double maxRadius = 6.5 + 0.8 * power;
+        for (int i = 0; i < 3; i++) {
+            long delay = i * 16L;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                arena.paint(center, session.team, maxRadius * 0.65);
+                for (int a = 0; a < 18; a++) {
+                    double rad = a * (Math.PI * 2 / 18.0);
+                    Location pt = center.clone().add(Math.cos(rad) * maxRadius, 0.6, Math.sin(rad) * maxRadius);
+                    center.getWorld().spawnParticle(Particle.DUST, pt, 3, 0.2, 0.2, 0.2, 0,
+                            new Particle.DustOptions(session.team.inkColor(), 1.5f));
+                }
+                center.getWorld().playSound(center, Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 1.4f);
+                for (PlayerSession target : sessions.values()) {
+                    if (target.team == session.team || !target.alive || !target.player.isOnline()) continue;
+                    if (target.player.getLocation().distanceSquared(center) <= maxRadius * maxRadius) {
+                        damage(target, 4.5 + 1.0 * power, session.player, true);
+                        glow(target, 120);
+                    }
+                }
+            }, delay);
+        }
+    }
+
+    private void useInkVac(PlayerSession session, int power) {
+        Player player = session.player;
+        Location base = player.getLocation().clone();
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 40, 2, true, false, false), true);
+        arena.paint(base, session.team, 4.0);
+        Vector dir = horizontalDirection(player);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!activeSession(session)) return;
+            Location target = player.getLocation().clone().add(dir.multiply(10.0));
+            target.setY(Math.max(arena.floorY() + 1.0, target.getY()));
+            double radius = 5.5 + 0.7 * power;
+            arena.paint(target, session.team, radius);
+            damageAround(session, target, radius + 1.5, 11.0 + 2.0 * power);
+            burst(target, session.team, radius, 1.8f);
+        }, 16L);
+    }
+
+    private void useKillerWail51(PlayerSession session, int power) {
+        Player player = session.player;
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().clone().normalize();
+        double length = 28.0;
+        double dmg = 8.0 + 1.5 * power;
+        for (int b = 0; b < 3; b++) {
+            long delay = b * 8L;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                Location origin = session.player.getEyeLocation();
+                Vector dir = origin.getDirection().clone().normalize();
+                for (double d = 1.0; d <= length; d += 1.0) {
+                    Location pt = origin.clone().add(dir.clone().multiply(d));
+                    arena.paint(pt, session.team, 1.6);
+                    if (Math.round(d) % 2 == 0) {
+                        pt.getWorld().spawnParticle(Particle.DUST, pt, 3, 0.25, 0.25, 0.25, 0,
+                                new Particle.DustOptions(session.team.inkColor(), 1.3f));
+                    }
+                }
+                for (PlayerSession target : sessions.values()) {
+                    if (target.team == session.team || !target.alive || !target.player.isOnline()) continue;
+                    Vector delta = target.player.getEyeLocation().toVector().subtract(origin.toVector());
+                    double along = delta.dot(dir);
+                    if (along < 0 || along > length) continue;
+                    double perp = delta.clone().subtract(dir.clone().multiply(along)).length();
+                    if (perp <= 2.4) {
+                        damage(target, dmg, session.player, true);
+                    }
+                }
+                origin.getWorld().playSound(origin, Sound.ITEM_TRIDENT_RIPTIDE_3, 1.0f, 1.2f);
+            }, delay);
+        }
+    }
+
+    private void useInkjet(PlayerSession session, int power) {
+        Player player = session.player;
+        player.setVelocity(new Vector(0, 0.65, 0));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 70, 0, true, false, false), true);
+        for (int i = 0; i < 4; i++) {
+            long delay = i * 12L;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                Location eye = session.player.getEyeLocation();
+                Vector dir = eye.getDirection().clone().normalize();
+                Location hit = eye.clone().add(dir.multiply(11.0));
+                hit.setY(Math.max(arena.floorY() + 0.5, hit.getY()));
+                double radius = 3.2 + 0.4 * power;
+                arena.paint(hit, session.team, radius);
+                damageAround(session, hit, radius + 1.0, 7.5 + 1.5 * power);
+                burst(hit, session.team, radius, 1.4f);
+            }, delay);
+        }
+    }
+
+    private void useUltraStamp(PlayerSession session, int power) {
+        Player player = session.player;
+        Location base = player.getLocation();
+        Vector direction = horizontalDirection(player);
+        Vector perpendicular = new Vector(-direction.getZ(), 0, direction.getX());
+        double length = 9.0 + power;
+        double halfWidth = 2.6;
+        for (double forward = 1.0; forward <= length; forward += 1.0) {
+            for (double lateral = -halfWidth; lateral <= halfWidth + 0.01; lateral += 1.0) {
+                Location point = base.clone()
+                        .add(direction.clone().multiply(forward))
+                        .add(perpendicular.clone().multiply(lateral));
+                arena.paint(point, session.team, 1.7);
+            }
+        }
+        Location end = base.clone().add(direction.clone().multiply(length)).add(0, 0.5, 0);
+        for (PlayerSession target : sessions.values()) {
+            if (target.team == session.team || !target.alive || !target.player.isOnline()) continue;
+            Vector delta = target.player.getLocation().toVector().subtract(base.toVector());
+            double forward = delta.dot(direction);
+            double lateral = Math.abs(delta.dot(perpendicular));
+            if (forward >= -0.5 && forward <= length + 0.8
+                    && lateral <= halfWidth + 1.0 && Math.abs(delta.getY()) <= 2.2) {
+                damage(target, 10.0 + 2.0 * power, player, true);
+                Vector knockback = direction.clone().multiply(0.45);
+                knockback.setY(0.25);
+                target.player.setVelocity(target.player.getVelocity().add(knockback));
+            }
+        }
+        end.getWorld().spawnParticle(Particle.SWEEP_ATTACK, end, 5, halfWidth, 0.4, halfWidth, 0);
+        burst(end, session.team, 3.2, 1.5f);
+        player.playSound(player.getLocation(), Sound.ITEM_MACE_SMASH_GROUND_HEAVY, 1.0f, 0.9f);
+    }
+
+    private void useCrabTank(PlayerSession session, int power) {
+        Player player = session.player;
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 80, 2, true, false, false), true);
+        for (int i = 0; i < 6; i++) {
+            long delay = i * 7L;
+            boolean cannon = (i == 5);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                Location eye = session.player.getEyeLocation();
+                Vector dir = eye.getDirection().clone().normalize();
+                Location hit = eye.clone().add(dir.multiply(cannon ? 14.0 : 10.0));
+                hit.setY(Math.max(arena.floorY() + 0.5, hit.getY()));
+                double radius = (cannon ? 4.2 : 2.3) + 0.3 * power;
+                arena.paint(hit, session.team, radius);
+                damageAround(session, hit, radius + 0.8, (cannon ? 10.0 : 4.5) + power);
+                burst(hit, session.team, radius, cannon ? 1.6f : 1.1f);
+            }, delay);
+        }
+    }
+
+    private void useReefslider(PlayerSession session, int power) {
+        Player player = session.player;
+        Vector dir = horizontalDirection(player);
+        Location start = player.getLocation().clone();
+        double dist = 10.0 + power;
+        for (double d = 1.0; d <= dist; d += 1.0) {
+            Location pt = start.clone().add(dir.clone().multiply(d));
+            arena.paint(pt, session.team, 2.2);
+        }
+        Location end = start.clone().add(dir.clone().multiply(dist));
+        end.setY(Math.max(arena.floorY() + 1.0, end.getY()));
+        player.teleport(end);
+        player.setFallDistance(0);
+        player.setNoDamageTicks(Math.max(player.getNoDamageTicks(), 15));
+        double radius = 5.2 + 0.6 * power;
+        arena.paint(end, session.team, radius);
+        damageAround(session, end, radius + 1.4, 11.0 + 2.0 * power);
+        burst(end, session.team, radius, 1.7f);
+    }
+
+    private void useTripleInkstrike(PlayerSession session, int power) {
+        Player player = session.player;
+        Location base = player.getLocation().clone();
+        Vector dir = horizontalDirection(player);
+        Vector perp = new Vector(-dir.getZ(), 0, dir.getX());
+        Location[] targets = {
+                base.clone().add(dir.clone().multiply(7.0)),
+                base.clone().add(dir.clone().multiply(10.0)).add(perp.clone().multiply(3.5)),
+                base.clone().add(dir.clone().multiply(10.0)).add(perp.clone().multiply(-3.5))
+        };
+        for (int i = 0; i < targets.length; i++) {
+            Location loc = targets[i];
+            long delay = 8L * (i + 1);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                double radius = 4.2 + 0.5 * power;
+                arena.paint(loc, session.team, radius);
+                damageAround(session, loc, radius + 1.2, 8.5 + 1.5 * power);
+                burst(loc, session.team, radius, 1.6f);
+            }, delay);
+        }
+    }
+
+    private void useTacticooler(PlayerSession session, int power) {
+        Location center = session.player.getLocation().clone();
+        arena.paint(center, session.team, 3.5);
+        int dur = 160 + 40 * power;
+        for (PlayerSession ally : sessions.values()) {
+            if (ally.team == session.team && ally.alive && ally.player.isOnline()) {
+                ally.ink = settings.inkMax;
+                ally.player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, dur, 1, true, false, false), true);
+                ally.player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, dur, 0, true, false, false), true);
+                ally.player.playSound(ally.player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.5f);
+                ally.player.sendActionBar(Component.text("エナジードリンク強化！", NamedTextColor.GREEN, TextDecoration.BOLD));
+            }
+        }
+        burst(center.clone().add(0, 1, 0), session.team, 3.5, 1.3f);
+    }
+
+    private void useSuperChump(PlayerSession session, int power) {
+        Location origin = session.player.getLocation().clone().add(horizontalDirection(session.player).multiply(6.0));
+        for (int i = 0; i < 6; i++) {
+            double angle = i * (Math.PI * 2 / 6.0);
+            Location drop = origin.clone().add(Math.cos(angle) * 4.5, 0.5, Math.sin(angle) * 4.5);
+            long delay = 10L + i * 3L;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                double radius = 2.8 + 0.3 * power;
+                arena.paint(drop, session.team, radius);
+                damageAround(session, drop, radius + 0.8, 5.5 + power);
+                burst(drop, session.team, radius, 1.2f);
+            }, delay);
+        }
+    }
+
+    private void useSplattercolorScreen(PlayerSession session, int power) {
+        Location start = session.player.getLocation().clone();
+        Vector dir = horizontalDirection(session.player);
+        Vector perp = new Vector(-dir.getZ(), 0, dir.getX());
+        for (int step = 1; step <= 8; step++) {
+            int s = step;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!activeSession(session)) return;
+                Location lineCenter = start.clone().add(dir.clone().multiply(s * 1.6));
+                for (double lat = -3.5; lat <= 3.5; lat += 1.0) {
+                    Location pt = lineCenter.clone().add(perp.clone().multiply(lat));
+                    arena.paint(pt, session.team, 1.8);
+                    pt.getWorld().spawnParticle(Particle.DUST, pt.clone().add(0, 1.3, 0), 4, 0.2, 0.8, 0.2, 0,
+                            new Particle.DustOptions(session.team.inkColor(), 1.6f));
+                }
+                for (PlayerSession target : sessions.values()) {
+                    if (target.team == session.team || !target.alive || !target.player.isOnline()) continue;
+                    if (target.player.getLocation().distance(lineCenter) <= 4.0) {
+                        damage(target, 4.0 + power, session.player, true);
+                        target.player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0,
+                                true, false, false), true);
+                    }
+                }
+            }, s * 4L);
+        }
+    }
+
+    private void useTripleSplashdown(PlayerSession session, int power) {
+        Player player = session.player;
+        Vector dir = horizontalDirection(player);
+        Vector perp = new Vector(-dir.getZ(), 0, dir.getX());
+        Location target = player.getLocation().clone().add(dir.multiply(5.0));
+        target.setY(Math.max(arena.floorY() + 1.0, target.getY()));
+        player.teleport(target);
+        player.setFallDistance(0);
+        player.setNoDamageTicks(Math.max(player.getNoDamageTicks(), 15));
+
+        double radius = 4.8 + 0.6 * power;
+        Location[] centers = {
+                target.clone().add(0, 1, 0),
+                target.clone().add(perp.clone().multiply(3.0)).add(0, 1, 0),
+                target.clone().add(perp.clone().multiply(-3.0)).add(0, 1, 0)
+        };
+        for (Location c : centers) {
+            arena.paint(c, session.team, radius * 0.85);
+            damageAround(session, c, radius + 1.0, 8.5 + 1.5 * power);
+            burst(c, session.team, radius, 1.6f);
+        }
+    }
+
+    private void useKrakenRoyale(PlayerSession session, int power) {
+        Player player = session.player;
+        player.setNoDamageTicks(60);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 80, 2, true, false, false), true);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 80, 3, true, false, false), true);
+        int[] ticks = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!activeSession(session) || ++ticks[0] > 12) {
+                task.cancel();
+                return;
+            }
+            Location loc = session.player.getLocation().clone();
+            arena.paint(loc, session.team, 3.0 + 0.3 * power);
+            damageAround(session, loc, 3.4 + 0.3 * power, 6.0 + 1.5 * power);
+            loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.8, 0), 18,
+                    1.0, 0.6, 1.0, 0, new Particle.DustOptions(session.team.inkColor(), 1.6f));
+        }, 1L, 5L);
+    }
+
+    private boolean activeSession(PlayerSession session) {
+        return !cleaned && plugin.games().active() == this && session != null
+                && session.alive && session.player.isOnline()
+                && sessions.containsKey(session.uuid);
+    }
+
+    private void damageAround(PlayerSession source, Location center, double radius, double damage) {
+        for (PlayerSession target : sessions.values()) {
+            if (target == source || target.team == source.team
+                    || !target.alive || !target.player.isOnline()) {
+                continue;
+            }
+            if (target.player.getLocation().distanceSquared(center) <= radius * radius) {
+                damage(target, damage, source.player, true);
+                target.player.playSound(target.player.getLocation(),
+                        Sound.ENTITY_PLAYER_HURT, 0.8f, 0.9f);
+            }
+        }
+    }
+
+    private void burst(Location center, GameTeam team, double radius, float dustSize) {
+        World world = center.getWorld();
+        if (world == null) {
+            return;
+        }
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, center, 1);
+        world.spawnParticle(Particle.DUST, center, 80, radius * 0.4, 0.7, radius * 0.4, 0,
+                new Particle.DustOptions(team.inkColor(), dustSize));
+        world.spawnParticle(Particle.SPLASH, center, 60, 1.8, 0.6, 1.8, 0.1);
+        world.spawnParticle(Particle.BLOCK, center, 30, 1.4, 0.4, 1.4, 0, team.inkBlock());
+        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 0.9f);
+        world.playSound(center, Sound.BLOCK_BEACON_POWER_SELECT, 1.0f, 1.2f);
+    }
+
+    // ------------------------------------------------------------------
+    // Tactical Map Beakons & Parabolic Super Jump
+    // ------------------------------------------------------------------
+
+    public Beakon registerBeakon(PlayerSession owner, Location loc) {
+        long now = System.currentTimeMillis();
+        pruneBeakons(now);
+        // Max 3 active beakons per player (oldest removed first, like Splatoon 3)
+        List<Beakon> owned = beakons.stream()
+                .filter(b -> b.ownerUuid().equals(owner.uuid))
+                .toList();
+        if (owned.size() >= 3) {
+            beakons.remove(owned.getFirst());
+        }
+        Beakon b = new Beakon(
+                UUID.randomUUID(),
+                owner.uuid,
+                plugin.bedrock().displayName(owner.player),
+                owner.team,
+                arena.safeLandingLocation(loc.clone()),
+                owner.count(GearAbility.SUB_POWER),
+                now + 45_000L);
+        beakons.add(b);
+        return b;
+    }
+
+    public List<Beakon> beakons(GameTeam team) {
+        pruneBeakons(System.currentTimeMillis());
+        List<Beakon> list = new ArrayList<>();
+        for (Beakon b : beakons) {
+            if (b.team() == team) {
+                list.add(b);
+            }
+        }
+        return list;
+    }
+
+    public boolean hasBeakon(UUID beakonId) {
+        pruneBeakons(System.currentTimeMillis());
+        for (Beakon b : beakons) {
+            if (b.id().equals(beakonId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean removeBeakon(UUID beakonId) {
+        return beakons.removeIf(b -> b.id().equals(beakonId));
+    }
+
+    private void pruneBeakons(long now) {
+        beakons.removeIf(b -> b.expiresAt() <= now);
+    }
+
+    /** Super Jump landing locations visible on the tactical map for {@code viewer}. */
+    public List<Location> visibleJumpMarkers(PlayerSession viewer) {
+        List<Location> out = new ArrayList<>();
+        if (viewer == null || !viewer.player.isOnline()) {
+            return out;
+        }
+        Location viewerLoc = viewer.player.getLocation();
+        for (ActiveSuperJump jump : activeJumps.values()) {
+            if (jump.landingLoc == null) continue;
+            if (jump.jumper.team == viewer.team) {
+                out.add(jump.landingLoc);
+            } else if (!jump.stealthJump || viewerLoc.distanceSquared(jump.landingLoc) <= 81.0) {
+                out.add(jump.landingLoc);
+            }
+        }
+        return out;
+    }
+
+    public boolean startSuperJumpToPlayer(PlayerSession jumper, UUID allyUuid) {
+        if (!canStartSuperJump(jumper)) {
+            return false;
+        }
+        PlayerSession ally = sessions.get(allyUuid);
+        if (ally == null || ally == jumper || ally.team != jumper.team
+                || !ally.alive || !ally.player.isOnline() || ally.superJumping) {
+            jumper.player.sendMessage(Text.error("その味方へは現在スーパージャンプできません。"));
+            return false;
+        }
+        String label = plugin.bedrock().displayName(ally.player);
+        return beginSuperJump(jumper, allyUuid, null, label, ally.player.getLocation(), 0);
+    }
+
+    public boolean startSuperJumpToBeakon(PlayerSession jumper, UUID beakonId) {
+        if (!canStartSuperJump(jumper)) {
+            return false;
+        }
+        pruneBeakons(System.currentTimeMillis());
+        Beakon target = null;
+        for (Beakon b : beakons) {
+            if (b.id().equals(beakonId) && b.team() == jumper.team) {
+                target = b;
+                break;
+            }
+        }
+        if (target == null) {
+            jumper.player.sendMessage(Text.error("そのジャンプビーコンはすでに消失しています。"));
+            return false;
+        }
+        return beginSuperJump(jumper, null, target.id(),
+                "ビーコン (" + target.ownerName() + ")", target.location(), target.subPower());
+    }
+
+    public boolean startSuperJumpToSpawn(PlayerSession jumper) {
+        if (!canStartSuperJump(jumper)) {
+            return false;
+        }
+        Location spawn = jumper.spawnLocation() != null ? jumper.spawnLocation() : arena.spawn(jumper.team);
+        if (spawn == null) {
+            jumper.player.sendMessage(Text.error("自陣スポーンが見つかりません。"));
+            return false;
+        }
+        return beginSuperJump(jumper, null, null, "自陣リスポーン", spawn, 0);
+    }
+
+    private boolean canStartSuperJump(PlayerSession jumper) {
+        if (cleaned || state != State.PLAYING || jumper == null || !jumper.alive || !jumper.player.isOnline()) {
+            if (jumper != null && jumper.player.isOnline()) {
+                jumper.player.sendMessage(Text.error("試合開始後にスーパージャンプできます。"));
+            }
+            return false;
+        }
+        if (jumper.superJumping || jumper.superJumpCharging || activeJumps.containsKey(jumper.uuid)) {
+            jumper.player.sendActionBar(Component.text("すでにスーパージャンプ中です！", NamedTextColor.YELLOW));
+            return false;
+        }
+        return true;
+    }
+
+    private boolean beginSuperJump(PlayerSession jumper, UUID targetPlayerUuid, UUID targetBeakonId,
+                                   String targetLabel, Location initialTarget, int beakonSubPower) {
+        cancelSpawnLanding(jumper);
+        int windup = Math.max(6, jumper.superJumpWindupTicks() - beakonSubPower * 2);
+        int flight = Math.max(10, jumper.superJumpFlightTicks() - beakonSubPower * 2);
+        Location landing = arena.safeLandingLocation(initialTarget.clone());
+        boolean stealth = jumper.has(GearAbility.STEALTH_JUMP);
+
+        jumper.resetWeaponState();
+        jumper.superJumpCharging = true;
+        ActiveSuperJump jump = new ActiveSuperJump(
+                jumper, targetPlayerUuid, targetBeakonId, targetLabel,
+                jumper.player.getLocation().clone(), landing, windup, flight, stealth, false);
+        activeJumps.put(jumper.uuid, jump);
+
+        jumper.player.playSound(jumper.player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.35f);
+        jumper.player.sendActionBar(Component.text(
+                "スーパージャンプ準備中 → " + targetLabel, NamedTextColor.YELLOW, TextDecoration.BOLD));
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Splatoon 3 Spawner Landing (aimed drop after spawn / respawn)
+    // ------------------------------------------------------------------
+
+    public void beginSpawnLanding(PlayerSession session, boolean matchStart) {
+        if (cleaned || session == null || !session.alive || !session.player.isOnline()) {
+            return;
+        }
+        cancelSuperJump(session);
+        cancelSpawnLanding(session);
+
+        Player player = session.player;
+        Location spawnBase = session.spawnLocation() != null
+                ? session.spawnLocation()
+                : arena.spawn(session.team);
+        if (spawnBase == null) {
+            return;
+        }
+
+        Stage st = arena.stage();
+        double maxRadius = (st != null && st.landingRadius() != null)
+                ? st.landingRadius() : settings.spawnLandingRangeRadius;
+        double desiredHover = (st != null && st.landingHoverHeight() != null)
+                ? st.landingHoverHeight() : settings.spawnLandingHoverHeight;
+
+        double clearTop = desiredHover <= 0.1
+                ? spawnBase.getY()
+                : arena.clearCeilingY(spawnBase.getBlockX(), spawnBase.getBlockZ(),
+                        spawnBase.getY(), spawnBase.getY() + desiredHover);
+        double actualY = Math.max(spawnBase.getY(), Math.min(spawnBase.getY() + desiredHover, clearTop));
+        Location perch = spawnBase.clone();
+        perch.setY(actualY);
+        if (desiredHover >= 2.0 && perch.getPitch() < 12f) {
+            perch.setPitch(24f);
+        }
+
+        session.resetWeaponState();
+        session.spawnLandingChoosing = true;
+        player.teleport(perch);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.setVelocity(new Vector(0, 0, 0));
+        player.setFallDistance(0);
+        player.getInventory().setHeldItemSlot(0);
+
+        Location initialTarget = computeSpawnLandingTarget(session, spawnBase, perch, maxRadius, spawnBase);
+        int maxTicks = Math.max(40, settings.spawnLandingSelectSeconds * 20);
+        activeSpawnLandings.put(session.uuid,
+                new SpawnLandingState(session, spawnBase, perch, maxRadius, maxTicks, initialTarget));
+
+        showTitle(player,
+                Component.text(matchStart ? "GO! 着地位置を選択" : "リスポーン！着地選択",
+                        session.team.rgbTextColor(), TextDecoration.BOLD),
+                Component.text("照準を合わせてクリックで降下（4番マップで味方ジャンプ可）", NamedTextColor.WHITE));
+        player.playSound(perch, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.5f);
+    }
+
+    public boolean confirmSpawnLanding(PlayerSession session, boolean force) {
+        if (session == null) {
+            return false;
+        }
+        SpawnLandingState st = activeSpawnLandings.get(session.uuid);
+        if (st == null) {
+            session.spawnLandingChoosing = false;
+            return false;
+        }
+        // Short 6-tick grace period avoids accidental instant launch from held attack buttons.
+        if (!force && st.elapsedTicks < 6) {
+            return true;
+        }
+        activeSpawnLandings.remove(session.uuid);
+        session.spawnLandingChoosing = false;
+        Player player = session.player;
+        if (!player.isOnline() || !session.alive || cleaned) {
+            return false;
+        }
+        player.setFlying(false);
+        player.setAllowFlight(false);
+
+        Location landing = st.targetLoc != null
+                ? arena.safeLandingLocation(st.targetLoc.clone())
+                : arena.safeLandingLocation(st.spawnBase.clone());
+        int flight = Math.max(8, settings.spawnLandingFlightTicks);
+        ActiveSuperJump dive = new ActiveSuperJump(
+                session, null, null, "スポナー降下",
+                player.getLocation().clone(), landing, 0, flight, false, true);
+        activeJumps.put(session.uuid, dive);
+        launchSuperJump(dive);
+        return true;
+    }
+
+    public void cancelSpawnLanding(PlayerSession session) {
+        if (session == null) {
+            return;
+        }
+        SpawnLandingState removed = activeSpawnLandings.remove(session.uuid);
+        session.spawnLandingChoosing = false;
+        if (removed != null && session.player.isOnline()) {
+            session.player.setFlying(false);
+            session.player.setAllowFlight(false);
+        }
+    }
+
+    private void tickSpawnLandings() {
+        if (activeSpawnLandings.isEmpty()) {
+            return;
+        }
+        for (SpawnLandingState st : new ArrayList<>(activeSpawnLandings.values())) {
+            PlayerSession session = st.session;
+            if (!activeSession(session)) {
+                cancelSpawnLanding(session);
+                continue;
+            }
+            Player player = session.player;
+            st.elapsedTicks++;
+
+            // Keep player smoothly perched while allowing full camera aiming
+            Location cur = player.getLocation();
+            if (cur.distanceSquared(st.perchLoc) > 0.04) {
+                Location lock = st.perchLoc.clone();
+                lock.setYaw(cur.getYaw());
+                lock.setPitch(cur.getPitch());
+                player.teleport(lock);
+            }
+            if (!player.getAllowFlight()) {
+                player.setAllowFlight(true);
+            }
+            if (!player.isFlying()) {
+                player.setFlying(true);
+            }
+            player.setVelocity(new Vector(0, 0, 0));
+            player.setFallDistance(0);
+
+            st.targetLoc = computeSpawnLandingTarget(session, st.spawnBase, st.perchLoc, st.maxRadius, st.targetLoc);
+
+            if (st.elapsedTicks % 2 == 0) {
+                renderSpawnLandingPreview(st);
+                double remainSec = Math.max(0.0, (st.maxTicks - st.elapsedTicks) / 20.0);
+                int dist = (int) Math.round(st.spawnBase.distance(st.targetLoc));
+                player.sendActionBar(Component.text("◎ 着地位置を選択中！ ", session.team.rgbTextColor(), TextDecoration.BOLD)
+                        .append(Component.text("クリックで降下 ", NamedTextColor.WHITE))
+                        .append(Component.text(String.format(java.util.Locale.ROOT,
+                                "(距離 %dm / 残り %.1f秒)", dist, remainSec), NamedTextColor.YELLOW))
+                        .append(Component.text("  [4番マップ: 味方ジャンプ]", NamedTextColor.GRAY)));
+            }
+
+            if (st.elapsedTicks >= st.maxTicks) {
+                confirmSpawnLanding(session, true);
+            }
+        }
+    }
+
+    private Location computeSpawnLandingTarget(PlayerSession session, Location spawnBase, Location perchLoc,
+                                               double maxRadius, Location previous) {
+        Player player = session.player;
+        Location eye = player.getEyeLocation();
+        Vector dir = eye.getDirection().clone().normalize();
+        World w = eye.getWorld();
+
+        Stage stage = arena.stage();
+        List<Location> presets = stage != null ? stage.landingPoints(session.team) : List.of();
+        if (!presets.isEmpty()) {
+            Location best = presets.getFirst();
+            double bestDot = -2.0;
+            for (Location cand : presets) {
+                Vector toCand = cand.clone().add(0, 0.5, 0).subtract(eye).toVector();
+                if (toCand.lengthSquared() < 0.001) {
+                    continue;
+                }
+                double dot = dir.dot(toCand.normalize());
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    best = cand;
+                }
+            }
+            return arena.safeLandingLocation(best.clone());
+        }
+
+        double traceMax = maxRadius + Math.abs(perchLoc.getY() - spawnBase.getY()) + 20.0;
+        org.bukkit.util.RayTraceResult hit = w.rayTraceBlocks(eye, dir, traceMax,
+                org.bukkit.FluidCollisionMode.NEVER, true);
+        Location raw;
+        if (hit != null && hit.getHitPosition() != null) {
+            Vector hp = hit.getHitPosition();
+            raw = new Location(w, hp.getX(), hp.getY() + 0.1, hp.getZ());
+        } else if (dir.getY() < -0.05) {
+            double t = (spawnBase.getY() - eye.getY()) / dir.getY();
+            t = Math.max(1.0, Math.min(traceMax, t));
+            raw = eye.clone().add(dir.clone().multiply(t));
+        } else {
+            Vector flat = new Vector(dir.getX(), 0, dir.getZ());
+            if (flat.lengthSquared() < 0.0001) {
+                return previous != null ? previous : arena.safeLandingLocation(spawnBase.clone());
+            }
+            flat.normalize().multiply(Math.min(maxRadius, 10.0));
+            raw = spawnBase.clone().add(flat);
+        }
+
+        double dx = raw.getX() - spawnBase.getX();
+        double dz = raw.getZ() - spawnBase.getZ();
+        double horizDist = Math.hypot(dx, dz);
+        if (horizDist > maxRadius && horizDist > 0.001) {
+            double scale = maxRadius / horizDist;
+            raw.setX(spawnBase.getX() + dx * scale);
+            raw.setZ(spawnBase.getZ() + dz * scale);
+        }
+        return arena.safeLandingLocation(raw);
+    }
+
+    private void renderSpawnLandingPreview(SpawnLandingState st) {
+        if (st.targetLoc == null) {
+            return;
+        }
+        Player viewer = st.session.player;
+        Particle.DustOptions teamDust = new Particle.DustOptions(st.session.team.inkColor(), 1.45f);
+        Particle.DustOptions accentDust = new Particle.DustOptions(org.bukkit.Color.WHITE, 1.05f);
+        double phase = st.elapsedTicks * 0.35;
+
+        // If fixed landing candidates exist on this stage, show subtle rings on all candidates
+        Stage stage = arena.stage();
+        if (stage != null) {
+            List<Location> presets = stage.landingPoints(st.session.team);
+            if (!presets.isEmpty()) {
+                Particle.DustOptions dimDust = new Particle.DustOptions(st.session.team.inkColor(), 0.85f);
+                for (Location cand : presets) {
+                    for (int i = 0; i < 6; i++) {
+                        double a = i * (Math.PI * 2.0 / 6.0);
+                        viewer.spawnParticle(Particle.DUST,
+                                cand.clone().add(Math.cos(a) * 0.75, 0.15, Math.sin(a) * 0.75),
+                                1, 0, 0, 0, 0, dimDust);
+                    }
+                }
+            }
+        }
+
+        // Vivid rotating ring + vertical beacon beam at aimed landing target
+        for (int i = 0; i < 12; i++) {
+            double ang = phase + i * (Math.PI * 2.0 / 12.0);
+            Location pt = st.targetLoc.clone().add(Math.cos(ang) * 1.15, 0.18, Math.sin(ang) * 1.15);
+            viewer.spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, i % 3 == 0 ? accentDust : teamDust);
+        }
+        for (double y = 0.4; y <= 3.2; y += 0.7) {
+            viewer.spawnParticle(Particle.DUST, st.targetLoc.clone().add(0, y, 0),
+                    1, 0, 0, 0, 0, teamDust);
+        }
+
+        // Parabolic dive trajectory dots from perch to landing target
+        double arc = Math.max(2.0, Math.min(6.0, 2.0 + st.perchLoc.distance(st.targetLoc) * 0.12));
+        for (int s = 1; s <= 7; s++) {
+            double t = s / 8.0;
+            double x = st.perchLoc.getX() + (st.targetLoc.getX() - st.perchLoc.getX()) * t;
+            double z = st.perchLoc.getZ() + (st.targetLoc.getZ() - st.perchLoc.getZ()) * t;
+            double y = st.perchLoc.getY() + (st.targetLoc.getY() - st.perchLoc.getY()) * t
+                    + 4.0 * arc * t * (1.0 - t);
+            viewer.spawnParticle(Particle.DUST, new Location(st.perchLoc.getWorld(), x, y, z),
+                    1, 0, 0, 0, 0, accentDust);
+        }
+    }
+
+    public void cancelSuperJump(PlayerSession jumper) {
+        if (jumper == null) {
+            return;
+        }
+        activeJumps.remove(jumper.uuid);
+        jumper.superJumpCharging = false;
+        jumper.superJumping = false;
+    }
+
+    private void tickSuperJumps() {
+        if (activeJumps.isEmpty()) {
+            return;
+        }
+        for (ActiveSuperJump jump : new ArrayList<>(activeJumps.values())) {
+            PlayerSession jumper = jump.jumper;
+            if (!activeSession(jumper)) {
+                cancelSuperJump(jumper);
+                continue;
+            }
+            Player player = jumper.player;
+            jump.elapsedTicks++;
+
+            if (!jump.launched) {
+                // Track live ally position during windup if ally is still alive & grounded
+                if (jump.targetPlayerUuid != null) {
+                    PlayerSession ally = sessions.get(jump.targetPlayerUuid);
+                    if (ally != null && ally.alive && ally.player.isOnline() && !ally.superJumping) {
+                        jump.landingLoc = arena.safeLandingLocation(ally.player.getLocation());
+                    }
+                }
+                // Windup ink swirl around jumper
+                if (jump.elapsedTicks % 2 == 0) {
+                    player.getWorld().spawnParticle(Particle.DUST,
+                            player.getLocation().clone().add(0, 0.4, 0), 8, 0.4, 0.25, 0.4, 0,
+                            new Particle.DustOptions(jumper.team.inkColor(), 1.3f));
+                }
+                spawnJumpLandingMarker(jump);
+
+                if (jump.elapsedTicks >= jump.windupTicks) {
+                    launchSuperJump(jump);
+                }
+                continue;
+            }
+
+            // Airborne parabolic flight
+            double t = Math.min(1.0, (double) jump.elapsedTicks / jump.flightTicks);
+            double x = jump.startLoc.getX() + (jump.landingLoc.getX() - jump.startLoc.getX()) * t;
+            double z = jump.startLoc.getZ() + (jump.landingLoc.getZ() - jump.startLoc.getZ()) * t;
+            double y = jump.startLoc.getY() + (jump.landingLoc.getY() - jump.startLoc.getY()) * t
+                    + 4.0 * jump.arcHeight * t * (1.0 - t);
+            Location step = new Location(jump.startLoc.getWorld(), x, y, z,
+                    player.getLocation().getYaw(), player.getLocation().getPitch());
+            player.teleport(step);
+            player.setFallDistance(0);
+            player.setVelocity(new Vector(0, 0, 0));
+
+            player.getWorld().spawnParticle(Particle.DUST, step.clone().add(0, 0.6, 0), 10,
+                    0.25, 0.25, 0.25, 0, new Particle.DustOptions(jumper.team.inkColor(), 1.6f));
+            player.getWorld().spawnParticle(Particle.SPLASH, step.clone().add(0, 0.3, 0), 4,
+                    0.2, 0.2, 0.2, 0.02);
+            spawnJumpLandingMarker(jump);
+
+            if (jump.elapsedTicks >= jump.flightTicks) {
+                landSuperJump(jump);
+            }
+        }
+    }
+
+    private void launchSuperJump(ActiveSuperJump jump) {
+        PlayerSession jumper = jump.jumper;
+        Player player = jumper.player;
+        jump.launched = true;
+        jump.elapsedTicks = 0;
+        jumper.superJumpCharging = false;
+        jumper.superJumping = true;
+        jump.startLoc = player.getLocation().clone();
+
+        double dist = jump.startLoc.distance(jump.landingLoc);
+        double desiredArc = jump.spawnerDive
+                ? Math.max(2.2, Math.min(6.5, 2.2 + dist * 0.14))
+                : Math.max(5.5, Math.min(13.5, 5.5 + dist * 0.22));
+        double baseY = Math.max(jump.startLoc.getY(), jump.landingLoc.getY());
+        Location mid = jump.startLoc.clone().add(jump.landingLoc).multiply(0.5);
+        double clearTop = Math.min(
+                arena.clearCeilingY(jump.startLoc.getBlockX(), jump.startLoc.getBlockZ(), baseY, baseY + desiredArc),
+                Math.min(
+                        arena.clearCeilingY(mid.getBlockX(), mid.getBlockZ(), baseY, baseY + desiredArc),
+                        arena.clearCeilingY(jump.landingLoc.getBlockX(), jump.landingLoc.getBlockZ(), baseY, baseY + desiredArc)));
+        jump.arcHeight = Math.max(2.0, Math.min(desiredArc, clearTop - baseY));
+
+        World w = jump.startLoc.getWorld();
+        w.playSound(jump.startLoc, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.9f, 1.35f);
+        w.playSound(jump.startLoc, Sound.ENTITY_PLAYER_SPLASH, 0.8f, 1.4f);
+        w.spawnParticle(Particle.DUST, jump.startLoc.clone().add(0, 0.5, 0), 28,
+                0.5, 0.4, 0.5, 0, new Particle.DustOptions(jumper.team.inkColor(), 1.6f));
+
+        if (jump.targetPlayerUuid != null) {
+            PlayerSession ally = sessions.get(jump.targetPlayerUuid);
+            if (ally != null && ally.player.isOnline()) {
+                ally.player.sendActionBar(Component.text(
+                        plugin.bedrock().displayName(player) + " があなたへスーパージャンプ中！",
+                        jumper.team.textColor()));
+            }
+        }
+    }
+
+    private void landSuperJump(ActiveSuperJump jump) {
+        PlayerSession jumper = jump.jumper;
+        Player player = jumper.player;
+        activeJumps.remove(jumper.uuid);
+        jumper.superJumping = false;
+        jumper.superJumpCharging = false;
+
+        Location finalLoc = jump.landingLoc.clone();
+        finalLoc.setYaw(player.getLocation().getYaw());
+        finalLoc.setPitch(player.getLocation().getPitch());
+        player.teleport(finalLoc);
+        player.setFallDistance(0);
+        player.setVelocity(new Vector(0, 0, 0));
+        // Switch back to slot 0 (main weapon) so the player can shoot immediately on landing.
+        player.getInventory().setHeldItemSlot(0);
+
+        World w = finalLoc.getWorld();
+        w.playSound(finalLoc, Sound.ENTITY_PLAYER_SPLASH, 1.0f, 1.15f);
+        w.playSound(finalLoc, Sound.ENTITY_SLIME_SQUISH, 0.8f, 1.2f);
+        w.spawnParticle(Particle.DUST, finalLoc.clone().add(0, 0.4, 0), 32,
+                0.7, 0.3, 0.7, 0, new Particle.DustOptions(jumper.team.inkColor(), 1.5f));
+        w.spawnParticle(Particle.SPLASH, finalLoc.clone().add(0, 0.5, 0), 18, 0.6, 0.3, 0.6, 0.08);
+
+        if (jump.targetBeakonId != null) {
+            removeBeakon(jump.targetBeakonId);
+            w.playSound(finalLoc, Sound.BLOCK_BEACON_DEACTIVATE, 0.6f, 1.4f);
+        }
+
+        // Spawner Dive paints a clean landing splash and grants brief spawn protection.
+        if (jump.spawnerDive) {
+            arena.paint(finalLoc, jumper.team, 1.8);
+            int protTicks = settings.spawnProtectionTicks + jumper.protectionBonusTicks();
+            jumper.protectedUntil = Math.max(jumper.protectedUntil,
+                    System.currentTimeMillis() + Math.max(0, protTicks) * 50L);
+        }
+
+        // Drop Roller (受け身術): paint feet, Speed II burst, short roll dash & brief protection
+        int drop = jumper.count(GearAbility.DROP_ROLLER);
+        if (drop > 0) {
+            arena.paint(finalLoc, jumper.team, 2.2 + 0.5 * drop);
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 1,
+                    true, false, false), true);
+            jumper.protectedUntil = Math.max(jumper.protectedUntil, System.currentTimeMillis() + 750L);
+            Vector roll = horizontalDirection(player).multiply(0.55);
+            roll.setY(0.18);
+            player.setVelocity(roll);
+        }
+
+        // Stealth Jump brief anti-glow after landing
+        if (jump.stealthJump) {
+            jumper.glowImmuneUntil = Math.max(jumper.glowImmuneUntil, System.currentTimeMillis() + 3000L);
+        }
+
+        player.sendActionBar(Component.text("着地！ (" + jump.targetLabel + ")",
+                jumper.team.rgbTextColor(), TextDecoration.BOLD));
+    }
+
+    /** Renders the rotating ring + vertical beam at the landing spot (respects Stealth Jump). */
+    private void spawnJumpLandingMarker(ActiveSuperJump jump) {
+        if (jump.elapsedTicks % 2 != 0 || jump.landingLoc == null) {
+            return;
+        }
+        Particle.DustOptions dust = new Particle.DustOptions(jump.jumper.team.inkColor(), 1.35f);
+        double phase = jump.elapsedTicks * 0.35;
+        List<Location> ringPts = new ArrayList<>(10);
+        for (int i = 0; i < 8; i++) {
+            double ang = phase + i * (Math.PI * 2.0 / 8.0);
+            ringPts.add(jump.landingLoc.clone().add(Math.cos(ang) * 0.95, 0.15, Math.sin(ang) * 0.95));
+        }
+        ringPts.add(jump.landingLoc.clone().add(0, 0.8, 0));
+        ringPts.add(jump.landingLoc.clone().add(0, 1.6, 0));
+
+        for (PlayerSession viewer : sessions.values()) {
+            if (!viewer.player.isOnline()) continue;
+            if (viewer.team != jump.jumper.team && jump.stealthJump
+                    && viewer.player.getLocation().distanceSquared(jump.landingLoc) > 81.0) {
+                continue;
+            }
+            for (Location pt : ringPts) {
+                viewer.player.spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, dust);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Respawn helpers
+    // ------------------------------------------------------------------
+
+    private void applyRespawnExtras(PlayerSession session) {
+        Player player = session.player;
+        int drop = session.count(GearAbility.DROP_ROLLER);
+        if (drop > 0) {
+            arena.paint(player.getLocation(), session.team, 2.0 + 0.5 * drop);
+        }
+        if (session.has(GearAbility.QUICK_SUPER_JUMP)) {
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0,
+                    true, false, false), true);
+        }
+    }
+
+    public void onRespawn(PlayerSession session) {
+        if (cleaned || !sessions.containsKey(session.uuid)) {
+            return;
+        }
+        Location spawn = session.spawnLocation();
+        if (spawn == null) {
+            spawn = arena.spawn(session.team);
+        }
+        if (spawn == null) {
+            return;
+        }
+        session.respawn(settings.inkMax, spawn, settings.spawnProtectionTicks);
+        applyRespawnExtras(session);
+        if (state == State.PLAYING && settings.spawnLandingEnabled && settings.spawnLandingOnRespawn) {
+            beginSpawnLanding(session, false);
+        }
+    }
+
+    public void broadcast(Component component) {
+        for (PlayerSession session : sessions.values()) {
+            if (session.player.isOnline()) {
+                session.player.sendMessage(component);
+            }
+        }
+    }
+
+    public void removePlayer(Player player, boolean quitting) {
+        PlayerSession session = sessions.remove(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        cancelSpawnLanding(session);
+        cancelSuperJump(session);
+        beakons.removeIf(b -> b.ownerUuid().equals(player.getUniqueId()));
+        if (bossBar != null) {
+            player.hideBossBar(bossBar);
+        }
+        if (quitting) {
+            session.restore(false, null);
+        } else {
+            session.restore(true, exitLocation(session));
+        }
+        broadcast(Text.info(plugin.bedrock().displayName(player) + " が試合から退出しました"));
+        if (sessions.isEmpty()) {
+            state = State.ENDING;
+            endingTicks = 0;
+        }
+    }
+
+    public void cleanup() {
+        if (cleaned) {
+            return;
+        }
+        cleaned = true;
+        activeSpawnLandings.clear();
+        activeJumps.clear();
+        beakons.clear();
+        if (bossBar != null) {
+            for (PlayerSession session : sessions.values()) {
+                session.player.hideBossBar(bossBar);
+            }
+        }
+        arena.restorePaintedBlocks();
+        removeBombs();
+
+        for (PlayerSession session : sessions.values()) {
+            Player player = session.player;
+            if (!player.isOnline()) {
+                continue;
+            }
+            session.restore(true, exitLocation(session));
+            player.setFallDistance(0);
+            player.sendMessage(Text.info("ハブに戻りました。また /splatoon join で参加できます！"));
+        }
+        sessions.clear();
+    }
+
+    /** Lobby if configured, otherwise the location the player came from. */
+    private Location exitLocation(PlayerSession session) {
+        Location lobby = settings.lobby();
+        if (lobby != null) {
+            return lobby;
+        }
+        Location saved = session.savedLocation();
+        if (arena.world() == null || !saved.getWorld().equals(arena.world())) {
+            return saved;
+        }
+        return plugin.fallbackHub();
+    }
+
+    private void removeBombs() {
+        World world = arena.world();
+        if (world == null) {
+            return;
+        }
+        for (Snowball snowball : world.getEntitiesByClass(Snowball.class)) {
+            if (snowball.getPersistentDataContainer().has(plugin.bombKey(), PersistentDataType.STRING)) {
+                snowball.remove();
+            }
+        }
+    }
+
+    public void forceStop() {
+        if (cleaned) {
+            return;
+        }
+        if (state != State.ENDING) {
+            finish();
+        }
+        endingTicks = 0;
+    }
+
+    public State state() {
+        return state;
+    }
+
+    public int remainingSeconds() {
+        if (state == State.COUNTDOWN) {
+            return Math.max(0, countdownTicks / 20);
+        }
+        return Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+    }
+
+    public boolean isFinished() {
+        return cleaned || (state == State.ENDING && endingTicks <= 0);
+    }
+
+    public boolean isCleaned() {
+        return cleaned;
+    }
+
+    public PlayerSession session(UUID uuid) {
+        return sessions.get(uuid);
+    }
+
+    public PlayerSession session(Player player) {
+        return sessions.get(player.getUniqueId());
+    }
+
+    public boolean contains(UUID uuid) {
+        return sessions.containsKey(uuid);
+    }
+
+    public boolean isFrozen(UUID uuid) {
+        return (state == State.COUNTDOWN && sessions.containsKey(uuid))
+                || activeSpawnLandings.containsKey(uuid);
+    }
+
+    public boolean isJoinable() {
+        return false;
+    }
+
+    public Map<UUID, PlayerSession> sessions() {
+        return sessions;
+    }
+
+    public List<Player> onlinePlayers() {
+        List<Player> players = new ArrayList<>();
+        for (PlayerSession session : sessions.values()) {
+            if (session.player.isOnline()) {
+                players.add(session.player);
+            }
+        }
+        return players;
+    }
+
+    private void showTitle(Player player, Component main, Component sub) {
+        player.showTitle(Title.title(main, sub,
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(1100), Duration.ofMillis(300))));
+    }
+}

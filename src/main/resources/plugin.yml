@@ -1,0 +1,25 @@
+name: Splatoon
+version: '1.0.0'
+main: jp.splatoon.SplatoonPlugin
+api-version: '26.1.2'
+depend: [WorldGuard]
+softdepend: [Citizens, floodgate]
+loadbefore: [Geyser-Spigot]
+description: ハブサーバーで遊べるスプラトゥーン風ターフウォー・ミニゲーム
+author: Splatoon
+website: https://papermc.io
+commands:
+  splatoon:
+    description: スプラトゥーンのコマンド
+    usage: /splatoon help
+    aliases: [spl, turf]
+permissions:
+  splatoon.play:
+    description: ミニゲームに参加できる
+    default: true
+  splatoon.admin:
+    description: 試合の開始・停止・ステージ / NPC の管理ができる
+    default: op
+  splatoon.unlockall:
+    description: 武器の必要ランク制限を無視して全ブキを装備できる
+    default: false

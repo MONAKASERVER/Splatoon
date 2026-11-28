@@ -1,0 +1,403 @@
+package jp.splatoon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.List;
+
+/** Plugin entry point. */
+public final class SplatoonPlugin extends JavaPlugin {
+
+    private Settings settings;
+    private StageManager stages;
+    private Arena arena;
+    private GameManager games;
+    private Combat combat;
+    private Weapons weapons;
+    private LoadoutManager loadouts;
+    private PanelManager panels;
+    private BedrockSupport bedrock;
+    private ResourcePackManager resourcePacks;
+    private RankManager ranks;
+    private SplatoonUiManager ui;
+    private PaintWandManager paintWand;
+    private PlazaManager plaza;
+    private GratePassManager grates;
+    private DeathZoneManager deathZones;
+    private NpcManager npcs;
+    private NamespacedKey hubItemKey;
+    private NamespacedKey loadoutItemKey;
+    private NamespacedKey bombKey;
+    private NamespacedKey subKey;
+    private NamespacedKey tacticalMapKey;
+    private NamespacedKey paintWandKey;
+    private NamespacedKey plazaSquidKey;
+    private NamespacedKey noPhaseWandKey;
+    private NamespacedKey deathZoneWandKey;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        settings = new Settings(getConfig());
+        // Extract packs and sync Geyser v2 mappings / Bedrock 3D pack before Geyser-Spigot enables.
+        resourcePacks = new ResourcePackManager(this, settings);
+        hubItemKey = new NamespacedKey(this, "hub_item");
+        loadoutItemKey = new NamespacedKey(this, "loadout_item");
+        bombKey = new NamespacedKey(this, "ink_bomb");
+        subKey = new NamespacedKey(this, "sub_weapon");
+        tacticalMapKey = new NamespacedKey(this, "tactical_map");
+        paintWandKey = new NamespacedKey(this, "paint_wand");
+        plazaSquidKey = new NamespacedKey(this, "plaza_squid");
+        noPhaseWandKey = new NamespacedKey(this, "no_phase_wand");
+        deathZoneWandKey = new NamespacedKey(this, "death_zone_wand");
+        weapons = new Weapons(this);
+
+        stages = new StageManager(this);
+        if (settings.stageAutoSelectFirst && stages.selectedName() == null && !stages.stages().isEmpty()) {
+            stages.select(stages.stages().keySet().iterator().next());
+        }
+
+        arena = new Arena(this, settings, stages);
+        games = new GameManager(this, settings, arena);
+        combat = new Combat(this);
+        loadouts = new LoadoutManager(this, weapons);
+        panels = new PanelManager(this);
+        bedrock = new BedrockSupport(this, settings.floodgateFallbackPrefix);
+        ranks = new RankManager(this, settings);
+        ui = new SplatoonUiManager(this);
+        paintWand = new PaintWandManager(this);
+        plaza = new PlazaManager(this, settings);
+        grates = new GratePassManager(this);
+        deathZones = new DeathZoneManager(this);
+
+        if (Bukkit.getPluginManager().isPluginEnabled("Citizens")) {
+            npcs = new CitizensNpcManager(this);
+            npcs.enable();
+            getLogger().info("Citizens 連携を有効化しました (/splatoon npc)。");
+        } else {
+            getLogger().info("Citizens が見つからないため NPC 連携は無効です。");
+        }
+
+        getServer().getPluginManager().registerEvents(new GameListener(this), this);
+
+        SplatoonCommand command = new SplatoonCommand(this);
+        PluginCommand pluginCommand = getCommand("splatoon");
+        if (pluginCommand != null) {
+            pluginCommand.setExecutor(command);
+            pluginCommand.setTabCompleter(command);
+        }
+
+        getServer().getScheduler().runTaskTimer(this, games::tick, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, paintWand::tickPreview, 8L, 8L);
+        getServer().getScheduler().runTaskTimer(this, plaza::tick, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, grates::tickPhasing, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, grates::tickParticles, 8L, 8L);
+        getServer().getScheduler().runTaskTimer(this, deathZones::tickParticles, 8L, 8L);
+        getServer().getScheduler().runTaskLater(this, () -> {
+            bedrock.refresh(false);
+            ui.engine().refreshCumulus();
+            plaza.purgeOrphanSquids();
+        }, 20L);
+
+        boolean loadAtStartup = stages.selected() != null
+                ? settings.stageLoadOnStartup
+                : settings.buildOnStartup;
+        if (loadAtStartup) {
+            getServer().getScheduler().runTaskLater(this, () -> {
+                if (!arena.ensureBuilt()) {
+                    if (stages.selected() != null) {
+                        getLogger().warning("選択中ステージの読み込みに失敗しました。"
+                                + "/splatoon stage info で設定を確認してください。");
+                    } else {
+                        getLogger().warning("アリーナの自動建築に失敗しました。"
+                                + "/splatoon arena rebuild で再試行できます。");
+                    }
+                }
+            }, 20L);
+        }
+
+        getLogger().info("Splatoon を有効化しました (Paper 26.1.2 / /splatoon join)");
+    }
+
+    @Override
+    public void onDisable() {
+        if (games != null) {
+            games.shutdown();
+        }
+        if (plaza != null) {
+            plaza.exitAll();
+        }
+        if (grates != null) {
+            grates.shutdown();
+        }
+        if (arena != null) {
+            // Stage worlds persist between restarts, so ink must be cleaned up.
+            arena.restorePaintedBlocks();
+        }
+        if (npcs != null) {
+            npcs.disable();
+        }
+        if (resourcePacks != null) {
+            resourcePacks.shutdown();
+        }
+        if (ranks != null) {
+            ranks.save();
+        }
+    }
+
+    /** Reloads config.yml. The active match is protected from reloads. */
+    public boolean reloadPlugin(org.bukkit.command.CommandSender sender, boolean rebuildArena) {
+        if (games != null && games.active() != null) {
+            sender.sendMessage(Text.error("試合中はリロードできません。先に /splatoon stop してください。"));
+            return false;
+        }
+        try {
+            reloadConfig();
+        } catch (Exception ex) {
+            getLogger().severe("config.yml の読み込みに失敗しました: " + ex.getMessage());
+            sender.sendMessage(Text.error("config.yml を読み込めませんでした。コンソールを確認してください。"));
+            return false;
+        }
+        settings = new Settings(getConfig());
+        stages.load();
+        arena.updateSettings(settings);
+        games.updateSettings(settings);
+        bedrock.updateFallbackPrefix(settings.floodgateFallbackPrefix);
+        bedrock.refresh(false);
+        resourcePacks.updateSettings(settings);
+        ranks.updateSettings(settings);
+        ui.reload();
+        plaza.updateSettings(settings);
+        grates.load();
+        InkPalette fixedPalette = InkPalette.byId(settings.inkPalette);
+        if (fixedPalette != null) {
+            GameTeam.setActivePalette(fixedPalette);
+        }
+        if (rebuildArena) {
+            if (!arena.rebuild()) {
+                sender.sendMessage(Text.error("アリーナの再建築に失敗しました。コンソールを確認してください。"));
+                return false;
+            }
+        }
+        sender.sendMessage(Text.success("設定をリロードしました。"));
+        return true;
+    }
+
+    public void giveHubItem(Player player) {
+        giveHubItems(player, true, true);
+    }
+
+    /** Called on join; honours the hub.give-join-item / hub.give-loadout-item settings. */
+    public void giveHubItemsOnJoin(Player player) {
+        giveHubItems(player, settings.giveJoinItem, settings.giveLoadoutItem);
+    }
+
+    private void giveHubItems(Player player, boolean joinItem, boolean loadoutItem) {
+        if (joinItem && !hasItem(player, hubItemKey)) {
+            placeItem(player, createJoinItem(), 8);
+        }
+        if (loadoutItem && !hasItem(player, loadoutItemKey)) {
+            placeItem(player, createLoadoutItem(), 7);
+        }
+    }
+
+    private boolean hasItem(Player player, NamespacedKey key) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.getItemMeta() != null
+                    && item.getItemMeta().getPersistentDataContainer()
+                    .has(key, PersistentDataType.BYTE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void placeItem(Player player, ItemStack item, int preferredSlot) {
+        if (player.getInventory().getItem(preferredSlot) == null) {
+            player.getInventory().setItem(preferredSlot, item);
+        } else {
+            player.getInventory().addItem(item);
+        }
+    }
+
+    private ItemStack createJoinItem() {
+        ItemStack item = new ItemStack(org.bukkit.Material.COMPASS);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text("スプラトゥーン", NamedTextColor.AQUA, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text("右クリックでターフウォーに参加", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("インクで床を塗りつぶそう！", NamedTextColor.DARK_GRAY)
+                        .decoration(TextDecoration.ITALIC, false)
+        ));
+        meta.getPersistentDataContainer().set(hubItemKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemStack createLoadoutItem() {
+        ItemStack item = new ItemStack(org.bukkit.Material.NETHER_STAR);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text("装備メニュー", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        meta.lore(List.of(
+                Component.text("右クリックで武器とギアを変更", NamedTextColor.GRAY)
+                        .decoration(TextDecoration.ITALIC, false),
+                Component.text("試合前・待機中に設定できます", NamedTextColor.DARK_GRAY)
+                        .decoration(TextDecoration.ITALIC, false)
+        ));
+        meta.getPersistentDataContainer().set(loadoutItemKey, PersistentDataType.BYTE, (byte) 1);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    public Settings settings() {
+        return settings;
+    }
+
+    public StageManager stages() {
+        return stages;
+    }
+
+    public Arena arena() {
+        return arena;
+    }
+
+    /** Null when Citizens is not installed. */
+    public NpcManager npcs() {
+        return npcs;
+    }
+
+    public GameManager games() {
+        return games;
+    }
+
+    public Combat combat() {
+        return combat;
+    }
+
+    public Weapons weapons() {
+        return weapons;
+    }
+
+    public LoadoutManager loadouts() {
+        return loadouts;
+    }
+
+    public PanelManager panels() {
+        return panels;
+    }
+
+    public BedrockSupport bedrock() {
+        return bedrock;
+    }
+
+    public ResourcePackManager resourcePacks() {
+        return resourcePacks;
+    }
+
+    public RankManager ranks() {
+        return ranks;
+    }
+
+    public SplatoonUiManager ui() {
+        return ui;
+    }
+
+    public PaintWandManager paintWand() {
+        return paintWand;
+    }
+
+    public PlazaManager plaza() {
+        return plaza;
+    }
+
+    public GratePassManager grates() {
+        return grates;
+    }
+
+    public DeathZoneManager deathZones() {
+        return deathZones;
+    }
+
+    public void applySettingsFromConfig() {
+        settings = new Settings(getConfig());
+        if (games != null) {
+            games.updateSettings(settings);
+        }
+        if (plaza != null) {
+            plaza.updateSettings(settings);
+        }
+        if (games == null || games.active() == null) {
+            InkPalette fixed = InkPalette.byId(settings.inkPalette);
+            if (fixed != null) {
+                GameTeam.setActivePalette(fixed);
+            }
+        }
+    }
+
+    public void refreshResourcePacks() {
+        settings = new Settings(getConfig());
+        if (resourcePacks != null) {
+            resourcePacks.updateSettings(settings);
+        }
+    }
+
+    /** First world that is not the arena, used when no hub lobby is configured. */
+    public Location fallbackHub() {
+        for (World world : Bukkit.getWorlds()) {
+            if (arena == null || arena.world() == null || !world.equals(arena.world())) {
+                return world.getSpawnLocation();
+            }
+        }
+        return Bukkit.getWorlds().getFirst().getSpawnLocation();
+    }
+
+    public NamespacedKey hubItemKey() {
+        return hubItemKey;
+    }
+
+    public NamespacedKey loadoutItemKey() {
+        return loadoutItemKey;
+    }
+
+    public NamespacedKey bombKey() {
+        return bombKey;
+    }
+
+    public NamespacedKey subKey() {
+        return subKey;
+    }
+
+    public NamespacedKey tacticalMapKey() {
+        return tacticalMapKey;
+    }
+
+    public NamespacedKey paintWandKey() {
+        return paintWandKey;
+    }
+
+    public NamespacedKey plazaSquidKey() {
+        return plazaSquidKey;
+    }
+
+    public NamespacedKey noPhaseWandKey() {
+        return noPhaseWandKey;
+    }
+
+    public NamespacedKey deathZoneWandKey() {
+        return deathZoneWandKey;
+    }
+}
