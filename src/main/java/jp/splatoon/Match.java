@@ -384,31 +384,36 @@ public final class Match {
         session.ink = Math.min(settings.inkMax,
                 session.ink + regen * session.regenMultiplier() / 20.0);
 
-        // Compensate vanilla Minecraft's 0.2x item-use movement slowdown during weapon/sub motion
-        // (setWalkSpeed scales both abilities.walkingSpeed & MOVEMENT_SPEED together -> zero FOV distortion!)
+        // Smooth per-tick walkSpeed control (zero FOV distortion!):
+        // 1) Weapon/sub motion: 5.0x cancels vanilla 0.2x item-use slowdown -> 1.0x normal walk speed
+        // 2) Squid/Octo on own ink: 4.15x (+ Swim Speed gear) cancels vanilla 0.3x sneak slowdown -> ~1.25x-1.5x fast swim!
         float baseWalk = session.matchWalkSpeed();
+        int swimCount = session.count(GearAbility.SWIM_SPEED);
+        boolean ninjaSquid = session.has(GearAbility.NINJA_SQUID);
         boolean usingWeaponMotion = player.isHandRaised() && !player.isSneaking() && !session.squidForm;
-        float targetWalk = usingWeaponMotion ? Math.min(1.0f, baseWalk * 5.0f) : baseWalk;
+        boolean swimmingOwnInk = session.squidForm && ownInk;
+        float targetWalk;
+        if (swimmingOwnInk) {
+            float swimMult = 4.15f + Math.min(0.85f, swimCount * 0.28f) - (ninjaSquid ? 0.25f : 0.0f);
+            targetWalk = Math.min(1.0f, baseWalk * swimMult);
+        } else if (usingWeaponMotion) {
+            targetWalk = Math.min(1.0f, baseWalk * 5.0f);
+        } else {
+            targetWalk = baseWalk;
+        }
         if (Math.abs(player.getWalkSpeed() - targetWalk) > 0.002f) {
             player.setWalkSpeed(targetWalk);
         }
 
         if (elapsedTicks % 10 == 0) {
-            int swim = session.count(GearAbility.SWIM_SPEED);
-            boolean ninja = session.has(GearAbility.NINJA_SQUID);
-            if (ownInk) {
-                int amplifier = Math.min(3, (player.isSneaking() ? 2 : 0) + Math.min(1, swim));
-                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, amplifier,
-                        true, false, false), true);
-            } else if (enemyInk) {
-                if (!(ninja && player.isSneaking())) {
+            if (enemyInk) {
+                if (!(ninjaSquid && player.isSneaking())) {
                     int amplifier = session.inkResistance() >= 0.5 ? 0 : 1;
                     player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, amplifier,
                             true, false, false), true);
                 }
-            } else if (session.squidForm) {
-                int amplifier = Math.min(2, (swim > 0 ? 1 : 0));
-                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, amplifier,
+            } else if (ownInk && !session.squidForm) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 0,
                         true, false, false), true);
             }
             if (session.squidForm && !enemyInk && settings.plazaJumpBoostAmplifier >= 0) {
