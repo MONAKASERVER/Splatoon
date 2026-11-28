@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-28 22:42
+- 最終更新日時（JST）: 2026-11-28 22:50
 - 使用していた AI / モデル: Gemini 4 Neon (High)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -220,8 +220,8 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
 ### ビルド
 
 - コマンド: `$env:JAVA_HOME='C:\Users\tokyo\AppData\Local\Programs\Eclipse Adoptium\jdk-25.0.4.101-hotspot'; mvn -o -B -DskipTests clean package`
-- 結果: **BUILD SUCCESS**（10.100s）
-- 成果物: `target/Splatoon-1.0.0.jar`（3,936,291 bytes、ソース 41 ファイル＋同梱 4 パック）＋ GitHub 公開用 `github-packs/`（`Splatoon-Java-Pack.zip`, `Splatoon-Java-Ink-Pack.zip`, `Splatoon-Bedrock-Pack.zip`, `splatoon_weapons.json`, `README.txt`）
+- 結果: **BUILD SUCCESS**（9.847s）
+- 成果物: `target/Splatoon-1.0.0.jar`（3,936,431 bytes、ソース 41 ファイル＋同梱 4 パック。クリエイティブ／スペクテイター／飛行中の広場イカ化無効化済み）＋ GitHub 公開用 `github-packs/`（`Splatoon-Java-Pack.zip`, `Splatoon-Java-Ink-Pack.zip`, `Splatoon-Bedrock-Pack.zip`, `splatoon_weapons.json`, `README.txt`）
 - 分離パック＆3D イカモデル整合性検証（`ALL_SPLIT_PACK_CHECKS=PASS`）:
   - `packs/splatoon-java-pack.zip`（常時適用・基本パック）: 4,697,248 bytes、2,020 ファイル、SHA-1 `3dce1fcaf0698cf8d6211cf6366aeb51ccb2a3c5`（バニラブロック上書き 0 件・47 HUD プロバイダ・全 12 色 3D イカモデル検証済み）
   - `packs/splatoon-java-ink-pack.zip`（試合中限定インクパック）: 35,119 bytes、109 ファイル、SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`（`min_format: 84`・全 12 色 PNG・72 モデル・24 ブロックステート＋階段各 40 バリアント検証済み）

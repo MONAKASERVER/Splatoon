@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -113,6 +114,18 @@ public final class PlazaManager {
         return region.contains(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ());
     }
 
+    /** Returns true if the player is eligible for Plaza squid form (blocked in Creative/Spectator or flying). */
+    private boolean canTransform(Player player) {
+        if (player == null || !player.isOnline() || player.isDead()) {
+            return false;
+        }
+        GameMode mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR || player.isFlying()) {
+            return false;
+        }
+        return !plugin.games().isPlaying(player) && isInPlaza(player.getLocation());
+    }
+
     /** Called every server tick to sync squid entities, effects, and boundary exits. */
     public void tick() {
         tickCounter++;
@@ -123,13 +136,10 @@ public final class PlazaManager {
             return;
         }
 
-        // 1. Update active squids (position, air supply, splash particles, exit if left plaza / stood up)
+        // 1. Update active squids (position, splash particles, exit if creative/spectator/left plaza/stood up)
         for (UUID uuid : new ArrayList<>(squids.keySet())) {
             Player player = Bukkit.getPlayer(uuid);
-            if (player == null || !player.isOnline() || player.isDead()
-                    || plugin.games().isPlaying(player)
-                    || !player.isSneaking()
-                    || !isInPlaza(player.getLocation())) {
+            if (player == null || !player.isSneaking() || !canTransform(player)) {
                 exitSquid(uuid, player);
                 continue;
             }
@@ -144,9 +154,7 @@ public final class PlazaManager {
                 if (squids.containsKey(player.getUniqueId())) {
                     continue;
                 }
-                if (player.isSneaking() && !player.isDead()
-                        && !plugin.games().isPlaying(player)
-                        && isInPlaza(player.getLocation())) {
+                if (player.isSneaking() && canTransform(player)) {
                     enterSquid(player);
                 }
             }
@@ -157,14 +165,14 @@ public final class PlazaManager {
         if (!isConfigured() || player == null || !player.isOnline()) {
             return;
         }
-        if (plugin.games().isPlaying(player)) {
+        if (!canTransform(player)) {
             if (isSquid(player)) {
                 exitSquid(player);
             }
             return;
         }
         if (sneaking) {
-            if (isInPlaza(player.getLocation()) && !isSquid(player)) {
+            if (!isSquid(player)) {
                 enterSquid(player);
             }
         } else if (isSquid(player)) {
@@ -173,7 +181,7 @@ public final class PlazaManager {
     }
 
     public void enterSquid(Player player) {
-        if (player == null || !player.isOnline() || squids.containsKey(player.getUniqueId())) {
+        if (!canTransform(player) || squids.containsKey(player.getUniqueId())) {
             return;
         }
         Location loc = player.getLocation();
