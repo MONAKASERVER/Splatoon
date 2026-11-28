@@ -207,6 +207,50 @@ public final class GameListener implements Listener {
             }
             return;
         }
+        if (plugin.lobby().isWand(item)) {
+            event.setCancelled(true);
+            if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.lobby().handleWandBlockClick(player, event.getClickedBlock(), true);
+                    }
+                }
+                case LEFT_CLICK_BLOCK -> {
+                    if (event.getClickedBlock() != null) {
+                        plugin.lobby().handleWandBlockClick(player, event.getClickedBlock(), false);
+                    }
+                }
+                case RIGHT_CLICK_AIR -> plugin.lobby().handleWandAirClick(player, true);
+                case LEFT_CLICK_AIR -> plugin.lobby().handleWandAirClick(player, false);
+                default -> {
+                }
+            }
+            return;
+        }
+        if (plugin.lobby().isLobbyWeapon(item)) {
+            if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
+                event.setCancelled(true);
+                return;
+            }
+            switch (event.getAction()) {
+                case RIGHT_CLICK_AIR -> plugin.lobby().firePracticeShot(player);
+                case RIGHT_CLICK_BLOCK -> {
+                    event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                    event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+                    plugin.lobby().firePracticeShot(player);
+                }
+                case LEFT_CLICK_AIR, LEFT_CLICK_BLOCK -> {
+                    event.setCancelled(true);
+                    plugin.lobby().firePracticeShot(player);
+                }
+                default -> {
+                }
+            }
+            return;
+        }
         if (plugin.paintWand().isWand(item)) {
             event.setCancelled(true);
             if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
@@ -264,6 +308,10 @@ public final class GameListener implements Listener {
         Match match = plugin.games().active();
         PlayerSession session = match == null ? null : match.session(player);
         if (session == null) {
+            ItemStack main = player.getInventory().getItemInMainHand();
+            if (plugin.lobby().isLobbyWeapon(main)) {
+                plugin.lobby().firePracticeShot(player);
+            }
             return;
         }
         ItemStack item = player.getInventory().getItemInMainHand();
@@ -473,6 +521,7 @@ public final class GameListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         plugin.games().handleQuit(event.getPlayer());
         plugin.paintWand().handleQuit(event.getPlayer());
+        plugin.lobby().handleQuit(event.getPlayer());
         plugin.plaza().exitSquid(event.getPlayer());
         plugin.grates().handleQuit(event.getPlayer());
         plugin.deathZones().handleQuit(event.getPlayer());
@@ -523,7 +572,8 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        if (isInMatch(event.getPlayer())) {
+        if (isInMatch(event.getPlayer())
+                || plugin.lobby().isLobbyWeapon(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
         }
     }
@@ -633,7 +683,9 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onBreak(BlockBreakEvent event) {
         ItemStack hand = event.getPlayer().getInventory().getItemInMainHand();
-        if (plugin.paintWand().isWand(hand) || plugin.grates().isNoPhaseWand(hand)
+        if (plugin.paintWand().isWand(hand) || plugin.lobby().isWand(hand)
+                || plugin.lobby().isLobbyWeapon(hand)
+                || plugin.grates().isNoPhaseWand(hand)
                 || plugin.deathZones().isWand(hand)) {
             event.setCancelled(true);
             return;

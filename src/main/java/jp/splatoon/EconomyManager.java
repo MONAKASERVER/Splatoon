@@ -517,6 +517,9 @@ public final class EconomyManager {
             if (plugin.paintWand() != null && plugin.paintWand().isEnabled(player)) {
                 continue;
             }
+            if (plugin.lobby() != null && plugin.lobby().isWandEnabled(player)) {
+                continue;
+            }
             if (plugin.deathZones() != null && plugin.deathZones().isWandEnabled(player)) {
                 continue;
             }

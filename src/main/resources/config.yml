@@ -245,3 +245,11 @@ plaza:
   shrink-hitbox: false
   # shrink-hitbox: true のときの縮小率 (0.35〜1.0)
   squid-scale: 0.50
+
+lobby:
+  # ロビー（試し打ちエリア）を WorldGuard リージョンで管理する (/splatoon lobby set [リージョン名])
+  enabled: true
+  # ロビーがあるワールド名（/splatoon lobby set で自動設定）
+  world: ""
+  # ロビーの WorldGuard リージョン名（/splatoon lobby set [リージョン名] で自動設定）
+  region: ""

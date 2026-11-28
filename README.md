@@ -413,6 +413,7 @@ Citizens が入っている場合、ハブに NPC を置けます。管理者が
 | `/splatoon stage ...` | ステージの登録・選択・スポーン設定 | `splatoon.admin` |
 | `/splatoon wand [on\|off\|paintable\|unpaintable\|view\|list\|only-selected\|clear]` | 塗れる/塗れないブロック指定用ワンド ON/OFF・モード切替・パーティクル可視化・一覧確認 | `splatoon.admin` |
 | `/splatoon plaza <set [リージョン]\|clear\|on\|off\|info>` | イカになれる広場（WorldGuard リージョン）の設定・解除・ON/OFF・確認 | `splatoon.admin` (`info` は全員) |
+| `/splatoon lobby <set [リージョン]\|setspawn\|wand\|reset\|test\|on\|off\|clear\|info>` | WorldGuard ロビー設定・ロビー専用塗りワンド（`/splatoon lobbywand`）・ロビー内試し打ち・インク復元 | `splatoon.admin` (`test`/`info` は全員) |
 | `/splatoon grate <wand [on\|off]\|particle [on\|off]\|list\|clear>` | 鉄格子・柵のすり抜け禁止ワンド ON/OFF（右適用・左解除）＆パーティクル表示 ON/OFF | `splatoon.admin` |
 | `/splatoon npc ...` | Citizens NPC の作成・削除・一覧 | `splatoon.admin` |
 
@@ -695,7 +696,7 @@ mvn -q package
 
 - メインクラス: `jp.splatoon.SplatoonPlugin`
 - アリーナ: `jp.splatoon.Arena`
-- ステージ: `jp.splatoon.Stage` / `jp.splatoon.StageManager`（`stages.yml`）/ `jp.splatoon.StageSnapshot`（`snapshots/`）/ `jp.splatoon.PaintWandManager`（塗れる・塗れない専用ワンド＆可視化）/ `jp.splatoon.DeathZoneManager`（ステージ別即死エリア Pos1/Pos2 ワンド＆パーティクル枠）/ `jp.splatoon.PlazaManager`（広場イカ化）/ `jp.splatoon.GratePassManager`（鉄格子・柵すり抜け＆すり抜け禁止ワンド）
+- ステージ: `jp.splatoon.Stage` / `jp.splatoon.StageManager`（`stages.yml`）/ `jp.splatoon.StageSnapshot`（`snapshots/`）/ `jp.splatoon.PaintWandManager`（塗れる・塗れない専用ワンド＆可視化）/ `jp.splatoon.DeathZoneManager`（ステージ別即死エリア Pos1/Pos2 ワンド＆パーティクル枠）/ `jp.splatoon.PlazaManager`（広場イカ化）/ `jp.splatoon.LobbyManager`（WorldGuard ロビー管理・ロビー専用塗りワンド・`lobby.yml`・試し打ち）/ `jp.splatoon.GratePassManager`（鉄格子・柵すり抜け＆すり抜け禁止ワンド）
 - GUI / クロスプラットフォーム UI / カスタム HUD: `jp.splatoon.CrossPlatformUi`（Paper 26.1.2 Dialog API & Floodgate Cumulus 共通エンジン）/ `jp.splatoon.SplatoonUiManager`（ネイティブ画面群・`ui/custom_menus.json`）/ `jp.splatoon.CustomHud`（`splatoon:hud` Bitmap Font HUD）/ `jp.splatoon.PanelManager`（チェスト GUI フォールバック）
 - NPC: `jp.splatoon.NpcManager` / `jp.splatoon.CitizensNpcManager`（`npcs.yml`）
 - 試合進行・インクカラー・戦況マップ・スーパージャンプ: `jp.splatoon.Match` / `jp.splatoon.GameManager` / `jp.splatoon.GameTeam` / `jp.splatoon.InkColor`（本家全 12 色）/ `jp.splatoon.InkPalette`（全 15 公式ペア）/ `jp.splatoon.TacticalMapRenderer`

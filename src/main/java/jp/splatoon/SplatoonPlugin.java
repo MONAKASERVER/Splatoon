@@ -33,6 +33,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private SplatoonUiManager ui;
     private PaintWandManager paintWand;
     private PlazaManager plaza;
+    private LobbyManager lobby;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
     private EconomyManager economy;
@@ -45,6 +46,8 @@ public final class SplatoonPlugin extends JavaPlugin {
     private NamespacedKey tacticalMapKey;
     private NamespacedKey paintWandKey;
     private NamespacedKey plazaSquidKey;
+    private NamespacedKey lobbyWandKey;
+    private NamespacedKey lobbyWeaponKey;
     private NamespacedKey noPhaseWandKey;
     private NamespacedKey deathZoneWandKey;
 
@@ -61,6 +64,8 @@ public final class SplatoonPlugin extends JavaPlugin {
         tacticalMapKey = new NamespacedKey(this, "tactical_map");
         paintWandKey = new NamespacedKey(this, "paint_wand");
         plazaSquidKey = new NamespacedKey(this, "plaza_squid");
+        lobbyWandKey = new NamespacedKey(this, "lobby_paint_wand");
+        lobbyWeaponKey = new NamespacedKey(this, "lobby_weapon");
         noPhaseWandKey = new NamespacedKey(this, "no_phase_wand");
         deathZoneWandKey = new NamespacedKey(this, "death_zone_wand");
         weapons = new Weapons(this);
@@ -80,6 +85,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         ui = new SplatoonUiManager(this);
         paintWand = new PaintWandManager(this);
         plaza = new PlazaManager(this, settings);
+        lobby = new LobbyManager(this, settings);
         grates = new GratePassManager(this);
         deathZones = new DeathZoneManager(this);
         economy = new EconomyManager(this, settings);
@@ -105,6 +111,8 @@ public final class SplatoonPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, games::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, paintWand::tickPreview, 8L, 8L);
         getServer().getScheduler().runTaskTimer(this, plaza::tick, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, lobby::tickPreview, 8L, 8L);
+        getServer().getScheduler().runTaskTimer(this, lobby::tickPractice, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, grates::tickPhasing, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, grates::tickParticles, 8L, 8L);
         getServer().getScheduler().runTaskTimer(this, deathZones::tickParticles, 8L, 8L);
@@ -142,6 +150,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (plaza != null) {
             plaza.exitAll();
+        }
+        if (lobby != null) {
+            lobby.shutdown();
         }
         if (grates != null) {
             grates.shutdown();
@@ -188,6 +199,8 @@ public final class SplatoonPlugin extends JavaPlugin {
         economy.updateSettings(settings);
         ui.reload();
         plaza.updateSettings(settings);
+        lobby.updateSettings(settings);
+        lobby.load();
         grates.load();
         InkPalette fixedPalette = InkPalette.byId(settings.inkPalette);
         if (fixedPalette != null) {
@@ -411,6 +424,10 @@ public final class SplatoonPlugin extends JavaPlugin {
         return shops;
     }
 
+    public LobbyManager lobby() {
+        return lobby;
+    }
+
     public void applySettingsFromConfig() {
         settings = new Settings(getConfig());
         if (games != null) {
@@ -418,6 +435,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (plaza != null) {
             plaza.updateSettings(settings);
+        }
+        if (lobby != null) {
+            lobby.updateSettings(settings);
         }
         if (games == null || games.active() == null) {
             InkPalette fixed = InkPalette.byId(settings.inkPalette);
@@ -470,6 +490,14 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public NamespacedKey plazaSquidKey() {
         return plazaSquidKey;
+    }
+
+    public NamespacedKey lobbyWandKey() {
+        return lobbyWandKey;
+    }
+
+    public NamespacedKey lobbyWeaponKey() {
+        return lobbyWeaponKey;
     }
 
     public NamespacedKey noPhaseWandKey() {

@@ -73,9 +73,11 @@ public final class PlazaManager {
     }
 
     public boolean isConfigured() {
-        return settings.plazaEnabled
+        boolean plazaOk = settings.plazaEnabled
                 && !settings.plazaWorld.isEmpty()
                 && !settings.plazaRegion.isEmpty();
+        boolean lobbyOk = plugin.lobby() != null && plugin.lobby().isConfigured();
+        return plazaOk || lobbyOk;
     }
 
     public String worldName() {
@@ -99,9 +101,15 @@ public final class PlazaManager {
                 .has(plugin.plazaSquidKey(), PersistentDataType.BYTE);
     }
 
-    /** Returns true if {@code loc} lies inside the configured Plaza WorldGuard region. */
+    /** Returns true if {@code loc} lies inside the configured Plaza OR Lobby WorldGuard region. */
     public boolean isInPlaza(Location loc) {
-        if (!isConfigured() || loc == null || loc.getWorld() == null) {
+        if (loc == null || loc.getWorld() == null) {
+            return false;
+        }
+        if (plugin.lobby() != null && plugin.lobby().isInLobby(loc)) {
+            return true;
+        }
+        if (!settings.plazaEnabled || settings.plazaWorld.isEmpty() || settings.plazaRegion.isEmpty()) {
             return false;
         }
         if (!loc.getWorld().getName().equals(settings.plazaWorld)) {

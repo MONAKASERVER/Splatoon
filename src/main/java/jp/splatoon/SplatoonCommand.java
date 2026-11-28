@@ -196,6 +196,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "eco", "economy" -> eco(sender, args);
             case "wand", "paintwand" -> wand(sender, args);
             case "plaza" -> plaza(sender, args);
+            case "lobby" -> lobby(sender, args);
+            case "lobbywand" -> lobbyWand(sender, args, 1);
             case "grate", "nophase", "fence" -> grate(sender, args);
             case "deathzone", "dz", "killzone", "hazard" -> deathzone(sender, args);
             case "npc" -> npc(sender, args);
@@ -1363,6 +1365,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     .append(Component.text(" - 塗れる/塗れないブロック専用ワンド＆可視化 ON/OFF", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon plaza <set [リージョン]|clear|on|off|info>", NamedTextColor.YELLOW)
                     .append(Component.text(" - イカになれる広場（WorldGuard リージョン）を設定", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon lobby <set [リージョン]|setspawn|wand|reset|test|on|off|clear|info>", NamedTextColor.YELLOW)
+                    .append(Component.text(" - WorldGuard ロビー設定・ロビー専用塗りワンド・試し打ち", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon grate <wand [on|off]|particle [on|off]|list|clear>", NamedTextColor.YELLOW)
                     .append(Component.text(" - 鉄格子・柵のすり抜け禁止ワンド＆パーティクル表示 ON/OFF", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon deathzone <wand|confirm|remove|list|clear|particle [on|off]>", NamedTextColor.YELLOW)
@@ -2011,6 +2015,240 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     }
 
     // ------------------------------------------------------------------
+    // Lobby (WorldGuard region + Lobby-dedicated Paint Wand + Test Range)
+    // ------------------------------------------------------------------
+
+    private void lobby(CommandSender sender, String[] args) {
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        if (action.equals("test") || action.equals("practice") || action.equals("weapon")) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(Text.error("試し打ち武器はプレイヤーのみ装備できます。"));
+                return;
+            }
+            if (!player.hasPermission("splatoon.play")) {
+                sender.sendMessage(Text.error("権限（splatoon.play）が必要です。"));
+                return;
+            }
+            plugin.lobby().togglePracticeWeapon(player);
+            return;
+        }
+        if (action.equals("info")) {
+            plugin.lobby().sendInfo(sender);
+            return;
+        }
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        switch (action) {
+            case "set" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("ロビーの設定はプレイヤーがワールド内で実行してください。"));
+                    return;
+                }
+                org.bukkit.World world = player.getWorld();
+                String regionId = args.length >= 3 ? args[2] : null;
+                ProtectedRegion region = null;
+                if (regionId != null) {
+                    region = plugin.stages().region(world, regionId);
+                } else {
+                    var rm = plugin.stages().regionManager(world);
+                    if (rm != null) {
+                        var loc = player.getLocation();
+                        var set = rm.getApplicableRegions(
+                                com.sk89q.worldedit.math.BlockVector3.at(
+                                        loc.getBlockX(), loc.getBlockY(), loc.getBlockZ()));
+                        for (ProtectedRegion r : set) {
+                            if (!StageManager.GLOBAL_REGION.equals(r.getId()) && r.isPhysicalArea()) {
+                                region = r;
+                                regionId = r.getId();
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (region == null || !region.isPhysicalArea()) {
+                    sender.sendMessage(Text.error(regionId == null
+                            ? "現在地に WorldGuard リージョンが見つかりません。/rg define lobby で作成するか /splatoon lobby set <リージョン名> を指定してください。"
+                            : "ワールド '" + world.getName() + "' に WorldGuard リージョン '" + regionId + "' が見つかりません。"));
+                    return;
+                }
+                plugin.lobby().restorePaintedBlocks();
+                plugin.getConfig().set("lobby.enabled", true);
+                plugin.getConfig().set("lobby.world", world.getName());
+                plugin.getConfig().set("lobby.region", regionId);
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("ロビー（WorldGuard）を設定しました: " + world.getName()
+                        + " / リージョン " + regionId + " (" + StageManager.describeBounds(region) + ")"));
+                sender.sendMessage(Text.info("/splatoon lobby wand でロビー専用の塗れる/塗れない設定ができます。"));
+                sender.sendMessage(Text.info("/splatoon lobby test でロビー内試し打ち、スニークでイカ変身も可能です！"));
+            }
+            case "setspawn", "spawn" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                Location location = player.getLocation();
+                String value = location.getWorld().getName() + ","
+                        + location.getX() + "," + location.getY() + "," + location.getZ() + ","
+                        + location.getYaw() + "," + location.getPitch();
+                plugin.getConfig().set("hub.lobby", value);
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("ロビーの戻り先（スポーン地点）を現在地に保存しました。"));
+            }
+            case "clear", "remove" -> {
+                plugin.lobby().restorePaintedBlocks();
+                plugin.getConfig().set("lobby.world", "");
+                plugin.getConfig().set("lobby.region", "");
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("ロビー（WorldGuard）の設定を解除しました。"));
+            }
+            case "on", "off" -> {
+                boolean enabled = action.equals("on");
+                if (!enabled) {
+                    plugin.lobby().restorePaintedBlocks();
+                }
+                plugin.getConfig().set("lobby.enabled", enabled);
+                plugin.saveConfig();
+                plugin.applySettingsFromConfig();
+                sender.sendMessage(Text.success("ロビー機能を " + (enabled ? "ON" : "OFF") + " にしました。"));
+            }
+            case "reset", "clean", "restore" -> {
+                int restored = plugin.lobby().restorePaintedBlocks();
+                sender.sendMessage(Text.success("ロビーの試し打ちインクを復元しました（" + restored + " ブロック）。"));
+            }
+            case "wand" -> lobbyWand(sender, args, 2);
+            default -> {
+                sender.sendMessage(Component.text("===== スプラトゥーン ロビー (WorldGuard) =====",
+                        NamedTextColor.GOLD, TextDecoration.BOLD));
+                sender.sendMessage(Text.info("/splatoon lobby set [リージョン名] - 現在地または指定名の WorldGuard リージョンをロビーに登録"));
+                sender.sendMessage(Text.info("/splatoon lobby setspawn - 試合後の戻り先スポーン地点を現在地に設定"));
+                sender.sendMessage(Text.info("/splatoon lobby wand [on|off|paintable|unpaintable|view|list|only-selected|clear] - ロビー専用塗りワンド"));
+                sender.sendMessage(Text.info("/splatoon lobby test - ロビー内での試し打ち武器を装備/解除（プレイヤー可）"));
+                sender.sendMessage(Text.info("/splatoon lobby reset - ロビー内の試し打ちインクを元のブロックへ復元"));
+                sender.sendMessage(Text.info("/splatoon lobby on|off|clear|info - 有効切替・解除・状況確認"));
+            }
+        }
+    }
+
+    private void lobbyWand(CommandSender sender, String[] args, int offset) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        String action = args.length > offset ? args[offset].toLowerCase(Locale.ROOT) : "toggle";
+        switch (action) {
+            case "on" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンド ON はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.lobby().setWandEnabled(p, true);
+            }
+            case "off" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("ワンド OFF はプレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.lobby().setWandEnabled(p, false);
+            }
+            case "toggle" -> {
+                if (!(sender instanceof Player p)) {
+                    plugin.lobby().sendInfo(sender);
+                    return;
+                }
+                plugin.lobby().toggleWand(p);
+            }
+            case "paintable", "allow", "green" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.lobby().isWandEnabled(p)) {
+                    plugin.lobby().setWandEnabled(p, true);
+                }
+                plugin.lobby().setWandMode(p, PaintWandManager.WandMode.PAINTABLE);
+            }
+            case "unpaintable", "deny", "block", "red" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.lobby().isWandEnabled(p)) {
+                    plugin.lobby().setWandEnabled(p, true);
+                }
+                plugin.lobby().setWandMode(p, PaintWandManager.WandMode.UNPAINTABLE);
+            }
+            case "view", "preview", "show", "hide" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                boolean next;
+                if (action.equals("hide")) {
+                    next = false;
+                } else if (args.length > offset + 1) {
+                    String flag = args[offset + 1].toLowerCase(Locale.ROOT);
+                    next = flag.equals("on") || flag.equals("true") || flag.equals("show");
+                } else {
+                    next = !plugin.lobby().isPreviewVisible(p);
+                }
+                plugin.lobby().setPreview(p, next);
+            }
+            case "list", "info" -> {
+                plugin.lobby().sendInfo(sender);
+                int shown = 0;
+                for (Stage.BlockPos bp : plugin.lobby().paintableBlocks()) {
+                    if (shown >= 10) {
+                        sender.sendMessage(Text.info("... 他 " + (plugin.lobby().paintableBlocks().size() - 10) + " 件（🟢塗れる）"));
+                        break;
+                    }
+                    sender.sendMessage(Component.text("  🟢 " + bp.x() + ", " + bp.y() + ", " + bp.z(), NamedTextColor.GREEN));
+                    shown++;
+                }
+                shown = 0;
+                for (Stage.BlockPos bp : plugin.lobby().unpaintableBlocks()) {
+                    if (shown >= 10) {
+                        sender.sendMessage(Text.info("... 他 " + (plugin.lobby().unpaintableBlocks().size() - 10) + " 件（🔴塗れない）"));
+                        break;
+                    }
+                    sender.sendMessage(Component.text("  🔴 " + bp.x() + ", " + bp.y() + ", " + bp.z(), NamedTextColor.RED));
+                    shown++;
+                }
+            }
+            case "only-selected", "only", "whitelist" -> {
+                if (args.length <= offset + 1) {
+                    sender.sendMessage(Text.info("現在: only-selected = "
+                            + (plugin.lobby().onlySelectedPaintable() ? "ON（🟢指定ブロックのみ塗れる）" : "OFF（デフォルト全露出ブロック塗れる）")));
+                    sender.sendMessage(Text.info("切替: /splatoon lobby wand only-selected <on|off>"));
+                    return;
+                }
+                boolean val = args[offset + 1].equalsIgnoreCase("on") || args[offset + 1].equalsIgnoreCase("true");
+                plugin.lobby().setOnlySelectedPaintable(val);
+                sender.sendMessage(Text.success("ロビーの塗りルールを「"
+                        + (val ? "🟢塗れる指定ブロックのみ塗れる" : "デフォルト全露出ブロック塗れる（🔴除外）") + "」に変更しました。"));
+            }
+            case "clear" -> {
+                String scope = args.length > offset + 1 ? args[offset + 1].toLowerCase(Locale.ROOT) : "all";
+                int removed = plugin.lobby().clearMarks(scope);
+                sender.sendMessage(Text.success("ロビーの塗り指定 (" + scope + ": " + removed + " 件) を解除しました。"));
+            }
+            default -> {
+                sender.sendMessage(Component.text("===== ロビー専用 塗り設定ワンド =====",
+                        NamedTextColor.GOLD, TextDecoration.BOLD));
+                sender.sendMessage(Text.info("/splatoon lobby wand [on|off|toggle] - ロビー専用ワンド＆可視化 ON/OFF"));
+                sender.sendMessage(Text.info("/splatoon lobby wand paintable|unpaintable - 🟢塗れる / 🔴塗れない切替"));
+                sender.sendMessage(Text.info("/splatoon lobby wand view [on|off] - パーティクル表示 ON/OFF"));
+                sender.sendMessage(Text.info("/splatoon lobby wand list - ロビー内の設定ブロック一覧"));
+                sender.sendMessage(Text.info("/splatoon lobby wand only-selected <on|off> - 🟢指定ブロックのみ塗れる"));
+                sender.sendMessage(Text.info("/splatoon lobby wand clear [all|paintable|unpaintable] - 指定を一括解除"));
+                sender.sendMessage(Text.info("ワンド操作: 右=選択 / 左=解除 / スニーク+右=モード切替 / スニーク+左=表示切替"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Grate / Fence Squid Pass-Through & No-Phase Wand
     // ------------------------------------------------------------------
 
@@ -2098,10 +2336,10 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(List.of("join", "leave", "status", "item",
-                    "menu", "panel", "ui", "shop", "balance", "hud", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
+                    "menu", "panel", "ui", "shop", "balance", "hud", "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
                 options.addAll(List.of("admin", "start", "stop", "setlobby", "arena", "stage",
-                        "wand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
+                        "wand", "lobbywand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
             }
             return filter(options, args[0]);
         }
@@ -2180,6 +2418,63 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 ids.add(w.id());
             }
             return filter(ids, args[1]);
+        }
+        if (args[0].equalsIgnoreCase("lobby")) {
+            if (args.length == 2) {
+                List<String> opts = new ArrayList<>(List.of("test", "info"));
+                if (sender.hasPermission("splatoon.admin")) {
+                    opts.addAll(List.of("set", "setspawn", "wand", "reset", "on", "off", "clear", "help"));
+                }
+                return filter(opts, args[1]);
+            }
+            if (!sender.hasPermission("splatoon.admin")) {
+                return List.of();
+            }
+            if (args.length == 3 && args[1].equalsIgnoreCase("set") && sender instanceof Player p) {
+                var rm = plugin.stages().regionManager(p.getWorld());
+                if (rm != null) {
+                    List<String> names = new ArrayList<>();
+                    for (String id : rm.getRegions().keySet()) {
+                        if (!StageManager.GLOBAL_REGION.equals(id)) {
+                            names.add(id);
+                        }
+                    }
+                    return filter(names, args[2]);
+                }
+                return List.of();
+            }
+            if (args[1].equalsIgnoreCase("wand")) {
+                if (args.length == 3) {
+                    return filter(List.of("on", "off", "toggle", "paintable", "unpaintable",
+                            "view", "list", "only-selected", "clear", "help"), args[2]);
+                }
+                if (args.length == 4) {
+                    String a2 = args[2].toLowerCase(Locale.ROOT);
+                    if (a2.equals("view") || a2.equals("only-selected")) {
+                        return filter(List.of("on", "off"), args[3]);
+                    }
+                    if (a2.equals("clear")) {
+                        return filter(List.of("all", "paintable", "unpaintable"), args[3]);
+                    }
+                }
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("lobbywand") && sender.hasPermission("splatoon.admin")) {
+            if (args.length == 2) {
+                return filter(List.of("on", "off", "toggle", "paintable", "unpaintable",
+                        "view", "list", "only-selected", "clear", "help"), args[1]);
+            }
+            if (args.length == 3) {
+                String a1 = args[1].toLowerCase(Locale.ROOT);
+                if (a1.equals("view") || a1.equals("only-selected")) {
+                    return filter(List.of("on", "off"), args[2]);
+                }
+                if (a1.equals("clear")) {
+                    return filter(List.of("all", "paintable", "unpaintable"), args[2]);
+                }
+            }
+            return List.of();
         }
         if (args[0].equalsIgnoreCase("pack") && args.length == 2) {
             List<String> opts = new ArrayList<>(List.of("apply", "info"));

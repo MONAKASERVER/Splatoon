@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 00:10
+- 最終更新日時（JST）: 2026-11-29 00:18
 - 使用していた AI / モデル: Gemini 4 Neon (High)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -62,14 +62,18 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
      - Java 基本パックへ全 26 ギアパワーの 32×32 ドット絵スプライト（`U+E080..U+E099`）＆アイテムモデル、および全 36 ギア装備の 32×32 ドット絵テクスチャ＆モデルを組み込み、ショップ・装備メニュー・試合中防具の説明文（Lore）へアイコン付きで適用。
      - メニュー（Java Dialog / Bedrock Form / チェスト GUI）から設置済みブキ屋・アタマ屋・フク屋・クツ屋 NPC 前へ直接ワープ（未設置時はショップ UI を直接開く）する機能を追加。
      - **所持ギア専用着替え制（ギアパワー自由選択を廃止）**: `/splatoon gear`・装備メニュー・試合開始時の全経路を「ショップで購入した所持ギアのみ着替え可能」へ統一し、コイン購入と `?` サブギア育成の本家ループを成立させた。
+    - **WorldGuard ロビー設定 & ロビー専用塗りワンド & ロビー内試し打ち**:
+      - WorldGuard リージョンをロビーとして登録（`/splatoon lobby set [リージョン名]`、省略時は現在地のリージョン自動検出、`config.yml` の `lobby.enabled` / `lobby.world` / `lobby.region` に保存）。
+      - **ロビー専用 塗り設定ワンド**（`Material.BREEZE_ROD`、`/splatoon lobby wand [on|off|toggle|paintable|unpaintable|view|list|only-selected|clear]`・別名 `/splatoon lobbywand`）を追加し、ロビー内の「🟢塗れる」「🔴塗れない」をブロック単位で指定・`lobby.yml` 永続化・緑/赤パーティクル可視化・ホワイトリスト切替（`only-selected`）に対応（`BARRIER` / `LIGHT` / `STRUCTURE_VOID` / `BEDROCK` は常に塗り禁止）。
+      - ロビー内での 3D イカ化（`PlazaManager` 拡張）および試し打ち武器（`/splatoon lobby test`：ロビー内の塗れるルールに従って塗装・`/splatoon lobby reset` やプラグイン停止時に自動復元）を実装。
 9. 終了時に本 `HANDOVER.md` を指定項目で更新すること。
 
 ---
 
 ## 現在の開発進捗
 
-**すべての要求および所持ギア専用着替え制への統一まで実装・ビルド・検証・GitHub プッシュ済み。**
-最終ビルド成功（`target/Splatoon-1.0.0.jar`, 4,047,290 bytes、全 44 ソースファイル）。分離パック＆32×32 ギア＆HUD 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（2,237 ファイル・4,770,324 bytes・SHA-1 `fd49f249c8dd3663af3bdea24b184adff9387ead`・バニラブロック上書き 0 件・78 HUD プロバイダ・36 ギア＋26 ギアパワー 32×32 ドット絵・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
+**すべての要求および WorldGuard ロビー設定・ロビー専用塗りワンドまで実装・ビルド・検証・GitHub プッシュ済み。**
+最終ビルド成功（`target/Splatoon-1.0.0.jar`, 4,067,744 bytes、全 45 ソースファイル）。分離パック＆32×32 ギア＆HUD＆`LobbyManager` 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（2,237 ファイル・4,770,324 bytes・SHA-1 `fd49f249c8dd3663af3bdea24b184adff9387ead`・バニラブロック上書き 0 件・78 HUD プロバイダ・36 ギア＋26 ギアパワー 32×32 ドット絵・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
 
 ### 実装済みの機能
 

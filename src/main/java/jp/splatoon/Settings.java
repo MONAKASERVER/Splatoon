@@ -125,6 +125,10 @@ public final class Settings {
     public final boolean plazaShrinkHitbox;
     public final double plazaSquidScale;
 
+    public final boolean lobbyEnabled;
+    public final String lobbyWorld;
+    public final String lobbyRegion;
+
     public Settings(FileConfiguration config) {
         arenaWorld = config.getString("arena.world", "splatoon_arena");
         centerX = config.getInt("arena.center-x", 0);
@@ -254,6 +258,10 @@ public final class Settings {
         plazaJumpBoostAmplifier = clamp(config.getInt("plaza.jump-boost-amplifier", 1), 0, 3);
         plazaShrinkHitbox = config.getBoolean("plaza.shrink-hitbox", false);
         plazaSquidScale = Math.max(0.35, Math.min(1.0, config.getDouble("plaza.squid-scale", 0.50)));
+
+        lobbyEnabled = config.getBoolean("lobby.enabled", true);
+        lobbyWorld = config.getString("lobby.world", "").trim();
+        lobbyRegion = config.getString("lobby.region", "").trim();
     }
 
     /** Parses a "world,x,y,z,yaw,pitch" lobby string, or null when unset/invalid. */
