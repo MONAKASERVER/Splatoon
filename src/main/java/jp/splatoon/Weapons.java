@@ -149,7 +149,7 @@ public final class Weapons {
     /** Custom 3D Splatoon 3 Squid model item (all 12 ink colors, Java + Geyser/Bedrock). */
     public ItemStack createSquidModel(InkColor color) {
         InkColor c = color == null ? InkColor.ORANGE : color;
-        ItemStack item = new ItemStack(Material.BRUSH);
+        ItemStack item = new ItemStack(Material.STICK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(c.colored(c.displayName() + " イカ").decoration(TextDecoration.ITALIC, false));
         applyModel(meta, "squid_" + c.id());
@@ -226,7 +226,7 @@ public final class Weapons {
     }
 
     public ItemStack categoryIcon(WeaponCategory category, int unlocked, int total, boolean selectedCategory) {
-        ItemStack item = new ItemStack(Material.BRUSH);
+        ItemStack item = new ItemStack(Material.STICK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text((selectedCategory ? "▶ " : "") + category.displayName(),
                         selectedCategory ? NamedTextColor.GREEN : category.color(), TextDecoration.BOLD)

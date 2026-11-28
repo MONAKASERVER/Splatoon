@@ -74,6 +74,8 @@ public final class PlayerSession {
     public boolean superJumping;
     public boolean spawnLandingChoosing;
     public boolean squidForm;
+    public boolean submergedInInk;
+    public boolean climbingWall;
     private ItemStack tacticalMapItem;
 
     /** Splatoon-style special gauge (0-100). Activated with the swap-hands key or after 5s. */
@@ -409,6 +411,8 @@ public final class PlayerSession {
         superJumping = false;
         spawnLandingChoosing = false;
         squidForm = false;
+        submergedInInk = false;
+        climbingWall = false;
     }
 
     /** Hides/restores match leather armor while submerged in 3D Squid form. */

@@ -102,7 +102,7 @@ public enum SpecialType {
     public String modelId() { return modelId; }
     public String displayName() { return displayName; }
     public String description() { return description; }
-    public Material icon() { return Material.BRUSH; }
+    public Material icon() { return Material.STICK; }
     public NamedTextColor color() { return color; }
 
     public static SpecialType byId(String id) {

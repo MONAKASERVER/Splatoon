@@ -84,6 +84,8 @@ public final class GratePassManager {
     private final Map<UUID, WandState> wandStates = new HashMap<>();
     private final Map<UUID, Long> lastPhaseAt = new HashMap<>();
     private final Map<UUID, Set<WorldPos>> ghostedBlocks = new HashMap<>();
+    /** Tracks players whose hitbox (Attribute.SCALE) is temporarily shrunk while gliding through a grate/fence. */
+    private final Set<UUID> phasingHitboxOff = new HashSet<>();
 
     public GratePassManager(SplatoonPlugin plugin) {
         this.plugin = plugin;
@@ -244,19 +246,26 @@ public final class GratePassManager {
         return plugin.plaza() != null && plugin.plaza().isSquid(player);
     }
 
-    /** Called every tick to ghost nearby passable grates and handle vertical drop-through. */
+    /** Called every tick to ghost nearby passable grates & remove hitbox ONLY while passing through (no TP!). */
     public void tickPhasing() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!isSquidPhasingEligible(player)) {
                 restoreGhosted(player);
+                restorePhaseHitbox(player);
                 continue;
             }
             updateGhostedAround(player);
-            tryVerticalDropThrough(player);
+            boolean touchingGrate = isTouchingPassableGrate(player);
+            if (touchingGrate) {
+                enablePhaseHitbox(player);
+                trySmoothVerticalDrop(player);
+            } else {
+                restorePhaseHitbox(player);
+            }
         }
     }
 
-    /** Called on PlayerMoveEvent so squid players pass cleanly through horizontal iron bars & fences. */
+    /** Smooth horizontal pass-through: NO teleport()! Uses hitbox shrink + client-side AIR + gentle velocity. */
     public void onMove(Player player, Location from, Location to) {
         if (to == null || !isSquidPhasingEligible(player)) {
             return;
@@ -266,84 +275,76 @@ public final class GratePassManager {
         if (dx * dx + dz * dz < 0.0004) {
             return;
         }
-        long now = System.currentTimeMillis();
-        Long last = lastPhaseAt.get(player.getUniqueId());
-        if (last != null && now - last < PHASE_COOLDOWN_MS) {
-            return;
-        }
-
         Vector horiz = new Vector(dx, 0, dz).normalize();
-        World world = to.getWorld();
-        if (world == null) {
-            return;
-        }
-
-        // Probe slightly ahead at foot level (and mid level) for a passable bar/fence
         Location probeFoot = to.clone().add(horiz.clone().multiply(0.55));
         Block footBlock = probeFoot.getBlock();
         Block headBlock = footBlock.getRelative(0, 1, 0);
-        boolean footPass = canPhaseThrough(footBlock);
-        boolean headPass = canPhaseThrough(headBlock);
-        if (!footPass && !headPass) {
+        if (!canPhaseThrough(footBlock) && !canPhaseThrough(headBlock)) {
             return;
         }
-        // Make sure the non-passable half isn't a solid wall
-        if (!footPass && footBlock.getType().isSolid()) {
+        if ((!canPhaseThrough(footBlock) && footBlock.getType().isSolid())
+                || (!canPhaseThrough(headBlock) && headBlock.getType().isSolid())) {
             return;
         }
-        if (!headPass && headBlock.getType().isSolid()) {
+        if (!isDestinationAllowed(player, probeFoot)) {
             return;
         }
-
-        // Step across 1..3 consecutive passable bars/fences to find the open exit spot
-        int stepX = Math.abs(horiz.getX()) >= Math.abs(horiz.getZ()) ? (horiz.getX() > 0 ? 1 : -1) : 0;
-        int stepZ = stepX == 0 ? (horiz.getZ() > 0 ? 1 : -1) : 0;
-        int bx = footBlock.getX();
-        int by = footBlock.getY();
-        int bz = footBlock.getZ();
-
-        for (int depth = 1; depth <= 3; depth++) {
-            int tx = bx + stepX * depth;
-            int tz = bz + stepZ * depth;
-            Block exitFoot = world.getBlockAt(tx, by, tz);
-            Block exitHead = world.getBlockAt(tx, by + 1, tz);
-
-            if (canPhaseThrough(exitFoot) || canPhaseThrough(exitHead)) {
-                if ((exitFoot.getType().isSolid() && !canPhaseThrough(exitFoot))
-                        || (exitHead.getType().isSolid() && !canPhaseThrough(exitHead))) {
-                    return;
-                }
-                continue;
-            }
-            if (!exitFoot.getType().isSolid() && !exitHead.getType().isSolid()) {
-                Location dest = new Location(world, tx + 0.5, to.getY(), tz + 0.5, to.getYaw(), to.getPitch());
-                if (!isDestinationAllowed(player, dest)) {
-                    return;
-                }
-                lastPhaseAt.put(player.getUniqueId(), now);
-                player.teleport(dest);
-                player.setVelocity(horiz.clone().multiply(0.28));
-                playPhaseEffect(dest);
-                return;
-            }
-            return;
+        // Temporarily shrink hitbox so player glides smoothly through the bar/fence without any TP snap!
+        enablePhaseHitbox(player);
+        long now = System.currentTimeMillis();
+        Long last = lastPhaseAt.get(player.getUniqueId());
+        if (last == null || now - last >= 350L) {
+            lastPhaseAt.put(player.getUniqueId(), now);
+            playPhaseEffect(to);
         }
     }
 
-    private void tryVerticalDropThrough(Player player) {
-        long now = System.currentTimeMillis();
-        Long last = lastPhaseAt.get(player.getUniqueId());
-        if (last != null && now - last < PHASE_COOLDOWN_MS) {
-            return;
-        }
+    private boolean isTouchingPassableGrate(Player player) {
         Location loc = player.getLocation();
-        World world = loc.getWorld();
-        if (world == null) {
+        double[] dys = {-0.25, -0.65, 0.15, 0.90};
+        double[] dxs = {0.0, 0.52, -0.52};
+        double[] dzs = {0.0, 0.52, -0.52};
+        for (double dy : dys) {
+            for (double dx : dxs) {
+                for (double dz : dzs) {
+                    if (dx != 0.0 && dz != 0.0) continue;
+                    Block b = loc.clone().add(dx, dy, dz).getBlock();
+                    if (canPhaseThrough(b)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private void enablePhaseHitbox(Player player) {
+        if (phasingHitboxOff.add(player.getUniqueId())) {
+            org.bukkit.attribute.AttributeInstance attr = player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+            if (attr != null) {
+                attr.setBaseValue(0.0625);
+            }
+        }
+    }
+
+    private void restorePhaseHitbox(Player player) {
+        if (player == null || !phasingHitboxOff.remove(player.getUniqueId())) {
             return;
         }
-        Block below = loc.clone().subtract(0, 0.2, 0).getBlock();
+        if (player.isOnline()) {
+            PlazaManager.pushOutOfSolidWalls(player);
+            org.bukkit.attribute.AttributeInstance attr = player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+            if (attr != null) {
+                attr.setBaseValue(1.0);
+            }
+        }
+    }
+
+    /** Smoothly drops the squid through floor grates via velocity (NO teleport!). */
+    private void trySmoothVerticalDrop(Player player) {
+        Location loc = player.getLocation();
+        Block below = loc.clone().subtract(0, 0.22, 0).getBlock();
         if (!canPhaseThrough(below)) {
-            // Also check when standing on a 1.5-block tall fence
             Block lower = loc.clone().subtract(0, 0.65, 0).getBlock();
             if (canPhaseThrough(lower)) {
                 below = lower;
@@ -351,24 +352,24 @@ public final class GratePassManager {
                 return;
             }
         }
-        Block under1 = below.getRelative(0, -1, 0);
-        Block under2 = below.getRelative(0, -2, 0);
-        if (under1.getType().isSolid() && !canPhaseThrough(under1)) {
+        Block under = below.getRelative(0, -1, 0);
+        if (under.getType().isSolid() && !canPhaseThrough(under)) {
             return;
         }
-        if (under2.getType().isSolid() && !canPhaseThrough(under2) && under1.getType().isSolid()) {
+        if (!isDestinationAllowed(player, below.getLocation())) {
             return;
         }
-        Location dest = new Location(world, loc.getX(), below.getY() - 0.90, loc.getZ(),
-                loc.getYaw(), loc.getPitch());
-        if (!isDestinationAllowed(player, dest)) {
-            return;
+        Vector vel = player.getVelocity();
+        if (vel.getY() > -0.24) {
+            player.setVelocity(new Vector(vel.getX(), -0.26, vel.getZ()));
+            player.setFallDistance(0);
         }
-        lastPhaseAt.put(player.getUniqueId(), now);
-        player.teleport(dest);
-        player.setVelocity(new Vector(player.getVelocity().getX(), -0.28, player.getVelocity().getZ()));
-        player.setFallDistance(0);
-        playPhaseEffect(dest);
+        long now = System.currentTimeMillis();
+        Long last = lastPhaseAt.get(player.getUniqueId());
+        if (last == null || now - last >= 400L) {
+            lastPhaseAt.put(player.getUniqueId(), now);
+            playPhaseEffect(loc);
+        }
     }
 
     private boolean isDestinationAllowed(Player player, Location dest) {
@@ -695,6 +696,7 @@ public final class GratePassManager {
 
     public void handleQuit(Player player) {
         restoreGhosted(player);
+        restorePhaseHitbox(player);
         wandStates.remove(player.getUniqueId());
         lastPhaseAt.remove(player.getUniqueId());
     }
@@ -706,7 +708,14 @@ public final class GratePassManager {
                 restoreGhosted(p);
             }
         }
+        for (UUID uuid : new ArrayList<>(phasingHitboxOff)) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null) {
+                restorePhaseHitbox(p);
+            }
+        }
         ghostedBlocks.clear();
+        phasingHitboxOff.clear();
         wandStates.clear();
         lastPhaseAt.clear();
     }

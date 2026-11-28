@@ -217,6 +217,7 @@ public final class PlazaManager {
         ArmorStand stand = spawnSquidModelStand(plugin, loc, inkDef);
 
         applySquidEffects(player);
+        hideHeldAndArmorEquipment(player, Bukkit.getOnlinePlayers());
         squids.put(player.getUniqueId(), new SquidState(stand, savedScale, inkDef, loc));
 
         world.playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.55f, 1.55f);
@@ -248,14 +249,76 @@ public final class PlazaManager {
     /** Shared helper: smoothly updates 3D Splatoon Squid position, yaw, jump pitch, and swimming wiggle. */
     public static void animateSquidStand(ArmorStand stand, Location playerLoc,
                                          double dx, double dy, double dz, int tickCounter) {
-        Location anchor = squidAnchor(playerLoc);
+        animateSquidStand(stand, playerLoc, dx, dy, dz, tickCounter, false, false);
+    }
+
+    /** Overload supporting true Splatoon ink submerge (sunk into floor) and vertical wall climbing tilt. */
+    public static void animateSquidStand(ArmorStand stand, Location playerLoc,
+                                         double dx, double dy, double dz, int tickCounter,
+                                         boolean submerged, boolean climbingWall) {
+        Location anchor = playerLoc.clone().add(0, submerged ? -1.48 : -1.12, 0);
+        anchor.setPitch(0f);
         stand.teleport(anchor);
-        boolean moving = (dx * dx + dz * dz) > 0.0025;
-        double pitchRad = Math.max(-0.55, Math.min(0.55, -dy * 1.15));
+        boolean moving = (dx * dx + dz * dz) > 0.0025 || (climbingWall && Math.abs(dy) > 0.02);
+        double pitchRad = climbingWall
+                ? -1.25
+                : Math.max(-0.55, Math.min(0.55, -dy * 1.15));
         double rollRad = moving
                 ? Math.sin(tickCounter * 0.55) * 0.16
                 : Math.sin(tickCounter * 0.14) * 0.035;
         stand.setHeadPose(new EulerAngle(pitchRad, 0.0, rollRad));
+    }
+
+    private static final Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> EMPTY_EQUIPMENT =
+            createEmptyEquipment();
+
+    private static Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> createEmptyEquipment() {
+        Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> map =
+                new java.util.EnumMap<>(org.bukkit.inventory.EquipmentSlot.class);
+        org.bukkit.inventory.ItemStack air = new org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR);
+        map.put(org.bukkit.inventory.EquipmentSlot.HAND, air);
+        map.put(org.bukkit.inventory.EquipmentSlot.OFF_HAND, air);
+        map.put(org.bukkit.inventory.EquipmentSlot.HEAD, air);
+        map.put(org.bukkit.inventory.EquipmentSlot.CHEST, air);
+        map.put(org.bukkit.inventory.EquipmentSlot.LEGS, air);
+        map.put(org.bukkit.inventory.EquipmentSlot.FEET, air);
+        return java.util.Collections.unmodifiableMap(map);
+    }
+
+    /** Hides held item, offhand, and armor from all other players while in Squid form (no floating weapon!). */
+    public static void hideHeldAndArmorEquipment(Player target, java.util.Collection<? extends Player> viewers) {
+        if (target == null || !target.isOnline() || viewers == null) return;
+        for (Player viewer : viewers) {
+            if (viewer != null && viewer.isOnline() && !viewer.getUniqueId().equals(target.getUniqueId())) {
+                viewer.sendEquipmentChange(target, EMPTY_EQUIPMENT);
+            }
+        }
+    }
+
+    /** Restores real held item, offhand, and armor to all other players when exiting Squid form. */
+    public static void restoreHeldAndArmorEquipment(Player target, java.util.Collection<? extends Player> viewers) {
+        if (target == null || !target.isOnline() || viewers == null) return;
+        org.bukkit.inventory.PlayerInventory inv = target.getInventory();
+        Map<org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack> real =
+                new java.util.EnumMap<>(org.bukkit.inventory.EquipmentSlot.class);
+        org.bukkit.inventory.ItemStack air = new org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR);
+        real.put(org.bukkit.inventory.EquipmentSlot.HAND,
+                inv.getItemInMainHand() == null ? air : inv.getItemInMainHand());
+        real.put(org.bukkit.inventory.EquipmentSlot.OFF_HAND,
+                inv.getItemInOffHand() == null ? air : inv.getItemInOffHand());
+        real.put(org.bukkit.inventory.EquipmentSlot.HEAD,
+                inv.getHelmet() == null ? air : inv.getHelmet());
+        real.put(org.bukkit.inventory.EquipmentSlot.CHEST,
+                inv.getChestplate() == null ? air : inv.getChestplate());
+        real.put(org.bukkit.inventory.EquipmentSlot.LEGS,
+                inv.getLeggings() == null ? air : inv.getLeggings());
+        real.put(org.bukkit.inventory.EquipmentSlot.FEET,
+                inv.getBoots() == null ? air : inv.getBoots());
+        for (Player viewer : viewers) {
+            if (viewer != null && viewer.isOnline() && !viewer.getUniqueId().equals(target.getUniqueId())) {
+                viewer.sendEquipmentChange(target, real);
+            }
+        }
     }
 
     public void exitSquid(Player player) {
@@ -282,6 +345,7 @@ public final class PlazaManager {
             player.removePotionEffect(PotionEffectType.INVISIBILITY);
             player.removePotionEffect(PotionEffectType.SPEED);
             player.removePotionEffect(PotionEffectType.JUMP_BOOST);
+            restoreHeldAndArmorEquipment(player, Bukkit.getOnlinePlayers());
             Location loc = player.getLocation();
             loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.45f, 1.85f);
             loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.4, 0), 12,
@@ -306,6 +370,9 @@ public final class PlazaManager {
 
         if (tickCounter % 15 == 0) {
             applySquidEffects(player);
+        }
+        if (tickCounter % 5 == 0) {
+            hideHeldAndArmorEquipment(player, Bukkit.getOnlinePlayers());
         }
 
         if (dx * dx + dz * dz > 0.004 && tickCounter % 2 == 0) {

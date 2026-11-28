@@ -1,7 +1,7 @@
 {
   "format_version": 2,
   "items": {
-    "minecraft:brush": [
+    "minecraft:stick": [
       {
         "type": "definition",
         "model": "minecraft:splatoon_weapons/52_gal",

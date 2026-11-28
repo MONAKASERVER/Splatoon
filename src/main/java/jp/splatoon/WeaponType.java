@@ -420,7 +420,7 @@ public enum WeaponType {
     public String displayName() { return displayName; }
     public WeaponCategory weaponCategory() { return weaponCategory; }
     public String category() { return weaponCategory.displayName(); }
-    public Material material() { return Material.BRUSH; }
+    public Material material() { return Material.STICK; }
     public String description() { return description; }
     public double damage() { return damage; }
     public double range() { return range; }

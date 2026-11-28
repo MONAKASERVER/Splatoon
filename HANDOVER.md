@@ -2,8 +2,8 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 00:54
-- 使用していた AI / モデル: Gemini 4 Neon (High)
+- 最終更新日時（JST）: 2026-11-29 02:26
+- 使用していた AI / モデル: Gemini 4 Neon (Medium)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
 
@@ -82,14 +82,20 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
       - `CustomHud.hubWalletBar`: 本家右上バー風にコイン・ブキチケット・ランク・ウデマエバッジ・カタログ Lv を一体表示。
       - `FriendManager.java`（新規・`friends.yml` 永続化）: 双方向フレンド登録・申請（クリック承認/拒否チャット＆GUI）・オンライン活動表示・フレンドのプライベート部屋へワンクリック合流。`/splatoon friend [add|accept|deny|remove|list]`。
       - `PrivateMatchManager.java`（新規）＆ `GameManager` / `Match` / `RankManager` 拡張: 最大 8 人（4v4）プライベート部屋作成、フレンド限定/公開切替、パスワード設定、ステージ＆全 15 ペアインクカラー選択、アルファ／ブラボー／おまかせチーム選択、ワンクリック招待＆合流、ウデマエ無変動プライベート試合開始（およびバンカラマッチでのウデマエ変動）に対応。`/splatoon private [create|join|invite|team|stage|color|pass|start|leave|list]`。
+    - **ブラシモーション完全解消＋壁塗り＆壁上り＋真の潜伏＆手持ち完全非表示＋当たり判定縮小すり抜け＋メニューからコントローラ表記削除**:
+      - 全ブキ・サブ・スペシャル・3D イカのベースアイテムを `Material.BRUSH` → `Material.STICK` へ変更（Geyser v2 マッピング `splatoon_weapons.json` も `minecraft:stick` へ同期）し、バニラのブラシ掃除モーションを完全解消して各武器固有 3D アニメーションのみ再生。
+      - `Arena.java`: 側面露出の垂直壁ブロックも塗装対象に追加（ナワバリ塗装率 `%` は本家同様水平床 `floorPositions` のみ集計、試合終了時は壁も含め自動復元）。
+      - `Match.java` & `PlazaManager.java`: イカ状態中は全他プレイヤーへ `sendEquipmentChange(ALL_AIR)` で手持ち武器・防具を完全非表示化し、スコアボード `NAME_TAG_VISIBILITY = FOR_OWN_TEAM` を設定。自チームインク床または自インク壁での潜伏時は敵プレイヤーに対して `hideEntity(player)`＋`hideEntity(squidStand)` で完全不可視化（ニンジャなし高速移動時のみインク飛沫波紋）、さらに自インク壁での**壁上り・壁張り付き・縁乗り越え**を実装。
+      - `GratePassManager.java`: TP スナップ（`player.teleport`）を撤廃し、すり抜け可能な鉄格子・柵・格子に接触中のみ `Attribute.SCALE = 0.0625` で当たり判定を縮小＋クライアント側 `AIR` 送信＋滑らか速度降下ですり抜ける方式へ刷新。
+      - `SplatoonMenuGui.java` & `ShopGuiManager.java`: メニュー・ショップ内の `L` / `R` / `ZL` / `ZR` / `B` / `✕` / `+` コントローラボタン表記をすべて削除。
 9. 終了時に本 `HANDOVER.md` を指定項目で更新すること。
 
 ---
 
 ## 現在の開発進捗
 
-**すべての要求および本家風メニュー UI/HUD・フレンド機能・プライベートマッチまで実装・ビルド・検証・GitHub プッシュ＆Release 更新済み。**
-最終ビルド成功（`target/Splatoon-1.0.0.jar`, 5,694,103 bytes、全 48 ソースファイル）。分離パック＆全 870 ギア 32×32 テクスチャ＆カタログ 164 種＆ヒーロー 16 種非売品＆HUD＆`LobbyManager` 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（4,775 ファイル・6,808,051 bytes・SHA-1 `8f4e729ae42376c8de563914624b8060f599eca1`・バニラブロック上書き 0 件・78 HUD プロバイダ・870 ギア＋26 ギアパワー 32×32 テクスチャ・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
+**すべての要求およびブラシモーション解消・潜伏＆壁上り・当たり判定すり抜け・メニュー表記整理まで実装・ビルド・検証・GitHub プッシュ＆Release 更新済み。**
+最終ビルド成功（`target/Splatoon-1.0.0.jar`, 5,698,124 bytes、全 48 ソースファイル）。分離パック＆全 870 ギア 32×32 テクスチャ＆カタログ 164 種＆ヒーロー 16 種非売品＆HUD＆`LobbyManager` 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（4,775 ファイル・6,808,051 bytes・SHA-1 `8f4e729ae42376c8de563914624b8060f599eca1`・バニラブロック上書き 0 件・78 HUD プロバイダ・870 ギア＋26 ギアパワー 32×32 テクスチャ・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
 
 ### 実装済みの機能
 

@@ -162,11 +162,15 @@ public final class Match {
         org.bukkit.scoreboard.Team orangeTeam = board.registerNewTeam("orange");
         orangeTeam.color(GameTeam.ORANGE.textColor());
         orangeTeam.setCanSeeFriendlyInvisibles(false);
+        orangeTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                org.bukkit.scoreboard.Team.OptionStatus.FOR_OWN_TEAM);
         orangeTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
                 org.bukkit.scoreboard.Team.OptionStatus.NEVER);
         org.bukkit.scoreboard.Team blueTeam = board.registerNewTeam("blue");
         blueTeam.color(GameTeam.BLUE.textColor());
         blueTeam.setCanSeeFriendlyInvisibles(false);
+        blueTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                org.bukkit.scoreboard.Team.OptionStatus.FOR_OWN_TEAM);
         blueTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
                 org.bukkit.scoreboard.Team.OptionStatus.NEVER);
 
@@ -371,11 +375,11 @@ public final class Match {
 
         Block below = location.clone().subtract(0, 0.35, 0).getBlock();
         GameTeam ground = arena.inkAt(below);
-        boolean ownInk = ground == session.team;
-        boolean enemyInk = ground == session.team.opposite();
+        boolean ownInk = ground == session.team || session.climbingWall;
+        boolean enemyInk = !session.climbingWall && ground == session.team.opposite();
 
         double regen = ownInk
-                ? (session.squidForm ? settings.regenInOwnInkPerSecond * 1.35 : settings.regenInOwnInkPerSecond)
+                ? (session.squidForm ? settings.regenInOwnInkPerSecond * 1.45 : settings.regenInOwnInkPerSecond)
                 : settings.regenPerSecond;
         session.ink = Math.min(settings.inkMax,
                 session.ink + regen * session.regenMultiplier() / 20.0);
@@ -454,6 +458,13 @@ public final class Match {
         Player player = session.player;
         MatchSquidState st = matchSquids.get(session.uuid);
         Location loc = player.getLocation();
+        Block below = loc.clone().subtract(0, 0.35, 0).getBlock();
+        boolean onOwnFloor = arena.inkAt(below) == session.team;
+        Vector wallDir = findOwnInkedWallDir(loc, session.team);
+        boolean onOwnWall = wallDir != null;
+        boolean inOwnInk = onOwnFloor || onOwnWall;
+
+        boolean firstEnter = false;
         if (st == null || st.stand == null || st.stand.isDead()
                 || !st.stand.getWorld().equals(loc.getWorld())) {
             if (st != null && st.stand != null && !st.stand.isDead()) {
@@ -461,7 +472,9 @@ public final class Match {
             }
             org.bukkit.entity.ArmorStand stand = PlazaManager.spawnSquidModelStand(
                     plugin, loc, session.team.colorDef());
-            matchSquids.put(session.uuid, new MatchSquidState(stand, loc));
+            st = new MatchSquidState(stand, loc);
+            matchSquids.put(session.uuid, st);
+            firstEnter = true;
             if (!session.squidForm) {
                 session.squidForm = true;
                 session.setSquidVisuals(true, settings.plazaShrinkHitbox, settings.plazaSquidScale);
@@ -473,23 +486,98 @@ public final class Match {
                 loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 14,
                         0.32, 0.2, 0.32, 0, new Particle.DustOptions(session.team.inkColor(), 1.25f));
             }
-        } else {
-            double dx = loc.getX() - st.lastX;
-            double dy = loc.getY() - st.lastY;
-            double dz = loc.getZ() - st.lastZ;
-            st.lastX = loc.getX();
-            st.lastY = loc.getY();
-            st.lastZ = loc.getZ();
-            PlazaManager.animateSquidStand(st.stand, loc, dx, dy, dz, elapsedTicks);
-            if (elapsedTicks % 15 == 0) {
-                player.addPotionEffect(new PotionEffect(
-                        PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
-            }
-            if (dx * dx + dz * dz > 0.004 && elapsedTicks % 3 == 0) {
-                loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.16, 0), 3,
-                        0.2, 0.08, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+        }
+
+        double dx = loc.getX() - st.lastX;
+        double dy = loc.getY() - st.lastY;
+        double dz = loc.getZ() - st.lastZ;
+        st.lastX = loc.getX();
+        st.lastY = loc.getY();
+        st.lastZ = loc.getZ();
+
+        session.submergedInInk = inOwnInk;
+        session.climbingWall = onOwnWall;
+
+        // 1. Authentic Inked Wall-Climbing (壁上り) when touching an adjacent vertical block painted in own ink!
+        if (onOwnWall) {
+            player.setFallDistance(0);
+            Vector look = loc.getDirection();
+            double pitch = loc.getPitch();
+            double swimBonus = Math.min(0.10, session.count(GearAbility.SWIM_SPEED) * 0.03);
+            Vector vel = player.getVelocity();
+            // Check if player reached top lip of wall (inked wall at feet/waist, air at chest/head)
+            Block wallChest = loc.clone().add(wallDir.getX() * 0.72, 1.45, wallDir.getZ() * 0.72).getBlock();
+            boolean atTopLip = !wallChest.getType().isSolid();
+
+            if (pitch > 48.0f) {
+                // Looking down -> controlled slide down wall
+                player.setVelocity(new Vector(vel.getX() * 0.5, -0.10, vel.getZ() * 0.5));
+            } else if (atTopLip && (dx * dx + dz * dz > 0.0005 || look.dot(wallDir) > 0.25)) {
+                // Vault smoothly over the top lip onto the ledge!
+                player.setVelocity(new Vector(wallDir.getX() * 0.26, 0.44, wallDir.getZ() * 0.26));
+            } else if (look.dot(wallDir) > 0.15 || dx * dx + dz * dz > 0.0005 || dy > 0.01) {
+                // Swim straight UP the inked wall!
+                player.setVelocity(new Vector(vel.getX() * 0.65, 0.30 + swimBonus, vel.getZ() * 0.65));
+            } else {
+                // Cling & ambush stealthily on the inked wall without falling!
+                player.setVelocity(new Vector(vel.getX() * 0.4, 0.04, vel.getZ() * 0.4));
             }
         }
+
+        // 2. Animate 3D Squid model (sunk into ink when submerged, tilted vertically when wall-climbing)
+        PlazaManager.animateSquidStand(st.stand, loc, dx, dy, dz, elapsedTicks, inOwnInk, onOwnWall);
+
+        // 3. True Enemy Invisibility (潜伏) & Held-Item Hiding!
+        //    - Always hide held weapon & armor from other players while in Squid form (no floating weapon!).
+        //    - When submerged in OWN ink (floor or inked wall), hide BOTH player & 3D Squid stand from enemies!
+        //    - When on dry/unpainted ground, enemies see ONLY the vulnerable 3D Squid model (no weapon/armor).
+        List<Player> others = new ArrayList<>();
+        for (PlayerSession ps : sessions.values()) {
+            if (!ps.uuid.equals(session.uuid) && ps.player.isOnline()) {
+                others.add(ps.player);
+                if (ps.team != session.team) {
+                    if (inOwnInk) {
+                        ps.player.hideEntity(plugin, player);
+                        ps.player.hideEntity(plugin, st.stand);
+                    } else {
+                        ps.player.showEntity(plugin, player);
+                        ps.player.showEntity(plugin, st.stand);
+                    }
+                } else {
+                    ps.player.showEntity(plugin, player);
+                    ps.player.showEntity(plugin, st.stand);
+                }
+            }
+        }
+        if (firstEnter || elapsedTicks % 4 == 0) {
+            PlazaManager.hideHeldAndArmorEquipment(player, others);
+        }
+        if (elapsedTicks % 15 == 0) {
+            player.addPotionEffect(new PotionEffect(
+                    PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
+        }
+
+        // Subtle swim-wake ink ripples when moving fast in own ink (suppressed by Ninja Squid!)
+        boolean fastMove = (dx * dx + dz * dz > 0.0045) || (onOwnWall && Math.abs(dy) > 0.06);
+        if (fastMove && elapsedTicks % 3 == 0 && !(inOwnInk && session.has(GearAbility.NINJA_SQUID))) {
+            loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.16, 0), 3,
+                    0.2, 0.08, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+        }
+    }
+
+    /** Returns unit horizontal direction toward an adjacent vertical block painted in {@code team}'s ink, or null. */
+    private Vector findOwnInkedWallDir(Location loc, GameTeam team) {
+        double[] offsets = {0.15, 0.75, 1.35};
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int[] d : dirs) {
+            for (double oy : offsets) {
+                Block adj = loc.clone().add(d[0] * 0.68, oy, d[1] * 0.68).getBlock();
+                if (adj.getType().isSolid() && arena.inkAt(adj) == team) {
+                    return new Vector(d[0], 0, d[1]);
+                }
+            }
+        }
+        return null;
     }
 
     public void exitMatchSquid(PlayerSession session) {
@@ -500,15 +588,27 @@ public final class Match {
         if (st != null && st.stand != null && !st.stand.isDead()) {
             st.stand.remove();
         }
+        session.submergedInInk = false;
+        session.climbingWall = false;
         if (session.squidForm) {
             session.squidForm = false;
-            if (!cleaned && session.alive && session.player.isOnline()) {
-                session.setSquidVisuals(false, false, 1.0);
-                session.player.removePotionEffect(PotionEffectType.JUMP_BOOST);
-                Location loc = session.player.getLocation();
-                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.4f, 1.85f);
-                loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 10,
-                        0.28, 0.18, 0.28, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+            if (session.player.isOnline()) {
+                List<Player> others = new ArrayList<>();
+                for (PlayerSession ps : sessions.values()) {
+                    if (!ps.uuid.equals(session.uuid) && ps.player.isOnline()) {
+                        ps.player.showEntity(plugin, session.player);
+                        others.add(ps.player);
+                    }
+                }
+                if (!cleaned && session.alive) {
+                    session.setSquidVisuals(false, false, 1.0);
+                    session.player.removePotionEffect(PotionEffectType.JUMP_BOOST);
+                    PlazaManager.restoreHeldAndArmorEquipment(session.player, others);
+                    Location loc = session.player.getLocation();
+                    loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.4f, 1.85f);
+                    loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 10,
+                            0.28, 0.18, 0.28, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+                }
             }
         }
     }
@@ -1991,6 +2091,15 @@ public final class Match {
             }
         }
         matchSquids.clear();
+        // Ensure no player remains hidden from enemies after match cleanup
+        for (PlayerSession a : sessions.values()) {
+            if (!a.player.isOnline()) continue;
+            for (PlayerSession b : sessions.values()) {
+                if (a != b && b.player.isOnline()) {
+                    a.player.showEntity(plugin, b.player);
+                }
+            }
+        }
         activeSpawnLandings.clear();
         activeJumps.clear();
         beakons.clear();

@@ -130,8 +130,8 @@ public final class SplatoonMenuGui {
 
         fillDarkBoard(inv);
 
-        // Row 0: Authentic Splatoon 3 X-Menu 4-tab bar! (マップ / ステージ情報 / プレイヤー情報 / オプション)
-        inv.setItem(0, btn(Material.ARROW, "◀ L", NamedTextColor.LIGHT_PURPLE, List.of("前のタブへ (" + active.prev().label + ")")));
+        // Row 0: 4-tab bar (マップ / ステージ情報 / プレイヤー情報 / オプション)
+        inv.setItem(0, btn(Material.ARROW, "◀ 前のタブ", NamedTextColor.LIGHT_PURPLE, List.of("前のタブへ (" + active.prev().label + ")")));
         for (int i = 0; i < XTab.values().length; i++) {
             XTab t = XTab.values()[i];
             boolean sel = (t == active);
@@ -141,9 +141,9 @@ public final class SplatoonMenuGui {
                     sel ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY,
                     List.of(sel ? "現在表示中" : "クリックで「" + t.label + "」タブへ")));
         }
-        inv.setItem(5, btn(Material.ARROW, "R ▶", NamedTextColor.LIGHT_PURPLE, List.of("次のタブへ (" + active.next().label + ")")));
+        inv.setItem(5, btn(Material.ARROW, "次のタブ ▶", NamedTextColor.LIGHT_PURPLE, List.of("次のタブへ (" + active.next().label + ")")));
         inv.setItem(7, buildStatusHudCard(player, w, rec, useFont));
-        inv.setItem(8, btn(Material.BARRIER, "✕ とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        inv.setItem(8, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
 
         switch (active) {
             case MAP -> renderXMenuMapTab(inv, player, w, rec);
@@ -152,15 +152,15 @@ public final class SplatoonMenuGui {
             case OPTION -> renderXMenuOptionTab(inv, player, w);
         }
 
-        // Row 5: Bottom bar matching Screenshot 2 ("X とじる" left, "+ カスタマイズ" center-right)
-        inv.setItem(45, btn(Material.BARRIER, "B とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        // Row 5: Bottom bar
+        inv.setItem(45, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
         inv.setItem(47, btn(Material.PLAYER_HEAD,
                 "フレンド (" + plugin.friends().onlineFriendCount(player.getUniqueId())
                         + "/" + plugin.friends().friendsOf(player.getUniqueId()).size() + ")",
                 NamedTextColor.AQUA, List.of(
                         "申請受信: " + plugin.friends().incomingOf(player.getUniqueId()).size() + " 件",
                         "クリックでフレンド一覧＆合流画面へ")));
-        inv.setItem(49, btn(Material.NETHER_STAR, "+ カスタマイズ (ブキ・ギア・マイコーデ)",
+        inv.setItem(49, btn(Material.NETHER_STAR, "カスタマイズ (ブキ・ギア・マイコーデ)",
                 NamedTextColor.YELLOW, List.of(
                         "装備中: " + plugin.loadouts().loadout(player).weapon().displayName(),
                         "クリックでカスタマイズ画面を開く")));
@@ -415,8 +415,8 @@ public final class SplatoonMenuGui {
                         "フク: " + eco.equippedGearItem(player, GearSlot.CLOTHING).displayName(),
                         "クツ: " + eco.equippedGearItem(player, GearSlot.SHOES).displayName())));
 
-        // Row 5: Bottom Card Dock matching Screenshot 1! (B もどる | ブキ | アタマ | フク | クツ | マイコーデ | ZL)
-        inv.setItem(45, btn(Material.ARROW, "B もどる", NamedTextColor.WHITE, List.of("Xメニューへ戻る")));
+        // Row 5: Bottom Card Dock (もどる | ブキ | アタマ | フク | クツ | マイコーデ | カテゴリ/ショップ)
+        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
         inv.setItem(47, dockCard(plugin.weapons().icon(equippedWeapon, active == CustomizeTab.WEAPON),
                 "ブキ", active == CustomizeTab.WEAPON));
         inv.setItem(48, dockCard(createCustomizeGearIcon(eco.equippedGearItem(player, GearSlot.HEAD),
@@ -431,9 +431,9 @@ public final class SplatoonMenuGui {
         inv.setItem(51, btn(Material.BOOK, "マイコーデ (セット " + activeSet + "/3)", NamedTextColor.GOLD,
                 List.of("クリックでセット 1 → 2 → 3 を切替！")));
         inv.setItem(53, active == CustomizeTab.WEAPON
-                ? btn(Material.HOPPER, "ZL カテゴリ切替 (" + (cat == null ? "すべて" : cat.displayName()) + ")",
+                ? btn(Material.HOPPER, "カテゴリ切替 (" + (cat == null ? "すべて" : cat.displayName()) + ")",
                 NamedTextColor.AQUA, List.of("左クリック: ブキ種カテゴリ切替", "右クリック: ブキ屋へ行く"))
-                : btn(Material.GOLD_INGOT, "ZL " + active.label + "屋で新しいギアを買う",
+                : btn(Material.GOLD_INGOT, active.label + "屋で新しいギアを買う",
                 NamedTextColor.GOLD, List.of("コインで購入したギアをここで着替えられます！")));
 
         player.openInventory(inv);
@@ -478,7 +478,7 @@ public final class SplatoonMenuGui {
                 NamedTextColor.GOLD, List.of(
                         "ブキチケット: " + w.weaponTickets + " 枚",
                         "ウデマエP: " + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p")));
-        inv.setItem(8, btn(Material.BARRIER, "✕ とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        inv.setItem(8, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
 
         // Left Neon Mode Cards (exact colors of Screenshots 3, 4, 5: Green Regular / Orange Anarchy / Purple Private!)
         placeModeCard(inv, 10, PrivateMatchManager.MatchMode.REGULAR, mode == PrivateMatchManager.MatchMode.REGULAR,
@@ -520,13 +520,13 @@ public final class SplatoonMenuGui {
                 actionLabel, mode.color(),
                 List.of("クリックで即座に実行！")));
 
-        // Row 5: Bottom bar matching Screenshots 3, 4, 5 ("B とじる" / "ひとりで" / "フレンドと" / "カスタマイズ")
-        inv.setItem(45, btn(Material.ARROW, "B とじる (Xメニューへ)", NamedTextColor.WHITE, List.of("Xメニューへ戻る")));
+        // Row 5: Bottom bar (とじる / ひとりで / フレンドと / カスタマイズ)
+        inv.setItem(45, btn(Material.ARROW, "もどる (メニューへ)", NamedTextColor.WHITE, List.of("メニューへ戻る")));
         inv.setItem(47, btn(mode != PrivateMatchManager.MatchMode.PRIVATE ? Material.WHITE_CONCRETE : Material.GRAY_CONCRETE,
                 "ひとりで (レギュラー/バンカラ)", NamedTextColor.GREEN, List.of("ソロ・ランダムマッチを選択")));
         inv.setItem(48, btn(mode == PrivateMatchManager.MatchMode.PRIVATE ? Material.MAGENTA_CONCRETE : Material.GRAY_CONCRETE,
                 "フレンドと (プライベートマッチ)", NamedTextColor.LIGHT_PURPLE, List.of("フレンドと一緒にプライベートマッチ！")));
-        inv.setItem(53, btn(Material.NETHER_STAR, "+ カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
+        inv.setItem(53, btn(Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
@@ -614,7 +614,7 @@ public final class SplatoonMenuGui {
         }
 
         // Row 5: Start Button (Host) & Customize
-        inv.setItem(45, btn(Material.NETHER_STAR, "+ カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
+        inv.setItem(45, btn(Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
         inv.setItem(49, isHost
                 ? btn(Material.EMERALD_BLOCK, "▶ プライベートマッチ開始！ (" + room.members.size() + "人)",
                 NamedTextColor.GREEN, List.of("クリックで現在のチーム・ステージで試合開始！", "（1人でもテスト開始可能）"))
@@ -698,7 +698,7 @@ public final class SplatoonMenuGui {
                     List.of("右上の「+ フレンドを追加する」または", "/splatoon friend add <名前> で申請しよう！")));
         }
 
-        inv.setItem(45, btn(Material.ARROW, "B もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
+        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
         if (safePage > 0) inv.setItem(48, btn(Material.YELLOW_STAINED_GLASS_PANE, "◀ 前のページ", NamedTextColor.YELLOW, List.of()));
         if (safePage + 1 < totalPages) inv.setItem(50, btn(Material.YELLOW_STAINED_GLASS_PANE, "次のページ ▶", NamedTextColor.YELLOW, List.of()));
         inv.setItem(53, btn(Material.MAGENTA_CONCRETE, "プライベート部屋を開く", NamedTextColor.LIGHT_PURPLE, List.of("部屋を作成／確認")));
@@ -737,7 +737,7 @@ public final class SplatoonMenuGui {
         if (candidates.isEmpty()) {
             inv.setItem(22, btn(Material.BARRIER, "対象のオンラインプレイヤーがいません", NamedTextColor.GRAY, List.of()));
         }
-        inv.setItem(45, btn(Material.ARROW, "B もどる", NamedTextColor.WHITE, List.of()));
+        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of()));
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
     }

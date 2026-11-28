@@ -101,7 +101,7 @@ public enum SubWeapon {
     public String modelId() { return modelId; }
     public String displayName() { return displayName; }
     public String description() { return description; }
-    public Material icon() { return Material.BRUSH; }
+    public Material icon() { return Material.STICK; }
     public Behavior behavior() { return behavior; }
     public double inkCostMultiplier() { return inkCostMultiplier; }
     public double cooldownMultiplier() { return cooldownMultiplier; }

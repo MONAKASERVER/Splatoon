@@ -244,8 +244,8 @@ public final class ShopGuiManager {
             inv.setItem(i, (i < 9 || i >= 36) ? darkBg : midBg);
         }
 
-        // Row 0: L / Shop Banner / Currency HUD / R
-        inv.setItem(0, button(Material.ARROW, "◀ L: " + kind.prev().shopType() + " へ",
+        // Row 0: Prev Shop / Shop Banner / Currency HUD / Next Shop
+        inv.setItem(0, button(Material.ARROW, "◀ " + kind.prev().shopType() + " へ",
                 kind.prev().accent(), List.of(kind.prev().shopBrand() + " へ移動")));
         inv.setItem(4, button(kind.icon(), kind.shopBrand() + " (" + kind.shopType() + ")",
                 kind.accent(), List.of(
@@ -255,7 +255,7 @@ public final class ShopGuiManager {
                                 : "全 " + GearItem.purchasableInSlot(kind.gearSlot()).size() + " 種 / カタログ Lv." + wallet.catalogLevel,
                         "ページ: " + (safePage + 1) + " / " + totalPages + " (" + totalItems + " 件)")));
         inv.setItem(7, buildWalletCard(wallet, rec, kind, useFont));
-        inv.setItem(8, button(Material.ARROW, "R: " + kind.next().shopType() + " へ ▶",
+        inv.setItem(8, button(Material.ARROW, kind.next().shopType() + " へ ▶",
                 kind.next().accent(), List.of(kind.next().shopBrand() + " へ移動")));
 
         // Rows 1-3: Center Showcase Card + Keeper Speech + Action Button
@@ -263,14 +263,14 @@ public final class ShopGuiManager {
             WeaponType sel = safeSelected >= 0 ? weaponList.get(safeSelected) : null;
             renderWeaponShowcase(inv, player, sel, wallet, playerRank, useFont);
             String catLabel = weaponCat == null ? "全カテゴリ" : weaponCat.displayName();
-            inv.setItem(24, button(Material.HOPPER, "ZL: カテゴリ切替 (" + catLabel + ")",
+            inv.setItem(24, button(Material.HOPPER, "カテゴリ切替 (" + catLabel + ")",
                     NamedTextColor.AQUA, List.of(
                             "左クリック: 次のブキ種カテゴリへ",
                             "右クリック: " + (onlyUnowned ? "すべて表示へ" : "未所持のみ表示へ"))));
         } else {
             GearItem sel = safeSelected >= 0 ? gearList.get(safeSelected) : null;
             renderGearShowcase(inv, player, kind, sel, wallet, useFont);
-            inv.setItem(24, button(Material.HOPPER, "ZL: 絞り込み (" + filter.label() + ")",
+            inv.setItem(24, button(Material.HOPPER, "絞り込み (" + filter.label() + ")",
                     NamedTextColor.AQUA, List.of(
                             "クリックで切替: すべて → 今買える → 未所持 → カタログ限定 → 所持済み",
                             "現在表示中: " + totalItems + " 件")));
@@ -309,7 +309,7 @@ public final class ShopGuiManager {
                 ? button(Material.YELLOW_STAINED_GLASS_PANE, "次の 6 件 ▶", NamedTextColor.YELLOW,
                 List.of("ページ " + (safePage + 2) + " / " + totalPages, "Shift+クリックで 10 ページ進む"))
                 : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
-        inv.setItem(53, button(Material.BARRIER, "B: 広場へ戻る", NamedTextColor.RED, List.of("ショップを閉じます")));
+        inv.setItem(53, button(Material.BARRIER, "広場へ戻る", NamedTextColor.RED, List.of("ショップを閉じます")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.25f);

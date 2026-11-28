@@ -57,6 +57,8 @@ public final class Arena {
     private int maxY;
 
     private final Map<Pos, BlockData> original = new HashMap<>();
+    /** Subset of {@code original} that are horizontal floor surfaces (used for Turf War %; vertical walls don't inflate %). */
+    private final Set<Pos> floorPositions = new java.util.HashSet<>();
     private final Map<Long, Pos> topSurface = new HashMap<>();
     private final Map<Pos, GameTeam> ink = new HashMap<>();
     private final EnumMap<GameTeam, Integer> counts = new EnumMap<>(GameTeam.class);
@@ -178,6 +180,7 @@ public final class Arena {
 
         restorePaintedBlocks();
         original.clear();
+        floorPositions.clear();
         topSurface.clear();
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
@@ -285,11 +288,14 @@ public final class Arena {
                 }
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
                 original.put(pos, block.getBlockData());
-                Pos prev = topSurface.get(colKey(bp.x(), bp.z()));
-                if (prev == null || bp.y() >= prev.y()) {
-                    topSurface.put(colKey(bp.x(), bp.z()), pos);
+                if (!block.getRelative(0, 1, 0).getType().isSolid()) {
+                    floorPositions.add(pos);
+                    Pos prev = topSurface.get(colKey(bp.x(), bp.z()));
+                    if (prev == null || bp.y() >= prev.y()) {
+                        topSurface.put(colKey(bp.x(), bp.z()), pos);
+                    }
+                    histogram.merge(bp.y(), 1, Integer::sum);
                 }
-                histogram.merge(bp.y(), 1, Integer::sum);
             }
         } else {
             int midY = (minY + maxY) / 2;
@@ -309,13 +315,15 @@ public final class Arena {
                         if (!type.isSolid()) {
                             continue;
                         }
-                        if (block.getRelative(0, 1, 0).getType().isSolid()) {
-                            continue;
-                        }
                         if (target.isUnpaintableBlock(x, y, z)) {
                             continue;
                         }
                         if (isNeverPaintable(type)) {
+                            continue;
+                        }
+                        boolean topExposed = !block.getRelative(0, 1, 0).getType().isSolid();
+                        boolean sideExposed = !topExposed && isSideExposed(block);
+                        if (!topExposed && !sideExposed) {
                             continue;
                         }
                         boolean forced = target.isPaintableBlock(x, y, z);
@@ -324,11 +332,14 @@ public final class Arena {
                         }
                         Pos pos = new Pos(x, y, z);
                         original.put(pos, block.getBlockData());
-                        Pos prev = topSurface.get(colKey(x, z));
-                        if (prev == null || y >= prev.y()) {
-                            topSurface.put(colKey(x, z), pos);
+                        if (topExposed) {
+                            floorPositions.add(pos);
+                            Pos prev = topSurface.get(colKey(x, z));
+                            if (prev == null || y >= prev.y()) {
+                                topSurface.put(colKey(x, z), pos);
+                            }
+                            histogram.merge(y, 1, Integer::sum);
                         }
-                        histogram.merge(y, 1, Integer::sum);
                     }
                 }
             }
@@ -347,11 +358,14 @@ public final class Arena {
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
                 if (!original.containsKey(pos)) {
                     original.put(pos, block.getBlockData());
-                    Pos prev = topSurface.get(colKey(bp.x(), bp.z()));
-                    if (prev == null || bp.y() >= prev.y()) {
-                        topSurface.put(colKey(bp.x(), bp.z()), pos);
+                    if (!block.getRelative(0, 1, 0).getType().isSolid()) {
+                        floorPositions.add(pos);
+                        Pos prev = topSurface.get(colKey(bp.x(), bp.z()));
+                        if (prev == null || bp.y() >= prev.y()) {
+                            topSurface.put(colKey(bp.x(), bp.z()), pos);
+                        }
+                        histogram.merge(bp.y(), 1, Integer::sum);
                     }
-                    histogram.merge(bp.y(), 1, Integer::sum);
                 }
             }
         }
@@ -365,6 +379,14 @@ public final class Arena {
             }
         }
         return bestY;
+    }
+
+    /** True if at least one horizontal face (N/S/E/W) is exposed to non-solid air/passable space (climbable vertical wall). */
+    private static boolean isSideExposed(Block block) {
+        return !block.getRelative(1, 0, 0).getType().isSolid()
+                || !block.getRelative(-1, 0, 0).getType().isSolid()
+                || !block.getRelative(0, 0, 1).getType().isSolid()
+                || !block.getRelative(0, 0, -1).getType().isSolid();
     }
 
     /** Blocks that are never paintable by default (invisible boundaries, light blocks, bedrock). */
@@ -517,6 +539,7 @@ public final class Arena {
         maxY = floorY + settings.clearHeight;
 
         original.clear();
+        floorPositions.clear();
         topSurface.clear();
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
@@ -685,17 +708,26 @@ public final class Arena {
             markNonPaintable(centerX - 8, floorY, centerZ + dz);
         }
 
-        // Cover pillars.
+        // Cover pillars (paintable vertical walls so players can ink & climb them!).
         for (int sx : new int[]{-6, 6, -14, 14}) {
             for (int sz : new int[]{-6, 6, -14, 14}) {
                 int x = centerX + sx;
                 int z = centerZ + sz;
                 for (int y = floorY + 1; y <= floorY + 2; y++) {
-                    put(x, y, z, Material.WHITE_CONCRETE, false);
+                    putWall(x, y, z, Material.WHITE_CONCRETE);
                 }
                 markNonPaintable(x, floorY, z);
             }
         }
+    }
+
+    /** Places a vertical wall block that can be inked and climbed without inflating horizontal Turf War %. */
+    private void putWall(int x, int y, int z, Material material) {
+        Block block = world.getBlockAt(x, y, z);
+        block.setType(material, false);
+        Pos pos = new Pos(x, y, z);
+        original.put(pos, block.getBlockData());
+        floorPositions.remove(pos);
     }
 
     private void put(int x, int y, int z, Material material, boolean paintable) {
@@ -705,12 +737,14 @@ public final class Arena {
         long ck = colKey(x, z);
         if (paintable) {
             original.put(pos, block.getBlockData());
+            floorPositions.add(pos);
             Pos prev = topSurface.get(ck);
             if (prev == null || y >= prev.y()) {
                 topSurface.put(ck, pos);
             }
         } else {
             original.remove(pos);
+            floorPositions.remove(pos);
             if (pos.equals(topSurface.get(ck))) {
                 topSurface.remove(ck);
             }
@@ -724,6 +758,7 @@ public final class Arena {
     private void markNonPaintable(int x, int y, int z) {
         Pos pos = new Pos(x, y, z);
         original.remove(pos);
+        floorPositions.remove(pos);
         long ck = colKey(x, z);
         if (pos.equals(topSurface.get(ck))) {
             topSurface.remove(ck);
@@ -764,10 +799,12 @@ public final class Arena {
                     if (previous == team) {
                         continue;
                     }
-                    if (previous != null) {
-                        counts.merge(previous, -1, Integer::sum);
+                    if (floorPositions.contains(pos)) {
+                        if (previous != null) {
+                            counts.merge(previous, -1, Integer::sum);
+                        }
+                        counts.merge(team, 1, Integer::sum);
                     }
-                    counts.merge(team, 1, Integer::sum);
                     ink.put(pos, team);
                     liveBlock.setBlockData(team.inkBlockFor(originalData), false);
                     changed++;
@@ -792,10 +829,12 @@ public final class Arena {
                         continue;
                     }
                     GameTeam previous = ink.put(pos, team);
-                    if (previous != null) {
-                        counts.merge(previous, -1, Integer::sum);
+                    if (floorPositions.contains(pos)) {
+                        if (previous != null) {
+                            counts.merge(previous, -1, Integer::sum);
+                        }
+                        counts.merge(team, 1, Integer::sum);
                     }
-                    counts.merge(team, 1, Integer::sum);
                     strayBlock.setBlockData(team.inkBlockFor(strayOrig), false);
                     changed++;
                 }
@@ -831,10 +870,11 @@ public final class Arena {
     }
 
     public double percent(GameTeam team) {
-        if (original.isEmpty()) {
+        int denom = floorPositions.isEmpty() ? original.size() : floorPositions.size();
+        if (denom <= 0) {
             return 0.0;
         }
-        return counts.getOrDefault(team, 0) * 100.0 / original.size();
+        return counts.getOrDefault(team, 0) * 100.0 / denom;
     }
 
     public int paintedCount(GameTeam team) {
@@ -888,6 +928,7 @@ public final class Arena {
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
         original.clear();
+        floorPositions.clear();
         topSurface.clear();
         int detectedFloor = scanPaintableSurface(stage);
         if (stage.floorY() == null && detectedFloor != Integer.MIN_VALUE) {
