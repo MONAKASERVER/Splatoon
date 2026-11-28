@@ -391,7 +391,11 @@ Citizens が入っている場合、ハブに NPC を置けます。管理者が
 | `/splatoon leave` | 待機 / 試合から退出する | `splatoon.play` |
 | `/splatoon status` | 試合・待機状況を表示 | `splatoon.play` |
 | `/splatoon item` | 参加用コンパスと装備メニューを取得 | `splatoon.play` |
-| `/splatoon menu [chest]` | メインメニュー（Java: Dialog API / Bedrock: フォーム。`chest` で従来チェスト GUI） | `splatoon.play` |
+| `/splatoon menu [dialog\|chest]` | 本家スプラトゥーン3風 Xメニュー（マップ / ステージ情報 / プレイヤー情報 / オプション）を開く | `splatoon.play` |
+| `/splatoon customize` / `/splatoon loadout` | 本家風カスタマイズ画面（所持ブキ・アタマ・フク・クツ・マイコーデ 3 セット）を開く | `splatoon.play` |
+| `/splatoon match` | 本家風ロビーマッチ選択画面（レギュラー / バンカラ / プライベートマッチ）を開く | `splatoon.play` |
+| `/splatoon friend [add\|accept\|deny\|remove\|list]` | フレンド一覧・申請承認・合流 GUI を開く（引数指定でコマンド操作も可） | `splatoon.play` |
+| `/splatoon private [create\|join\|invite\|team\|stage\|color\|pass\|start\|leave\|list]` | プライベートマッチ部屋の作成・招待・ステージ/色/チーム設定・試合開始 | `splatoon.play` |
 | `/splatoon ui [メニューID]` | `plugins/Splatoon/ui/custom_menus.json` の共通 JSON メニューを開く（省略時は一覧表示） | `splatoon.play` |
 | `/splatoon loadout` | 装備メニュー（武器・ギア・3 セット）を開く | `splatoon.play` |
 | `/splatoon weapon [search\|武器ID]` | 武器検索・カテゴリ選択 UI を開く / ID 指定で直接装備 | `splatoon.play` |

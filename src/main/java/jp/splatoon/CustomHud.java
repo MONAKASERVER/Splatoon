@@ -87,7 +87,7 @@ public final class CustomHud {
                 .append(Component.text(" " + ability.displayName(), ability.color()).font(DEFAULT_FONT));
     }
 
-    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, Rank, and Catalog Level. */
+    /** Persistent Splatoon 3 Top-Right Style Hub/Lobby HUD: Coins / Tickets | Rank / Udemae / Catalog Lv. */
     public static Component hubWalletBar(EconomyManager.Wallet wallet, RankManager.Record rec, boolean useCustomFont) {
         String coinsFmt = String.format(java.util.Locale.ROOT, "%07d", Math.min(9_999_999L, Math.max(0L, wallet.coins)));
         String ticketsFmt = String.format(java.util.Locale.ROOT, "%03d", Math.min(999, Math.max(0, wallet.weaponTickets)));
@@ -95,13 +95,15 @@ public final class CustomHud {
                 .append(coinIcon(useCustomFont))
                 .append(Component.text(" " + coinsFmt + "G  ", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT))
                 .append(ticketIcon(useCustomFont))
-                .append(Component.text(" " + ticketsFmt + "枚", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT));
+                .append(Component.text(" " + ticketsFmt + " ", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT));
         if (rec != null) {
-            bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
-                    .append(Component.text("ランク " + rec.rankLabel(), NamedTextColor.GREEN).font(DEFAULT_FONT));
+            bar = bar.append(Component.text(" | ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                    .append(Component.text("ランク " + rec.rankLabel() + " ", NamedTextColor.GREEN, TextDecoration.BOLD).font(DEFAULT_FONT))
+                    .append(udemaeIcon(rec.udemae, useCustomFont))
+                    .append(Component.text(rec.udemae.displayName(), rec.udemae.color(), TextDecoration.BOLD).font(DEFAULT_FONT));
         }
-        bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
-                .append(Component.text("カタログ Lv." + wallet.catalogLevel, NamedTextColor.LIGHT_PURPLE).font(DEFAULT_FONT));
+        bar = bar.append(Component.text(" | ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                .append(Component.text("カタログ Lv." + wallet.catalogLevel, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).font(DEFAULT_FONT));
         return bar;
     }
 

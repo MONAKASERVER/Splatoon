@@ -371,6 +371,8 @@ public final class RankManager {
 
         Map<UUID, List<Award>> awardsByPlayer = computeAwards(match.sessions());
 
+        boolean applyUdemae = match.matchMode() == PrivateMatchManager.MatchMode.ANARCHY
+                || (match.matchMode() == PrivateMatchManager.MatchMode.REGULAR && settings.rankUdemaeInTurfWar);
         for (PlayerSession session : match.sessions().values()) {
             MatchOutcome outcome;
             if (draw) {
@@ -381,7 +383,7 @@ public final class RankManager {
                 outcome = MatchOutcome.LOSS;
             }
             List<Award> awards = awardsByPlayer.getOrDefault(session.uuid, List.of());
-            applyMatchResult(session, outcome, awards);
+            applyMatchResult(session, outcome, awards, applyUdemae);
         }
         save();
     }
@@ -428,7 +430,8 @@ public final class RankManager {
         return result;
     }
 
-    private void applyMatchResult(PlayerSession session, MatchOutcome outcome, List<Award> awards) {
+    private void applyMatchResult(PlayerSession session, MatchOutcome outcome,
+                                  List<Award> awards, boolean applyUdemae) {
         Record rec = record(session.player);
         rec.totalKills += session.kills;
         rec.totalDeaths += session.deaths;
@@ -479,7 +482,7 @@ public final class RankManager {
         boolean promoFailed = false;
         boolean enteredPromo = false;
 
-        if (settings.rankUdemaeInTurfWar) {
+        if (applyUdemae) {
             if (rec.inPromotion) {
                 if (outcome == MatchOutcome.WIN) {
                     rec.promoWins++;

@@ -20,6 +20,7 @@ public final class GameManager {
     private final Arena arena;
 
     private final LinkedHashMap<UUID, GameTeam> queue = new LinkedHashMap<>();
+    private PrivateMatchManager.MatchMode queueMode = PrivateMatchManager.MatchMode.REGULAR;
     private Match active;
     private int queueCountdownSeconds = -1;
     private int queueTicker;
@@ -125,13 +126,21 @@ public final class GameManager {
         }
     }
 
+    public PrivateMatchManager.MatchMode queueMode() {
+        return queueMode;
+    }
+
     public void join(Player player) {
+        join(player, PrivateMatchManager.MatchMode.REGULAR);
+    }
+
+    public void join(Player player, PrivateMatchManager.MatchMode mode) {
         if (!player.hasPermission("splatoon.play")) {
             player.sendMessage(Text.error("ミニゲームに参加する権限がありません。"));
             return;
         }
         if (active != null) {
-            player.sendMessage(Text.error("試合中です。終了後にもう一度 /splatoon join してください。"));
+            player.sendMessage(Text.error("試合中です。終了後にもう一度参加してください。"));
             return;
         }
         if (queue.containsKey(player.getUniqueId())) {
@@ -146,6 +155,9 @@ public final class GameManager {
             player.sendMessage(Text.error("アリーナの準備に失敗しました。管理者に連絡してください。"));
             return;
         }
+        if (queue.isEmpty() && mode != null && mode != PrivateMatchManager.MatchMode.PRIVATE) {
+            queueMode = mode;
+        }
 
         GameTeam team = pickTeam();
         if (team == null) {
@@ -153,7 +165,7 @@ public final class GameManager {
             return;
         }
         queue.put(player.getUniqueId(), team);
-        player.sendMessage(Text.success("スプラトゥーンに参加しました！ チーム: ")
+        player.sendMessage(Text.success("【" + queueMode.displayName() + "】に参加しました！ チーム: ")
                 .append(team.display())
                 .append(Component.text(" (" + queue.size() + "/" + settings.maxPlayers + ")", NamedTextColor.GRAY)));
         if (queue.size() < settings.minPlayers) {
@@ -212,11 +224,13 @@ public final class GameManager {
         balanceTeams();
 
         Map<UUID, GameTeam> participants = new LinkedHashMap<>(queue);
+        PrivateMatchManager.MatchMode mode = queueMode;
         queue.clear();
+        queueMode = PrivateMatchManager.MatchMode.REGULAR;
         queueCountdownSeconds = -1;
         queueTicker = 0;
 
-        Match match = new Match(plugin, arena, settings, participants);
+        Match match = new Match(plugin, arena, settings, participants, mode, null);
         if (match.sessions().isEmpty()) {
             if (sender != null) {
                 sender.sendMessage(Text.error("オンラインの参加者がいません。"));
@@ -228,6 +242,34 @@ public final class GameManager {
         if (sender != null) {
             sender.sendMessage(Text.success("試合を開始しました。"));
         }
+    }
+
+    /** Launches an explicit Private Match with custom stage, teams, and ink palette. */
+    public boolean startPrivateMatch(Player host, Map<UUID, GameTeam> participants,
+                                     String stageName, String paletteSpec) {
+        if (active != null) {
+            host.sendMessage(Text.error("現在別の試合が進行中です。終了後に開始してください。"));
+            return false;
+        }
+        if (stageName != null && !stageName.isBlank() && plugin.stages().has(stageName)) {
+            if (!stageName.equalsIgnoreCase(plugin.stages().selectedName())) {
+                plugin.stages().select(stageName);
+                arena.rebuild();
+            }
+        }
+        if (!arena.ensureBuilt()) {
+            host.sendMessage(Text.error("ステージの準備に失敗しました。管理者に確認してください。"));
+            return false;
+        }
+        Match match = new Match(plugin, arena, settings, participants,
+                PrivateMatchManager.MatchMode.PRIVATE, paletteSpec);
+        if (match.sessions().isEmpty()) {
+            host.sendMessage(Text.error("オンラインの参加者がいません。"));
+            return false;
+        }
+        active = match;
+        match.start();
+        return true;
     }
 
     public void stop(CommandSender sender) {

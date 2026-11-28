@@ -130,22 +130,32 @@ public final class Match {
     private final Scoreboard board;
     private final Objective sidebar;
     private final InkPalette palette;
+    private final PrivateMatchManager.MatchMode matchMode;
     private BossBar bossBar;
 
     public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants) {
+        this(plugin, arena, settings, participants, PrivateMatchManager.MatchMode.REGULAR, null);
+    }
+
+    public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants,
+                 PrivateMatchManager.MatchMode matchMode, String paletteOverride) {
         this.plugin = plugin;
         this.arena = arena;
         this.settings = settings;
+        this.matchMode = matchMode == null ? PrivateMatchManager.MatchMode.REGULAR : matchMode;
         this.durationTicks = settings.durationSeconds * 20;
 
-        String stageColorSpec = arena.stage() != null ? arena.stage().inkColorSpec() : null;
-        InkColor[] resolvedColors = Stage.resolveInkColors(stageColorSpec, settings.inkPalette);
+        String stageColorSpec = (paletteOverride != null && !paletteOverride.isBlank() && !"random".equalsIgnoreCase(paletteOverride))
+                ? paletteOverride
+                : (arena.stage() != null ? arena.stage().inkColorSpec() : null);
+        String fallbackSpec = (paletteOverride != null && !paletteOverride.isBlank()) ? paletteOverride : settings.inkPalette;
+        InkColor[] resolvedColors = Stage.resolveInkColors(stageColorSpec, fallbackSpec);
         GameTeam.setActiveColors(resolvedColors[0], resolvedColors[1]);
         this.palette = GameTeam.activePalette();
 
         this.board = Bukkit.getScoreboardManager().getNewScoreboard();
         this.sidebar = board.registerNewObjective("splatoon", Criteria.DUMMY,
-                Component.text("スプラトゥーン", NamedTextColor.AQUA, TextDecoration.BOLD));
+                Component.text(this.matchMode.displayName(), this.matchMode.color(), TextDecoration.BOLD));
         this.sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
         this.sidebar.numberFormat(NumberFormat.blank());
 
@@ -618,6 +628,10 @@ public final class Match {
 
     public InkPalette palette() {
         return palette;
+    }
+
+    public PrivateMatchManager.MatchMode matchMode() {
+        return matchMode;
     }
 
     public void updateActionBars() {

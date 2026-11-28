@@ -292,18 +292,20 @@ public final class GameListener implements Listener {
                     && item.getItemMeta().getPersistentDataContainer()
                     .has(plugin.hubItemKey(), PersistentDataType.BYTE)) {
                 event.setCancelled(true);
-                plugin.games().join(player);
+                if (plugin.games().isPlaying(player)) {
+                    player.sendMessage(Text.error("試合中はマッチ選択を開けません。"));
+                } else {
+                    plugin.menuGui().openLobbyMatch(player, PrivateMatchManager.MatchMode.REGULAR);
+                }
                 return;
             }
             if (item.getItemMeta().getPersistentDataContainer()
                     .has(plugin.loadoutItemKey(), PersistentDataType.BYTE)) {
                 event.setCancelled(true);
                 if (plugin.games().isPlaying(player)) {
-                    player.sendMessage(Text.error("試合中は装備を変更できません。"));
-                } else if (plugin.settings().uiNativeUiDefault) {
-                    plugin.ui().openMainMenu(player);
+                    player.sendMessage(Text.error("試合中はメニューを開けません。"));
                 } else {
-                    plugin.loadouts().openMain(player);
+                    plugin.menuGui().openXMenu(player);
                 }
             }
         }
@@ -533,6 +535,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         plugin.games().handleQuit(event.getPlayer());
+        plugin.privateMatches().handleQuit(event.getPlayer());
         plugin.paintWand().handleQuit(event.getPlayer());
         plugin.lobby().handleQuit(event.getPlayer());
         plugin.plaza().exitSquid(event.getPlayer());
@@ -558,6 +561,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        plugin.friends().updateName(player);
         plugin.plaza().normalizeOnJoin(player);
         if (plugin.arena().isBuilt() && plugin.arena().contains(player.getLocation())
                 && !plugin.games().isPlaying(player)) {
@@ -593,6 +597,14 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof SplatoonMenuGui.MenuHolder holder) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player
+                    && event.getClickedInventory() == event.getView().getTopInventory()) {
+                plugin.menuGui().handleClick(player, holder, event);
+            }
+            return;
+        }
         if (event.getView().getTopInventory().getHolder() instanceof ShopGuiManager.ShopHolder holder) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player
@@ -624,6 +636,10 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof SplatoonMenuGui.MenuHolder) {
+            event.setCancelled(true);
+            return;
+        }
         if (event.getView().getTopInventory().getHolder() instanceof ShopGuiManager.ShopHolder) {
             event.setCancelled(true);
             return;

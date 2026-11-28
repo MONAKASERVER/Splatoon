@@ -60,9 +60,9 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
                 plugin.giveHubItem(player);
-                sender.sendMessage(Text.success("参加用コンパスと装備メニューを渡しました。"));
+                sender.sendMessage(Text.success("マッチ選択コンパスと「メニュー」アイテムを渡しました。"));
             }
-            case "loadout", "gear" -> {
+            case "loadout", "gear", "customize" -> {
                 if (!(sender instanceof Player player)) {
                     sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
                     return true;
@@ -71,20 +71,32 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(Text.error("試合中は装備を変更できません。"));
                     return true;
                 }
-                plugin.loadouts().openMain(player);
+                SplatoonMenuGui.CustomizeTab ctab = sub.equals("gear")
+                        ? SplatoonMenuGui.CustomizeTab.HEAD : SplatoonMenuGui.CustomizeTab.WEAPON;
+                plugin.menuGui().openCustomize(player, ctab, null, 0);
             }
             case "menu", "panel" -> {
                 if (!(sender instanceof Player player)) {
                     sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
                     return true;
                 }
-                boolean forceChest = args.length >= 2 && args[1].equalsIgnoreCase("chest");
-                if (forceChest || !plugin.settings().uiNativeUiDefault) {
+                if (args.length >= 2 && args[1].equalsIgnoreCase("dialog")) {
+                    plugin.ui().openMainMenu(player);
+                } else if (args.length >= 2 && args[1].equalsIgnoreCase("chest")) {
                     plugin.panels().openMain(player);
                 } else {
-                    plugin.ui().openMainMenu(player);
+                    plugin.menuGui().openXMenu(player);
                 }
             }
+            case "match", "battles" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                plugin.menuGui().openLobbyMatch(player, PrivateMatchManager.MatchMode.REGULAR);
+            }
+            case "friend", "friends" -> friend(sender, args);
+            case "private", "pb", "privatematch" -> privateMatch(sender, args);
             case "admin" -> {
                 if (!requireAdmin(sender)) {
                     return true;
@@ -1349,9 +1361,13 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(Component.text("/splatoon status", NamedTextColor.YELLOW)
                 .append(Component.text(" - 状況確認", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon item", NamedTextColor.YELLOW)
-                .append(Component.text(" - 参加用コンパスと装備メニューを取得", NamedTextColor.WHITE)));
-        sender.sendMessage(Component.text("/splatoon menu|panel [chest]", NamedTextColor.YELLOW)
-                .append(Component.text(" - ネイティブ UI（Java Dialog / Bedrock Form）メニューを開く", NamedTextColor.WHITE)));
+                .append(Component.text(" - マッチ選択コンパスと「メニュー」を取得", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon menu|customize|match", NamedTextColor.YELLOW)
+                .append(Component.text(" - 本家風Xメニュー / カスタマイズ / ロビーマッチ選択を開く", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon friend [add|accept|deny|remove|list]", NamedTextColor.YELLOW)
+                .append(Component.text(" - フレンド登録・承認・合流GUIを開く", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon private [create|join|invite|team|stage|color|start|leave]", NamedTextColor.YELLOW)
+                .append(Component.text(" - プライベートマッチ部屋の作成・招待・チーム＆ステージ設定", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon ui [メニューID]", NamedTextColor.YELLOW)
                 .append(Component.text(" - 共通 JSON カスタムメニューを開く (ui/custom_menus.json)", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon loadout|weapon|gear", NamedTextColor.YELLOW)
@@ -2342,6 +2358,222 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Friends & Private Match Commands
+    // ------------------------------------------------------------------
+
+    private void friend(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("フレンド機能はプレイヤーのみ使用できます。"));
+            return;
+        }
+        if (args.length < 2) {
+            plugin.menuGui().openFriends(player, 0);
+            return;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        FriendManager fm = plugin.friends();
+        switch (op) {
+            case "add", "request" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon friend add <プレイヤー名>"));
+                    return;
+                }
+                Player target = org.bukkit.Bukkit.getPlayerExact(args[2]);
+                if (target == null || !target.isOnline()) {
+                    sender.sendMessage(Text.error("オンラインのプレイヤーが見つかりません: " + args[2]));
+                    return;
+                }
+                fm.sendRequest(player, target);
+            }
+            case "accept", "ok" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon friend accept <プレイヤー名>"));
+                    return;
+                }
+                java.util.UUID from = fm.findKnownUuid(args[2]);
+                if (from == null) {
+                    sender.sendMessage(Text.error("プレイヤーが見つかりません: " + args[2]));
+                    return;
+                }
+                fm.acceptRequest(player, from);
+            }
+            case "deny", "reject" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon friend deny <プレイヤー名>"));
+                    return;
+                }
+                java.util.UUID from = fm.findKnownUuid(args[2]);
+                if (from == null) {
+                    sender.sendMessage(Text.error("プレイヤーが見つかりません: " + args[2]));
+                    return;
+                }
+                fm.denyRequest(player, from);
+            }
+            case "remove", "del", "delete" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon friend remove <プレイヤー名>"));
+                    return;
+                }
+                java.util.UUID target = fm.findKnownUuid(args[2]);
+                if (target == null) {
+                    sender.sendMessage(Text.error("プレイヤーが見つかりません: " + args[2]));
+                    return;
+                }
+                fm.removeFriend(player, target);
+            }
+            case "list" -> {
+                var list = fm.friendsOf(player.getUniqueId());
+                var inc = fm.incomingOf(player.getUniqueId());
+                sender.sendMessage(Component.text("===== フレンド一覧 (" + list.size() + "人 / 申請 " + inc.size() + "件) =====",
+                        NamedTextColor.AQUA, TextDecoration.BOLD));
+                for (java.util.UUID u : inc) {
+                    sender.sendMessage(Component.text("  ★ [申請] " + fm.knownName(u)
+                            + " (/splatoon friend accept " + fm.knownName(u) + ")", NamedTextColor.YELLOW));
+                }
+                for (java.util.UUID u : list) {
+                    String act = fm.activityLabel(u);
+                    sender.sendMessage(Component.text("  " + (act.equals("オフライン") ? "○ " : "● ")
+                            + fm.knownName(u) + " [" + act + "]",
+                            act.equals("オフライン") ? NamedTextColor.GRAY : NamedTextColor.GREEN));
+                }
+            }
+            default -> {
+                sender.sendMessage(Text.info("使い方: /splatoon friend [add|accept|deny|remove|list] <プレイヤー名>"));
+                sender.sendMessage(Text.info("引数なしでフレンド管理GUIを開きます。"));
+            }
+        }
+    }
+
+    private void privateMatch(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プライベートマッチはプレイヤーのみ使用できます。"));
+            return;
+        }
+        PrivateMatchManager pm = plugin.privateMatches();
+        if (args.length < 2) {
+            if (pm.roomOf(player.getUniqueId()) != null) {
+                plugin.menuGui().openPrivateRoom(player);
+            } else {
+                plugin.menuGui().openLobbyMatch(player, PrivateMatchManager.MatchMode.PRIVATE);
+            }
+            return;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        switch (op) {
+            case "create", "open" -> {
+                if (pm.createRoom(player) != null) {
+                    plugin.menuGui().openPrivateRoom(player);
+                }
+            }
+            case "join" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon private join <ホスト名> [パスワード]"));
+                    return;
+                }
+                PrivateMatchManager.Room r = pm.roomByHostName(args[2]);
+                if (r == null) {
+                    sender.sendMessage(Text.error("ホスト '" + args[2] + "' のプライベート部屋は見つかりません。"));
+                    return;
+                }
+                String pass = args.length >= 4 ? args[3] : "";
+                if (pm.joinRoom(player, r, pass)) {
+                    plugin.menuGui().openPrivateRoom(player);
+                }
+            }
+            case "invite" -> {
+                if (args.length < 3) {
+                    plugin.menuGui().openPlayerPicker(player, true);
+                    return;
+                }
+                Player target = org.bukkit.Bukkit.getPlayerExact(args[2]);
+                if (target == null || !target.isOnline()) {
+                    sender.sendMessage(Text.error("オンラインのプレイヤーが見つかりません: " + args[2]));
+                    return;
+                }
+                pm.invite(player, target);
+            }
+            case "leave", "quit" -> pm.leaveRoom(player);
+            case "start" -> pm.startRoomMatch(player);
+            case "team" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon private team <alpha|bravo|auto>"));
+                    return;
+                }
+                String t = args[2].toLowerCase(Locale.ROOT);
+                GameTeam gt = switch (t) {
+                    case "alpha", "orange", "a", "1" -> GameTeam.ORANGE;
+                    case "bravo", "blue", "b", "2" -> GameTeam.BLUE;
+                    default -> null;
+                };
+                pm.setTeam(player, gt);
+            }
+            case "stage" -> {
+                PrivateMatchManager.Room r = pm.roomOf(player.getUniqueId());
+                if (r == null || !r.isHost(player.getUniqueId())) {
+                    sender.sendMessage(Text.error("部屋のホストのみステージを変更できます。"));
+                    return;
+                }
+                if (args.length < 3) {
+                    pm.cycleStage(player);
+                } else if (plugin.stages().has(args[2])) {
+                    r.stageName = args[2];
+                    pm.broadcastRoom(r, Text.info("ステージ変更: " + r.stageName));
+                } else {
+                    sender.sendMessage(Text.error("ステージ '" + args[2] + "' は見つかりません。"));
+                }
+            }
+            case "color", "palette" -> {
+                PrivateMatchManager.Room r = pm.roomOf(player.getUniqueId());
+                if (r == null || !r.isHost(player.getUniqueId())) {
+                    sender.sendMessage(Text.error("部屋のホストのみインクカラーを変更できます。"));
+                    return;
+                }
+                if (args.length < 3) {
+                    pm.cyclePalette(player);
+                } else if (args[2].equalsIgnoreCase("random")) {
+                    r.inkPalette = "random";
+                    pm.broadcastRoom(r, Text.info("インクカラー変更: ランダム"));
+                } else {
+                    InkPalette pal = InkPalette.byId(args[2]);
+                    if (pal == null) {
+                        sender.sendMessage(Text.error("パレット '" + args[2] + "' は見つかりません。"));
+                        return;
+                    }
+                    r.inkPalette = pal.id();
+                    pm.broadcastRoom(r, Text.info("インクカラー変更: " + pal.displayName()));
+                }
+            }
+            case "pass", "password" -> {
+                PrivateMatchManager.Room r = pm.roomOf(player.getUniqueId());
+                if (r == null || !r.isHost(player.getUniqueId())) {
+                    sender.sendMessage(Text.error("部屋のホストのみパスワードを設定できます。"));
+                    return;
+                }
+                if (args.length < 3 || args[2].equalsIgnoreCase("off") || args[2].equalsIgnoreCase("clear")) {
+                    r.passcode = "";
+                    sender.sendMessage(Text.success("プライベート部屋のパスワードを解除しました。"));
+                } else {
+                    r.passcode = args[2];
+                    sender.sendMessage(Text.success("プライベート部屋のパスワードを「" + r.passcode + "」に設定しました。"));
+                }
+            }
+            case "list" -> {
+                var rooms = pm.rooms();
+                sender.sendMessage(Component.text("===== プライベートマッチ部屋一覧 (" + rooms.size() + "部屋) =====",
+                        NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+                for (PrivateMatchManager.Room r : rooms) {
+                    sender.sendMessage(Text.info("  ホスト: " + r.hostName + " (" + r.members.size() + "/" + r.maxPlayers + "人) "
+                            + (r.friendsOnly ? "[フレンド限定]" : "[公開]")
+                            + (r.passcode.isEmpty() ? "" : " [鍵あり]")));
+                }
+            }
+            default -> {
+                sender.sendMessage(Text.info("使い方: /splatoon private [create|join|invite|team|stage|color|pass|start|leave|list]"));
+            }
+        }
+    }
+
     private boolean requireAdmin(CommandSender sender) {
         if (!sender.hasPermission("splatoon.admin")) {
             sender.sendMessage(Text.error("このコマンドには splatoon.admin 権限が必要です。"));
@@ -2354,12 +2586,52 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(List.of("join", "leave", "status", "item",
-                    "menu", "panel", "ui", "shop", "balance", "hud", "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
+                    "menu", "customize", "match", "friend", "private", "panel", "ui", "shop", "balance", "hud",
+                    "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
                 options.addAll(List.of("admin", "start", "stop", "setlobby", "arena", "stage",
                         "wand", "lobbywand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
             }
             return filter(options, args[0]);
+        }
+        if (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("friends")) {
+            if (args.length == 2) {
+                return filter(List.of("add", "accept", "deny", "remove", "list"), args[1]);
+            }
+            if (args.length == 3) {
+                List<String> names = new ArrayList<>();
+                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) names.add(p.getName());
+                return filter(names, args[2]);
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("private") || args[0].equalsIgnoreCase("pb")
+                || args[0].equalsIgnoreCase("privatematch")) {
+            if (args.length == 2) {
+                return filter(List.of("create", "join", "invite", "team", "stage", "color", "pass", "start", "leave", "list"), args[1]);
+            }
+            if (args.length == 3) {
+                String a1 = args[1].toLowerCase(Locale.ROOT);
+                if (a1.equals("join")) {
+                    List<String> hosts = new ArrayList<>();
+                    for (PrivateMatchManager.Room r : plugin.privateMatches().rooms()) hosts.add(r.hostName);
+                    return filter(hosts, args[2]);
+                }
+                if (a1.equals("invite")) {
+                    List<String> names = new ArrayList<>();
+                    for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) names.add(p.getName());
+                    return filter(names, args[2]);
+                }
+                if (a1.equals("team")) return filter(List.of("alpha", "bravo", "auto"), args[2]);
+                if (a1.equals("stage")) return filter(new ArrayList<>(plugin.stages().stages().keySet()), args[2]);
+                if (a1.equals("color") || a1.equals("palette")) {
+                    List<String> cols = new ArrayList<>();
+                    cols.add("random");
+                    for (InkPalette p : InkPalette.values()) cols.add(p.id());
+                    return filter(cols, args[2]);
+                }
+            }
+            return List.of();
         }
         if (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("store")) {
             if (args.length == 2) {

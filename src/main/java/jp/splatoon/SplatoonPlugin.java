@@ -38,6 +38,9 @@ public final class SplatoonPlugin extends JavaPlugin {
     private DeathZoneManager deathZones;
     private EconomyManager economy;
     private ShopGuiManager shops;
+    private FriendManager friends;
+    private PrivateMatchManager privateMatches;
+    private SplatoonMenuGui menuGui;
     private NpcManager npcs;
     private NamespacedKey hubItemKey;
     private NamespacedKey loadoutItemKey;
@@ -90,6 +93,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         deathZones = new DeathZoneManager(this);
         economy = new EconomyManager(this, settings);
         shops = new ShopGuiManager(this);
+        friends = new FriendManager(this);
+        privateMatches = new PrivateMatchManager(this);
+        menuGui = new SplatoonMenuGui(this);
 
         if (Bukkit.getPluginManager().isPluginEnabled("Citizens")) {
             npcs = new CitizensNpcManager(this);
@@ -172,6 +178,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (economy != null) {
             economy.save();
+        }
+        if (friends != null) {
+            friends.save();
         }
     }
 
@@ -256,12 +265,12 @@ public final class SplatoonPlugin extends JavaPlugin {
     private ItemStack createJoinItem() {
         ItemStack item = new ItemStack(org.bukkit.Material.COMPASS);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text("スプラトゥーン", NamedTextColor.AQUA, TextDecoration.BOLD)
+        meta.displayName(Component.text("マッチ選択 (ロビー)", NamedTextColor.AQUA, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.lore(List.of(
-                Component.text("右クリックでターフウォーに参加", NamedTextColor.GRAY)
+                Component.text("右クリックでマッチ選択画面を開く", NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false),
-                Component.text("インクで床を塗りつぶそう！", NamedTextColor.DARK_GRAY)
+                Component.text("レギュラー / バンカラ / プライベートマッチ", NamedTextColor.DARK_GRAY)
                         .decoration(TextDecoration.ITALIC, false)
         ));
         meta.getPersistentDataContainer().set(hubItemKey, PersistentDataType.BYTE, (byte) 1);
@@ -272,12 +281,12 @@ public final class SplatoonPlugin extends JavaPlugin {
     private ItemStack createLoadoutItem() {
         ItemStack item = new ItemStack(org.bukkit.Material.NETHER_STAR);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text("装備メニュー", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+        meta.displayName(Component.text("メニュー", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.lore(List.of(
-                Component.text("右クリックで武器とギアを変更", NamedTextColor.GRAY)
+                Component.text("右クリックでスプラトゥーン メニューを開く", NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false),
-                Component.text("試合前・待機中に設定できます", NamedTextColor.DARK_GRAY)
+                Component.text("マップ・ショップ・カスタマイズ・マッチ・フレンド", NamedTextColor.DARK_GRAY)
                         .decoration(TextDecoration.ITALIC, false)
         ));
         meta.getPersistentDataContainer().set(loadoutItemKey, PersistentDataType.BYTE, (byte) 1);
@@ -422,6 +431,18 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public ShopGuiManager shops() {
         return shops;
+    }
+
+    public FriendManager friends() {
+        return friends;
+    }
+
+    public PrivateMatchManager privateMatches() {
+        return privateMatches;
+    }
+
+    public SplatoonMenuGui menuGui() {
+        return menuGui;
     }
 
     public LobbyManager lobby() {
