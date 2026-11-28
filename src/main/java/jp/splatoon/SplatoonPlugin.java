@@ -83,7 +83,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         combat = new Combat(this);
         loadouts = new LoadoutManager(this, weapons);
         panels = new PanelManager(this);
-        bedrock = new BedrockSupport(this, settings.floodgateFallbackPrefix);
+        bedrock = new BedrockSupport(this, settings.floodgateFallbackPrefix, settings.geyserProxyMode);
         ranks = new RankManager(this, settings);
         ui = new SplatoonUiManager(this);
         paintWand = new PaintWandManager(this);
@@ -201,7 +201,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         stages.load();
         arena.updateSettings(settings);
         games.updateSettings(settings);
-        bedrock.updateFallbackPrefix(settings.floodgateFallbackPrefix);
+        bedrock.updateSettings(settings.floodgateFallbackPrefix, settings.geyserProxyMode);
         bedrock.refresh(false);
         resourcePacks.updateSettings(settings);
         ranks.updateSettings(settings);

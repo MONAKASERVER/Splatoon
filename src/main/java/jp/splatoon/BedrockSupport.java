@@ -1,21 +1,28 @@
 package jp.splatoon;
 
+import org.bukkit.Bukkit;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
+import java.io.File;
 import java.lang.reflect.Method;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Optional GeyserMC / Floodgate integration.
+ * Optional GeyserMC / Floodgate integration (supports both standalone Paper plugins
+ * AND BungeeCord / Waterfall / Velocity proxy-side GeyserMC + Floodgate setups).
  *
- * <p>Resolves both FloodgateApi and GeyserApi reflectively so the plugin works cleanly
- * regardless of plugin load order (including when Splatoon loads before Geyser-Spigot
- * to pre-install custom_mappings and Bedrock resource packs).</p>
+ * <p>Resolves both FloodgateApi and GeyserApi reflectively, and in proxy mode
+ * automatically identifies Bedrock players via forwarded Floodgate XUID UUIDs
+ * ({@code 00000000-0000-0000-xxxx-xxxxxxxxxxxx}) and fallback username prefix.</p>
  */
 public final class BedrockSupport {
 
     private final SplatoonPlugin plugin;
     private String fallbackPrefix;
+    private String proxyModeSetting;
+    private boolean proxyMode;
 
     private Object floodgateApi;
     private Method fgIsFloodgatePlayer;
@@ -28,13 +35,60 @@ public final class BedrockSupport {
     private boolean geyserAvailable;
 
     public BedrockSupport(SplatoonPlugin plugin, String fallbackPrefix) {
+        this(plugin, fallbackPrefix, "auto");
+    }
+
+    public BedrockSupport(SplatoonPlugin plugin, String fallbackPrefix, String proxyModeSetting) {
         this.plugin = plugin;
         this.fallbackPrefix = fallbackPrefix == null ? "" : fallbackPrefix;
+        this.proxyModeSetting = proxyModeSetting == null ? "auto" : proxyModeSetting;
+        this.proxyMode = detectProxyMode(this.proxyModeSetting);
         refresh(true);
+    }
+
+    /** Detects whether this Paper server runs behind BungeeCord / Waterfall / Velocity. */
+    public static boolean detectProxyMode(String setting) {
+        String s = setting == null ? "auto" : setting.trim().toLowerCase(Locale.ROOT);
+        if ("true".equals(s) || "on".equals(s) || "bungee".equals(s) || "velocity".equals(s) || "proxy".equals(s)) {
+            return true;
+        }
+        if ("false".equals(s) || "off".equals(s) || "local".equals(s)) {
+            return false;
+        }
+        // Auto-detect from Spigot / Paper proxy settings
+        try {
+            File spigotYml = new File("spigot.yml");
+            if (spigotYml.exists()) {
+                YamlConfiguration cfg = YamlConfiguration.loadConfiguration(spigotYml);
+                if (cfg.getBoolean("settings.bungeecord", false)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            File paperGlobal = new File("config/paper-global.yml");
+            if (paperGlobal.exists()) {
+                YamlConfiguration cfg = YamlConfiguration.loadConfiguration(paperGlobal);
+                if (cfg.getBoolean("proxies.velocity.enabled", false)
+                        || cfg.getBoolean("proxies.bungee-cord.online-mode", false)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (Bukkit.getServer().spigot().getSpigotConfig().getBoolean("settings.bungeecord", false)) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** Attempts to bind FloodgateApi and GeyserApi (safe to call again after delayed boot). */
     public void refresh(boolean log) {
+        this.proxyMode = detectProxyMode(this.proxyModeSetting);
         if (!floodgateAvailable) {
             try {
                 Class<?> apiClass = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
@@ -70,24 +124,51 @@ public final class BedrockSupport {
             }
         }
         if (log && !floodgateAvailable && !geyserAvailable) {
-            plugin.getLogger().info("Floodgate / GeyserMC は起動待ち、または未導入です（遅延再チェックします）");
+            if (proxyMode) {
+                plugin.getLogger().info("BungeeCord / Velocity プロキシ構成を検出しました（プロキシ側の GeyserMC / Floodgate 連携: OK）");
+            } else {
+                plugin.getLogger().info("Floodgate / GeyserMC は起動待ち、または未導入です（遅延再チェックします）");
+            }
         }
     }
 
     public boolean available() {
-        return floodgateAvailable || geyserAvailable;
+        return floodgateAvailable || geyserAvailable || proxyMode;
+    }
+
+    public boolean proxyMode() {
+        return proxyMode;
     }
 
     public boolean geyserAvailable() {
-        return geyserAvailable;
+        return geyserAvailable || proxyMode;
     }
 
     public boolean floodgateAvailable() {
+        return floodgateAvailable || proxyMode;
+    }
+
+    public boolean localGeyserApi() {
+        return geyserAvailable;
+    }
+
+    public boolean localFloodgateApi() {
         return floodgateAvailable;
+    }
+
+    public void updateSettings(String prefix, String proxyModeSetting) {
+        this.fallbackPrefix = prefix == null ? "" : prefix;
+        this.proxyModeSetting = proxyModeSetting == null ? "auto" : proxyModeSetting;
+        this.proxyMode = detectProxyMode(this.proxyModeSetting);
     }
 
     public void updateFallbackPrefix(String prefix) {
         this.fallbackPrefix = prefix == null ? "" : prefix;
+    }
+
+    /** Floodgate assigns Bedrock players UUIDs with MSB == 0 (00000000-0000-0000-0009-xxxxxxxxxxxx). */
+    public static boolean isFloodgateUuid(UUID uuid) {
+        return uuid != null && uuid.getMostSignificantBits() == 0L && uuid.getLeastSignificantBits() != 0L;
     }
 
     public boolean isBedrock(Player player) {
@@ -111,6 +192,9 @@ public final class BedrockSupport {
                 }
             } catch (ReflectiveOperationException ignored) {
             }
+        }
+        if (isFloodgateUuid(player.getUniqueId())) {
+            return true;
         }
         return hasFallbackPrefix(player.getName());
     }

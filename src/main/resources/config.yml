@@ -138,6 +138,12 @@ integrations:
     # Floodgate API が利用できない場合のフォールバック。
     # 名前の先頭がこの文字列なら表示時に取り除きます (Floodgate の既定プレフィックスは ".")。
     fallback-prefix: "."
+  geyser:
+    # BungeeCord / Waterfall / Velocity 側に GeyserMC と Floodgate を入れている場合の連携モード
+    # "auto": spigot.yml (bungeecord: true) や paper-global.yml (velocity) を自動検出してプロキシ連携を OK にします
+    # "true": 常にプロキシ側 GeyserMC / Floodgate 連携を OK として扱います
+    # "false": Paper サーバー内の Geyser / Floodgate プラグインのみを検出します
+    proxy-mode: "auto"
 
 resource-pack:
   # Java プレイヤー参加時に 3D 武器モデル＆全12色インクパックを自動送信する

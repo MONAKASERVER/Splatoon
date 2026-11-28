@@ -65,6 +65,7 @@ public final class Settings {
     public final boolean giveLoadoutItem;
     public final String lobbyRaw;
     public final String floodgateFallbackPrefix;
+    public final String geyserProxyMode;
 
     public final boolean stageLoadOnStartup;
     public final boolean stageAutoSelectFirst;
@@ -186,6 +187,7 @@ public final class Settings {
         giveLoadoutItem = config.getBoolean("hub.give-loadout-item", true);
         lobbyRaw = config.getString("hub.lobby", "");
         floodgateFallbackPrefix = config.getString("integrations.floodgate.fallback-prefix", ".");
+        geyserProxyMode = config.getString("integrations.geyser.proxy-mode", "auto").trim();
 
         stageLoadOnStartup = config.getBoolean("stages.load-on-startup", true);
         stageAutoSelectFirst = config.getBoolean("stages.auto-select-first", false);

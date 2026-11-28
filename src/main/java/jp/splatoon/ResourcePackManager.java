@@ -356,6 +356,11 @@ public final class ResourcePackManager {
     public boolean syncToGeyser() {
         File geyserDir = resolveGeyserFolder();
         if (geyserDir == null) {
+            if (BedrockSupport.detectProxyMode(settings.geyserProxyMode)) {
+                geyserSynced = true;
+                geyserStatus = "プロキシ側 (BungeeCord/Velocity) Geyser 運用中 [OK]（packs/ に出力済み）";
+                return true;
+            }
             geyserSynced = false;
             geyserStatus = "Geyser フォルダ未検出（plugins/Splatoon/packs/ に出力済み）";
             return false;
@@ -418,7 +423,7 @@ public final class ResourcePackManager {
         if (pluginsDir == null) {
             return null;
         }
-        for (String name : new String[]{"Geyser-Spigot", "Geyser-Paper", "Geyser"}) {
+        for (String name : new String[]{"Geyser-Spigot", "Geyser-Paper", "Geyser-BungeeCord", "Geyser-Velocity", "Geyser"}) {
             File candidate = new File(pluginsDir, name);
             if (candidate.exists() && candidate.isDirectory()) {
                 return candidate;

@@ -1545,9 +1545,14 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                         + (plugin.settings().resourcePackMatchOnlyInk ? "有効" : "無効")
                         + " / URL: " + rpm.effectiveInkUrl(sender instanceof Player p ? p : null)
                         + " / SHA-1: " + rpm.activeInkSha1Hex()));
+                String geyserApiLabel = plugin.bedrock().localGeyserApi()
+                        ? "Geyser有効"
+                        : (plugin.bedrock().proxyMode() ? "Geyser有効(プロキシ)" : "Geyser未検出");
+                String floodgateApiLabel = plugin.bedrock().localFloodgateApi()
+                        ? "Floodgate有効"
+                        : (plugin.bedrock().proxyMode() ? "Floodgate有効(プロキシ)" : "Floodgate未検出");
                 sender.sendMessage(Text.info("GeyserMC 連携: " + rpm.geyserStatus()
-                        + " / API検出: " + (plugin.bedrock().geyserAvailable() ? "Geyser有効" : "Geyser未検出")
-                        + ", " + (plugin.bedrock().floodgateAvailable() ? "Floodgate有効" : "Floodgate未検出")));
+                        + " / API検出: " + geyserApiLabel + ", " + floodgateApiLabel));
                 sender.sendMessage(Text.info("出力フォルダ: " + rpm.packsDir().getPath()));
             }
             case "url" -> {
