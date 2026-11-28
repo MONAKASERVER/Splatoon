@@ -23,6 +23,7 @@ public final class Weapons {
     public static final String MODEL_PREFIX = "splatoon_weapons/";
     public static final String GEAR_MODEL_PREFIX = "splatoon_gear/";
     public static final String ABILITY_MODEL_PREFIX = "splatoon_ability/";
+    public static final String MENU_MODEL_PREFIX = "splatoon_menu/";
 
     /**
      * Silent, particle-free, non-finishing Consumable component attached to in-match weapons so
@@ -78,6 +79,15 @@ public final class Weapons {
             return;
         }
         meta.setItemModel(NamespacedKey.minecraft(ABILITY_MODEL_PREFIX + ability.name().toLowerCase(java.util.Locale.ROOT)));
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
+    }
+
+    /** Applies a 32x32 custom Splatoon 3 menu icon texture model. */
+    public static void applyMenuIcon(ItemMeta meta, String menuIconId) {
+        if (meta == null || menuIconId == null || menuIconId.isBlank()) {
+            return;
+        }
+        meta.setItemModel(NamespacedKey.minecraft(MENU_MODEL_PREFIX + menuIconId));
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
     }
 
@@ -148,11 +158,17 @@ public final class Weapons {
 
     /** Custom 3D Splatoon 3 Squid model item (all 12 ink colors, Java + Geyser/Bedrock). */
     public ItemStack createSquidModel(InkColor color) {
+        return createSwimModel(color, PlayerSpecies.SQUID);
+    }
+
+    /** Custom 3D Splatoon 3 Squid or Octoling swim model item (all 12 ink colors, Java + Geyser/Bedrock). */
+    public ItemStack createSwimModel(InkColor color, PlayerSpecies species) {
         InkColor c = color == null ? InkColor.ORANGE : color;
+        PlayerSpecies sp = species == null ? PlayerSpecies.SQUID : species;
         ItemStack item = new ItemStack(Material.STICK);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(c.colored(c.displayName() + " イカ").decoration(TextDecoration.ITALIC, false));
-        applyModel(meta, "squid_" + c.id());
+        meta.displayName(c.colored(c.displayName() + " " + sp.displayName()).decoration(TextDecoration.ITALIC, false));
+        applyModel(meta, sp.modelPrefix() + c.id());
         item.setItemMeta(meta);
         return item;
     }

@@ -147,6 +147,8 @@ public final class EconomyManager {
         public int catalogExp = 0;
         public String lastDailyWinDay = "";
         public boolean hubHud = true;
+        public PlayerSpecies species = PlayerSpecies.SQUID;
+        public boolean speciesChosen = false;
         public final Set<String> ownedWeapons = new LinkedHashSet<>();
         public final Map<String, OwnedGear> ownedGears = new LinkedHashMap<>();
         public final EnumMap<GearSlot, String> equippedGear = new EnumMap<>(GearSlot.class);
@@ -667,6 +669,8 @@ public final class EconomyManager {
             w.catalogExp = Math.max(0, sec.getInt("catalog-exp", 0));
             w.lastDailyWinDay = sec.getString("last-daily-win-day", "");
             w.hubHud = sec.getBoolean("hub-hud", true);
+            w.species = PlayerSpecies.byId(sec.getString("species", "squid"));
+            w.speciesChosen = sec.getBoolean("species-chosen", false);
             w.ownedWeapons.addAll(sec.getStringList("owned-weapons"));
             ConfigurationSection gearsSec = sec.getConfigurationSection("owned-gears");
             if (gearsSec != null) {
@@ -709,6 +713,8 @@ public final class EconomyManager {
             out.set(base + "catalog-exp", w.catalogExp);
             out.set(base + "last-daily-win-day", w.lastDailyWinDay);
             out.set(base + "hub-hud", w.hubHud);
+            out.set(base + "species", w.species == null ? "squid" : w.species.id());
+            out.set(base + "species-chosen", w.speciesChosen);
             out.set(base + "owned-weapons", new ArrayList<>(w.ownedWeapons));
             for (OwnedGear og : w.ownedGears.values()) {
                 String gbase = base + "owned-gears." + og.gearId + ".";
@@ -736,5 +742,23 @@ public final class EconomyManager {
 
     public Map<UUID, Wallet> wallets() {
         return Collections.unmodifiableMap(wallets);
+    }
+
+    public PlayerSpecies species(Player player) {
+        if (player == null) return PlayerSpecies.SQUID;
+        PlayerSpecies sp = wallet(player).species;
+        return sp == null ? PlayerSpecies.SQUID : sp;
+    }
+
+    public boolean hasChosenSpecies(Player player) {
+        return player != null && wallet(player).speciesChosen;
+    }
+
+    public void setSpecies(Player player, PlayerSpecies species) {
+        if (player == null || species == null) return;
+        Wallet w = wallet(player);
+        w.species = species;
+        w.speciesChosen = true;
+        save();
     }
 }

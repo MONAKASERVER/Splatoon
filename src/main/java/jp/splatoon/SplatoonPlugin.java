@@ -274,6 +274,7 @@ public final class SplatoonPlugin extends JavaPlugin {
                         .decoration(TextDecoration.ITALIC, false)
         ));
         meta.getPersistentDataContainer().set(hubItemKey, PersistentDataType.BYTE, (byte) 1);
+        Weapons.applyMenuIcon(meta, "hub_lobby");
         item.setItemMeta(meta);
         return item;
     }
@@ -290,6 +291,7 @@ public final class SplatoonPlugin extends JavaPlugin {
                         .decoration(TextDecoration.ITALIC, false)
         ));
         meta.getPersistentDataContainer().set(loadoutItemKey, PersistentDataType.BYTE, (byte) 1);
+        Weapons.applyMenuIcon(meta, "hub_menu");
         item.setItemMeta(meta);
         return item;
     }

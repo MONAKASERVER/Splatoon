@@ -585,6 +585,33 @@ public final class GameListener implements Listener {
                 }
             }, 20L);
         }
+        if (plugin.economy() != null && !plugin.economy().hasChosenSpecies(player)
+                && !plugin.games().isPlaying(player)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && !plugin.games().isPlaying(player)
+                        && !plugin.economy().hasChosenSpecies(player)) {
+                    plugin.menuGui().openSpeciesPicker(player, true);
+                }
+            }, 45L);
+        }
+    }
+
+    @EventHandler
+    public void onInventoryClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (!(event.getInventory().getHolder() instanceof SplatoonMenuGui.MenuHolder holder)) {
+            return;
+        }
+        if (holder.screen == SplatoonMenuGui.Screen.SPECIES_PICKER && holder.firstJoin
+                && event.getPlayer() instanceof Player player
+                && !plugin.economy().hasChosenSpecies(player)
+                && !plugin.games().isPlaying(player)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && !plugin.economy().hasChosenSpecies(player)
+                        && !plugin.games().isPlaying(player)) {
+                    plugin.menuGui().openSpeciesPicker(player, true);
+                }
+            }, 2L);
+        }
     }
 
     @EventHandler

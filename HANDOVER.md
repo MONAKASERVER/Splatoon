@@ -2,10 +2,12 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 02:26
+- 最終更新日時（JST）: 2026-11-29 02:44
 - 使用していた AI / モデル: Gemini 4 Neon (Medium)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
+- 最新成果物: `target/Splatoon-1.0.0.jar` (`5,732,932` bytes) / `Splatoon-Java-Pack.zip` (`6,869,969` bytes, 4,940 files, SHA-1 `91dae2ef1e1331c3d2d0176b92ee9d5b53431685`) / `splatoon_weapons.json` (238 items)
+- 直近追加: 全メニュー項目43種のカスタム32×32テクスチャ (`splatoon_menu/*`)、タコ（オクタリング）全12色3Dモデル (`octo_<color>`)＋`PlayerSpecies` 永続化 (`economy.yml`)、初参加時のイカ／タコ選択GUI＋オプションからの切替対応。
 
 ---
 

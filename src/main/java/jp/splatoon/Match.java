@@ -470,8 +470,9 @@ public final class Match {
             if (st != null && st.stand != null && !st.stand.isDead()) {
                 st.stand.remove();
             }
+            session.species = plugin.economy() != null ? plugin.economy().species(player) : PlayerSpecies.SQUID;
             org.bukkit.entity.ArmorStand stand = PlazaManager.spawnSquidModelStand(
-                    plugin, loc, session.team.colorDef());
+                    plugin, loc, session.team.colorDef(), session.species);
             st = new MatchSquidState(stand, loc);
             matchSquids.put(session.uuid, st);
             firstEnter = true;

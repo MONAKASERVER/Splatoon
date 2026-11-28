@@ -48,6 +48,7 @@ public final class PlayerSession {
     public boolean restoring;
     public boolean alive = true;
     public long protectedUntil;
+    public PlayerSpecies species = PlayerSpecies.SQUID;
 
     public boolean charging;
     public long chargeStartedAt;

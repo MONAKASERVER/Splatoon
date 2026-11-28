@@ -213,8 +213,9 @@ public final class PlazaManager {
         InkColor inkDef = palette[Math.floorMod(player.getUniqueId().hashCode(), palette.length)];
         Color inkColor = inkDef.bukkitColor();
 
-        // Spawn custom 3D Splatoon Squid model on an invisible marker ArmorStand (Java & Bedrock compatible)
-        ArmorStand stand = spawnSquidModelStand(plugin, loc, inkDef);
+        // Spawn custom 3D Splatoon Squid or Octoling model on an invisible marker ArmorStand (Java & Bedrock compatible)
+        PlayerSpecies species = plugin.economy() != null ? plugin.economy().species(player) : PlayerSpecies.SQUID;
+        ArmorStand stand = spawnSquidModelStand(plugin, loc, inkDef, species);
 
         applySquidEffects(player);
         hideHeldAndArmorEquipment(player, Bukkit.getOnlinePlayers());
@@ -223,12 +224,18 @@ public final class PlazaManager {
         world.playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.55f, 1.55f);
         world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 16,
                 0.35, 0.2, 0.35, 0, new Particle.DustOptions(inkColor, 1.3f));
-        player.sendActionBar(Component.text("🦑 イカ状態（スニーク解除でヒトに戻る）",
+        player.sendActionBar(Component.text(species.emoji() + " " + species.displayName() + "状態（スニーク解除でヒトに戻る）",
                 inkDef.rgbTextColor(), TextDecoration.BOLD));
     }
 
     /** Shared helper: spawns an invisible marker ArmorStand wearing our custom 3D Splatoon Squid model. */
     public static ArmorStand spawnSquidModelStand(SplatoonPlugin plugin, Location playerLoc, InkColor inkDef) {
+        return spawnSquidModelStand(plugin, playerLoc, inkDef, PlayerSpecies.SQUID);
+    }
+
+    /** Shared helper: spawns an invisible marker ArmorStand wearing our custom 3D Squid or Octoling swim model. */
+    public static ArmorStand spawnSquidModelStand(SplatoonPlugin plugin, Location playerLoc,
+                                                  InkColor inkDef, PlayerSpecies species) {
         Location anchor = squidAnchor(playerLoc);
         ArmorStand stand = (ArmorStand) playerLoc.getWorld().spawnEntity(anchor, EntityType.ARMOR_STAND);
         stand.setPersistent(false);
@@ -241,7 +248,7 @@ public final class PlazaManager {
         stand.setArms(false);
         stand.setCanPickupItems(false);
         stand.setRemoveWhenFarAway(false);
-        stand.getEquipment().setHelmet(plugin.weapons().createSquidModel(inkDef));
+        stand.getEquipment().setHelmet(plugin.weapons().createSwimModel(inkDef, species));
         stand.getPersistentDataContainer().set(plugin.plazaSquidKey(), PersistentDataType.BYTE, (byte) 1);
         return stand;
     }

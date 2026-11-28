@@ -184,9 +184,12 @@ public final class CustomHud {
         } else if (session.superJumpCharging) {
             state = Component.text("  ジャンプ準備中...", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.squidForm) {
+            PlayerSpecies sp = session.species == null ? PlayerSpecies.SQUID : session.species;
             String squidTxt = session.climbingWall
-                    ? "  🦑 壁上り中！"
-                    : (session.submergedInInk ? "  🦑 潜伏中 (敵から不可視)" : "  🦑 イカ状態");
+                    ? "  " + sp.emoji() + " 壁上り中！"
+                    : (session.submergedInInk
+                    ? "  " + sp.emoji() + " 潜伏中 (敵から不可視)"
+                    : "  " + sp.emoji() + " " + sp.displayName() + "状態");
             state = Component.text(squidTxt, session.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.charging) {
             long chargeMs = session.weapon.chargeMs();

@@ -37,7 +37,7 @@ import java.util.UUID;
 public final class SplatoonMenuGui {
 
     public enum Screen {
-        XMENU, CUSTOMIZE, LOBBY_MATCH, PRIVATE_ROOM, FRIENDS, FRIEND_ADD, INVITE_PICKER
+        XMENU, CUSTOMIZE, LOBBY_MATCH, PRIVATE_ROOM, FRIENDS, FRIEND_ADD, INVITE_PICKER, SPECIES_PICKER
     }
 
     public enum XTab {
@@ -64,11 +64,18 @@ public final class SplatoonMenuGui {
         final List<WeaponType> weapons;
         final List<GearItem> gears;
         final List<UUID> playerTargets;
+        final boolean firstJoin;
         Inventory inventory;
 
         MenuHolder(Screen screen, XTab xTab, CustomizeTab custTab, WeaponCategory weaponCategory,
                    PrivateMatchManager.MatchMode selectedMode, int page,
                    List<WeaponType> weapons, List<GearItem> gears, List<UUID> playerTargets) {
+            this(screen, xTab, custTab, weaponCategory, selectedMode, page, weapons, gears, playerTargets, false);
+        }
+
+        MenuHolder(Screen screen, XTab xTab, CustomizeTab custTab, WeaponCategory weaponCategory,
+                   PrivateMatchManager.MatchMode selectedMode, int page,
+                   List<WeaponType> weapons, List<GearItem> gears, List<UUID> playerTargets, boolean firstJoin) {
             this.screen = screen;
             this.xTab = xTab;
             this.custTab = custTab;
@@ -78,6 +85,7 @@ public final class SplatoonMenuGui {
             this.weapons = weapons;
             this.gears = gears;
             this.playerTargets = playerTargets;
+            this.firstJoin = firstJoin;
         }
 
         @Override
@@ -131,19 +139,28 @@ public final class SplatoonMenuGui {
         fillDarkBoard(inv);
 
         // Row 0: 4-tab bar (マップ / ステージ情報 / プレイヤー情報 / オプション)
-        inv.setItem(0, btn(Material.ARROW, "◀ 前のタブ", NamedTextColor.LIGHT_PURPLE, List.of("前のタブへ (" + active.prev().label + ")")));
+        inv.setItem(0, iconBtn("arrow_prev", Material.ARROW, "◀ 前のタブ", NamedTextColor.LIGHT_PURPLE, List.of("前のタブへ (" + active.prev().label + ")")));
+        String[] tabIcons = {"tab_map", "tab_stage", "tab_player", "tab_option"};
         for (int i = 0; i < XTab.values().length; i++) {
             XTab t = XTab.values()[i];
             boolean sel = (t == active);
-            inv.setItem(1 + i, btn(
+            ItemStack tabItem = iconBtn(tabIcons[i],
                     sel ? Material.PURPLE_CONCRETE : Material.GRAY_CONCRETE,
                     (sel ? "▶ " : "") + t.label,
                     sel ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY,
-                    List.of(sel ? "現在表示中" : "クリックで「" + t.label + "」タブへ")));
+                    List.of(sel ? "現在表示中" : "クリックで「" + t.label + "」タブへ"));
+            if (sel) {
+                ItemMeta tm = tabItem.getItemMeta();
+                if (tm != null) {
+                    tm.setEnchantmentGlintOverride(true);
+                    tabItem.setItemMeta(tm);
+                }
+            }
+            inv.setItem(1 + i, tabItem);
         }
-        inv.setItem(5, btn(Material.ARROW, "次のタブ ▶", NamedTextColor.LIGHT_PURPLE, List.of("次のタブへ (" + active.next().label + ")")));
+        inv.setItem(5, iconBtn("arrow_next", Material.ARROW, "次のタブ ▶", NamedTextColor.LIGHT_PURPLE, List.of("次のタブへ (" + active.next().label + ")")));
         inv.setItem(7, buildStatusHudCard(player, w, rec, useFont));
-        inv.setItem(8, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        inv.setItem(8, iconBtn("close", Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
 
         switch (active) {
             case MAP -> renderXMenuMapTab(inv, player, w, rec);
@@ -153,20 +170,20 @@ public final class SplatoonMenuGui {
         }
 
         // Row 5: Bottom bar
-        inv.setItem(45, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
-        inv.setItem(47, btn(Material.PLAYER_HEAD,
+        inv.setItem(45, iconBtn("close", Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        inv.setItem(47, iconBtn("friends", Material.PLAYER_HEAD,
                 "フレンド (" + plugin.friends().onlineFriendCount(player.getUniqueId())
                         + "/" + plugin.friends().friendsOf(player.getUniqueId()).size() + ")",
                 NamedTextColor.AQUA, List.of(
                         "申請受信: " + plugin.friends().incomingOf(player.getUniqueId()).size() + " 件",
                         "クリックでフレンド一覧＆合流画面へ")));
-        inv.setItem(49, btn(Material.NETHER_STAR, "カスタマイズ (ブキ・ギア・マイコーデ)",
+        inv.setItem(49, iconBtn("customize", Material.NETHER_STAR, "カスタマイズ (ブキ・ギア・マイコーデ)",
                 NamedTextColor.YELLOW, List.of(
                         "装備中: " + plugin.loadouts().loadout(player).weapon().displayName(),
                         "クリックでカスタマイズ画面を開く")));
-        inv.setItem(51, btn(Material.MAGENTA_CONCRETE, "プライベートマッチ",
+        inv.setItem(51, iconBtn("mode_private", Material.MAGENTA_CONCRETE, "プライベートマッチ",
                 NamedTextColor.LIGHT_PURPLE, List.of("フレンドとカスタムルールで対戦！")));
-        inv.setItem(53, btn(Material.LIME_CONCRETE, "ロビーマッチ選択 ▶",
+        inv.setItem(53, iconBtn("mode_regular", Material.LIME_CONCRETE, "ロビーマッチ選択 ▶",
                 NamedTextColor.GREEN, List.of("レギュラー / バンカラ / プライベートを選ぶ")));
 
         player.openInventory(inv);
@@ -175,55 +192,55 @@ public final class SplatoonMenuGui {
 
     private void renderXMenuMapTab(Inventory inv, Player player, EconomyManager.Wallet w, RankManager.Record rec) {
         // Left Column (場所 — ロビー / 広場 / マッチ選択 / プライベートマッチ)
-        inv.setItem(10, btn(Material.LIME_BANNER, "ロビー", NamedTextColor.GREEN,
+        inv.setItem(10, iconBtn("loc_lobby", Material.LIME_BANNER, "ロビー", NamedTextColor.GREEN,
                 List.of("ロビー（試し打ち＆マッチ受付）へワープ！",
                         plugin.lobby().isConfigured()
                                 ? "リージョン: " + plugin.lobby().regionId()
                                 : "戻り先ロビーへ移動")));
-        inv.setItem(19, btn(Material.CYAN_BANNER, "広場", NamedTextColor.AQUA,
-                List.of("バンカラ街の広場（イカ変身エリア）へ移動")));
-        inv.setItem(28, btn(Material.LIME_CONCRETE, "マッチを選ぶ (ロビーメニュー)", NamedTextColor.YELLOW,
+        inv.setItem(19, iconBtn("loc_plaza", Material.CYAN_BANNER, "広場", NamedTextColor.AQUA,
+                List.of("バンカラ街の広場（イカ・タコ変身エリア）へ移動")));
+        inv.setItem(28, iconBtn("mode_regular", Material.LIME_CONCRETE, "マッチを選ぶ (ロビーメニュー)", NamedTextColor.YELLOW,
                 List.of("レギュラーマッチ / バンカラマッチ / プライベートマッチ",
                         "クリックでマッチ選択画面を開く")));
-        inv.setItem(37, btn(Material.PURPLE_CONCRETE, "プライベートマッチ (フレンドと)", NamedTextColor.LIGHT_PURPLE,
+        inv.setItem(37, iconBtn("mode_private", Material.PURPLE_CONCRETE, "プライベートマッチ (フレンドと)", NamedTextColor.LIGHT_PURPLE,
                 List.of("ステージ・インクカラー・チームを自由に決めて対戦！",
                         plugin.privateMatches().roomOf(player.getUniqueId()) != null
                                 ? "▶ 参加中のプライベート部屋を開く"
                                 : "クリックでプライベート部屋を作成／確認")));
 
-        // Middle Column (ショップ — ブキ屋 / アタマ屋 / フク屋 / クツ屋 — exact Screenshot 2 layout!)
-        inv.setItem(12, shopMapButton(ShopGuiManager.ShopKind.WEAPON, Material.TURTLE_HELMET,
+        // Middle Column (ショップ — ブキ屋 / アタマ屋 / フク屋 / クツ屋)
+        inv.setItem(12, shopMapButton(ShopGuiManager.ShopKind.WEAPON, "shop_weapon", Material.TURTLE_HELMET,
                 "ブキチケット: " + w.weaponTickets + "枚"));
-        inv.setItem(21, shopMapButton(ShopGuiManager.ShopKind.HEAD, Material.NAUTILUS_SHELL,
+        inv.setItem(21, shopMapButton(ShopGuiManager.ShopKind.HEAD, "shop_head", Material.NAUTILUS_SHELL,
                 "コイン: " + String.format(Locale.ROOT, "%,dG", w.coins)));
-        inv.setItem(30, shopMapButton(ShopGuiManager.ShopKind.CLOTHING, Material.HEART_OF_THE_SEA,
+        inv.setItem(30, shopMapButton(ShopGuiManager.ShopKind.CLOTHING, "shop_clothing", Material.HEART_OF_THE_SEA,
                 "コイン: " + String.format(Locale.ROOT, "%,dG", w.coins)));
-        inv.setItem(39, shopMapButton(ShopGuiManager.ShopKind.SHOES, Material.AMETHYST_SHARD,
+        inv.setItem(39, shopMapButton(ShopGuiManager.ShopKind.SHOES, "shop_shoes", Material.AMETHYST_SHARD,
                 "コイン: " + String.format(Locale.ROOT, "%,dG", w.coins)));
 
-        // Right Map & Info Card (exact Screenshot 2 right photo board!)
+        // Right Map & Info Card
         Stage sel = plugin.stages().selected();
         String stageName = sel == null ? "組み込みアリーナ" : sel.name();
         int incoming = plugin.friends().incomingOf(player.getUniqueId()).size();
-        inv.setItem(15, btn(Material.FILLED_MAP, "現在のステージ: " + stageName, NamedTextColor.YELLOW,
+        inv.setItem(15, iconBtn("tab_stage", Material.FILLED_MAP, "現在のステージ: " + stageName, NamedTextColor.YELLOW,
                 List.of(
                         "登録ステージ数: " + plugin.stages().stages().size() + " 件",
                         "待機列: " + plugin.games().queueSize() + "/" + plugin.settings().maxPlayers + " 人",
                         "現在のインクカラー: " + GameTeam.activePalette().displayName(),
                         "クリックでステージ情報タブへ")));
         inv.setItem(24, plugin.weapons().icon(plugin.loadouts().loadout(player).weapon(), true));
-        inv.setItem(33, btn(Material.GOLD_INGOT, "サーバーランキング TOP 10", NamedTextColor.GOLD,
+        inv.setItem(33, iconBtn("ranking", Material.GOLD_INGOT, "サーバーランキング TOP 10", NamedTextColor.GOLD,
                 List.of("ウデマエ・ランク・勝利数・総塗りランキング",
                         "あなた: " + rec.rankLabel() + " / " + rec.udemae.displayName())));
         if (incoming > 0) {
-            inv.setItem(16, btn(Material.BELL, "★ フレンド申請が " + incoming + " 件届いています！",
+            inv.setItem(16, iconBtn("invite", Material.BELL, "★ フレンド申請が " + incoming + " 件届いています！",
                     NamedTextColor.YELLOW, List.of("クリックしてフレンド画面で承認／拒否")));
         }
     }
 
-    private ItemStack shopMapButton(ShopGuiManager.ShopKind kind, Material icon, String balanceHint) {
+    private ItemStack shopMapButton(ShopGuiManager.ShopKind kind, String menuIconId, Material icon, String balanceHint) {
         boolean hasNpc = plugin.hasShopNpc(kind);
-        return btn(icon, kind.shopType() + " (" + kind.shopBrand() + ")", kind.accent(), List.of(
+        return iconBtn(menuIconId, icon, kind.shopType() + " (" + kind.shopBrand() + ")", kind.accent(), List.of(
                 "店主: " + kind.keeper(),
                 balanceHint,
                 hasNpc ? "クリックでNPC前へワープ！" : "クリックでショップを開く"));
@@ -231,7 +248,7 @@ public final class SplatoonMenuGui {
 
     private void renderXMenuStageTab(Inventory inv) {
         Stage selected = plugin.stages().selected();
-        inv.setItem(13, btn(Material.FILLED_MAP,
+        inv.setItem(13, iconBtn("tab_stage", Material.FILLED_MAP,
                 "現在のバトルステージ: " + (selected == null ? "組み込みアリーナ" : selected.name()),
                 NamedTextColor.GREEN, List.of(
                         "インク設定: " + plugin.settings().inkPalette,
@@ -242,7 +259,8 @@ public final class SplatoonMenuGui {
             if (idx >= 14) break;
             int slot = (idx < 7 ? 19 : 28) + (idx % 7);
             boolean isSel = selected != null && selected.name().equalsIgnoreCase(st.name());
-            inv.setItem(slot, btn(isSel ? Material.LIME_CONCRETE : Material.MAP,
+            inv.setItem(slot, iconBtn(isSel ? "mode_regular" : "tab_stage",
+                    isSel ? Material.LIME_CONCRETE : Material.MAP,
                     (isSel ? "★ " : "") + st.name(),
                     isSel ? NamedTextColor.GREEN : NamedTextColor.AQUA,
                     List.of(
@@ -253,49 +271,61 @@ public final class SplatoonMenuGui {
             idx++;
         }
         if (idx == 0) {
-            inv.setItem(22, btn(Material.GRASS_BLOCK, "組み込みアリーナ使用中", NamedTextColor.GRAY,
+            inv.setItem(22, iconBtn("tab_stage", Material.GRASS_BLOCK, "組み込みアリーナ使用中", NamedTextColor.GRAY,
                     List.of("/splatoon stage create でカスタムステージを登録できます")));
         }
     }
 
     private void renderXMenuPlayerTab(Inventory inv, Player player, EconomyManager.Wallet w,
                                       RankManager.Record rec, boolean useFont) {
+        PlayerSpecies sp = plugin.economy().species(player);
         inv.setItem(11, playerHead(player.getUniqueId(), player.getName(), NamedTextColor.YELLOW, List.of(
+                "種族: " + sp.emoji() + " " + sp.displayName() + " (" + sp.fullName() + ")",
                 "ランク: " + rec.rankLabel() + " (" + rec.exp + "/" + rec.expNeededForNextLevel() + " EXP)",
                 "ガチウデマエ: " + rec.udemae.displayName() + " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p)",
                 "カタログレベル: Lv." + w.catalogLevel + " (" + w.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)",
                 "戦績: " + rec.wins + "勝 " + rec.losses + "敗 (勝率 " + String.format(Locale.ROOT, "%.1f%%", rec.winRate()) + ")",
                 "総塗り: " + String.format(Locale.ROOT, "%,d", rec.totalPainted) + " / K" + rec.totalKills + " D" + rec.totalDeaths)));
         inv.setItem(13, buildStatusHudCard(player, w, rec, useFont));
-        inv.setItem(15, btn(Material.ENCHANTED_BOOK, "カタログ進行状況: Lv." + w.catalogLevel,
+        inv.setItem(15, iconBtn("catalog", Material.ENCHANTED_BOOK, "カタログ進行状況: Lv." + w.catalogLevel,
                 NamedTextColor.LIGHT_PURPLE, List.of(
                         "次のレベルまで: " + w.catalogExp + " / " + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt",
                         "1日1勝ボーナス (+7,500pt): "
                                 + (EconomyManager.currentCatalogDayKey().equals(w.lastDailyWinDay) ? "本日獲得済み ✔" : "未獲得（あと1勝で獲得！）"),
                         "カタログ限定ギア 164 種がレベル到達で購入解放！")));
 
-        // Show currently equipped 4 slots
-        inv.setItem(29, plugin.weapons().icon(plugin.loadouts().loadout(player).weapon(), true));
+        // Show currently equipped 4 slots + current species badge
+        inv.setItem(28, iconBtn(sp.menuIconId(), Material.STICK,
+                "現在の種族: " + sp.emoji() + " " + sp.displayName(), sp.color(),
+                List.of("クリックでイカ／タコを切り替え")));
+        inv.setItem(30, plugin.weapons().icon(plugin.loadouts().loadout(player).weapon(), true));
         int gsIdx = 0;
         for (GearSlot gs : GearSlot.values()) {
             GearItem gi = plugin.economy().equippedGearItem(player, gs);
             EconomyManager.OwnedGear og = plugin.economy().equippedOwnedGear(player, gs);
-            inv.setItem(31 + gsIdx, createCustomizeGearIcon(gi, og, true, useFont));
+            inv.setItem(32 + gsIdx, createCustomizeGearIcon(gi, og, true, useFont));
             gsIdx++;
         }
     }
 
     private void renderXMenuOptionTab(Inventory inv, Player player, EconomyManager.Wallet w) {
-        inv.setItem(20, btn(w.hubHud ? Material.LIME_DYE : Material.GRAY_DYE,
+        PlayerSpecies sp = plugin.economy().species(player);
+        inv.setItem(19, iconBtn(sp.menuIconId(), Material.STICK,
+                "種族切替: " + sp.emoji() + " " + sp.displayName() + " (" + sp.fullName() + ")",
+                sp.color(),
+                List.of("試合中・広場での変身モデルを「イカ」または「タコ」に変更！",
+                        "クリックで種族選択画面を開く")));
+        inv.setItem(21, iconBtn(w.hubHud ? "hud_on" : "hud_off",
+                w.hubHud ? Material.LIME_DYE : Material.GRAY_DYE,
                 "ロビー通貨HUD: " + (w.hubHud ? "ON" : "OFF"),
                 w.hubHud ? NamedTextColor.GREEN : NamedTextColor.GRAY,
                 List.of("ロビー・広場でアクションバーにコイン/チケット/ランク/カタログを表示", "クリックで ON/OFF 切替")));
-        inv.setItem(22, btn(Material.PAINTING, "3D リソースパックを再適用", NamedTextColor.AQUA,
-                List.of("全181ブキ 3Dモデル・全870ギア 32×32アイコン・3Dイカ", "クリックでパック送信を実行")));
-        inv.setItem(24, btn(Material.COMPASS, "ロビー試し打ち武器を装備/解除", NamedTextColor.YELLOW,
+        inv.setItem(23, iconBtn("resource_pack", Material.PAINTING, "3D リソースパックを再適用", NamedTextColor.AQUA,
+                List.of("全181ブキ 3Dモデル・全870ギア・3Dイカ/タコ・メニューアイコン", "クリックでパック送信を実行")));
+        inv.setItem(25, iconBtn("practice_weapon", Material.COMPASS, "ロビー試し打ち武器を装備/解除", NamedTextColor.YELLOW,
                 List.of("ロビーリージョン内で装備中ブキの試し打ちができます")));
         if (player.hasPermission("splatoon.admin")) {
-            inv.setItem(31, btn(Material.COMMAND_BLOCK, "管理者パネルを開く", NamedTextColor.RED,
+            inv.setItem(31, iconBtn("admin_panel", Material.COMMAND_BLOCK, "管理者パネルを開く", NamedTextColor.RED,
                     List.of("ステージ管理・試合開始/停止・設定パネル")));
         }
     }
@@ -383,17 +413,17 @@ public final class SplatoonMenuGui {
 
         // Row 4 left: Page arrows
         if (safePage > 0) {
-            inv.setItem(37, btn(Material.YELLOW_STAINED_GLASS_PANE, "◀ 前のページ", NamedTextColor.YELLOW,
+            inv.setItem(37, iconBtn("arrow_prev", Material.YELLOW_STAINED_GLASS_PANE, "◀ 前のページ", NamedTextColor.YELLOW,
                     List.of("ページ " + safePage + "/" + totalPages, "Shift+クリックで 5 ページ戻る")));
         }
         if (safePage + 1 < totalPages) {
-            inv.setItem(40, btn(Material.YELLOW_STAINED_GLASS_PANE, "次のページ ▶", NamedTextColor.YELLOW,
+            inv.setItem(40, iconBtn("arrow_next", Material.YELLOW_STAINED_GLASS_PANE, "次のページ ▶", NamedTextColor.YELLOW,
                     List.of("ページ " + (safePage + 2) + "/" + totalPages, "Shift+クリックで 5 ページ進む")));
         }
 
-        // Right Preview Area (matching Screenshot 1 right Inkling & black name bar!)
+        // Right Preview Area
         int activeSet = plugin.loadouts().activeSet(player) + 1;
-        inv.setItem(15, btn(Material.BLACK_CONCRETE, "▶ " + equippedWeapon.displayName(),
+        inv.setItem(15, iconBtn("customize", Material.BLACK_CONCRETE, "▶ " + equippedWeapon.displayName(),
                 NamedTextColor.WHITE, List.of(
                         equippedWeapon.kitSummary(),
                         "現在のマイコーデ: セット " + activeSet)));
@@ -416,7 +446,7 @@ public final class SplatoonMenuGui {
                         "クツ: " + eco.equippedGearItem(player, GearSlot.SHOES).displayName())));
 
         // Row 5: Bottom Card Dock (もどる | ブキ | アタマ | フク | クツ | マイコーデ | カテゴリ/ショップ)
-        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
+        inv.setItem(45, iconBtn("arrow_prev", Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
         inv.setItem(47, dockCard(plugin.weapons().icon(equippedWeapon, active == CustomizeTab.WEAPON),
                 "ブキ", active == CustomizeTab.WEAPON));
         inv.setItem(48, dockCard(createCustomizeGearIcon(eco.equippedGearItem(player, GearSlot.HEAD),
@@ -428,12 +458,17 @@ public final class SplatoonMenuGui {
         inv.setItem(50, dockCard(createCustomizeGearIcon(eco.equippedGearItem(player, GearSlot.SHOES),
                 eco.equippedOwnedGear(player, GearSlot.SHOES), active == CustomizeTab.SHOES, useFont),
                 "クツ", active == CustomizeTab.SHOES));
-        inv.setItem(51, btn(Material.BOOK, "マイコーデ (セット " + activeSet + "/3)", NamedTextColor.GOLD,
+        inv.setItem(51, iconBtn("mycode", Material.BOOK, "マイコーデ (セット " + activeSet + "/3)", NamedTextColor.GOLD,
                 List.of("クリックでセット 1 → 2 → 3 を切替！")));
+        String shopIcon = switch (active) {
+            case HEAD -> "shop_head";
+            case CLOTHING -> "shop_clothing";
+            default -> "shop_shoes";
+        };
         inv.setItem(53, active == CustomizeTab.WEAPON
-                ? btn(Material.HOPPER, "カテゴリ切替 (" + (cat == null ? "すべて" : cat.displayName()) + ")",
+                ? iconBtn("category_filter", Material.HOPPER, "カテゴリ切替 (" + (cat == null ? "すべて" : cat.displayName()) + ")",
                 NamedTextColor.AQUA, List.of("左クリック: ブキ種カテゴリ切替", "右クリック: ブキ屋へ行く"))
-                : btn(Material.GOLD_INGOT, active.label + "屋で新しいギアを買う",
+                : iconBtn(shopIcon, Material.GOLD_INGOT, active.label + "屋で新しいギアを買う",
                 NamedTextColor.GOLD, List.of("コインで購入したギアをここで着替えられます！")));
 
         player.openInventory(inv);
@@ -462,45 +497,45 @@ public final class SplatoonMenuGui {
 
         fillDarkBoard(inv);
 
-        // Row 0: L/R Match-Friends tabs on left + Authentic Splatoon 3 Top-Right Status Bar (Coins / Rank / Udemae / Catalog)!
-        inv.setItem(0, btn(Material.PURPLE_CONCRETE, "▶ マッチ", NamedTextColor.LIGHT_PURPLE, List.of("マッチモード選択")));
-        inv.setItem(1, btn(Material.PLAYER_HEAD, "フレンド (" + plugin.friends().onlineFriendCount(player.getUniqueId()) + ")",
+        // Row 0: Match-Friends tabs on left + Top-Right Status Bar
+        inv.setItem(0, iconBtn("mode_regular", Material.PURPLE_CONCRETE, "▶ マッチ", NamedTextColor.LIGHT_PURPLE, List.of("マッチモード選択")));
+        inv.setItem(1, iconBtn("friends", Material.PLAYER_HEAD, "フレンド (" + plugin.friends().onlineFriendCount(player.getUniqueId()) + ")",
                 NamedTextColor.AQUA, List.of("フレンド一覧・合流・申請")));
-        inv.setItem(2, btn(Material.MAGENTA_CONCRETE, "プライベート部屋", NamedTextColor.LIGHT_PURPLE,
+        inv.setItem(2, iconBtn("mode_private", Material.MAGENTA_CONCRETE, "プライベート部屋", NamedTextColor.LIGHT_PURPLE,
                 List.of(plugin.privateMatches().roomOf(player.getUniqueId()) != null
                         ? "参加中の部屋を開く" : "新しいプライベート部屋を作成")));
-        inv.setItem(6, btn(Material.EXPERIENCE_BOTTLE, "ランク " + rec.rankLabel() + "  /  カタログ Lv." + w.catalogLevel,
+        inv.setItem(6, iconBtn("catalog", Material.EXPERIENCE_BOTTLE, "ランク " + rec.rankLabel() + "  /  カタログ Lv." + w.catalogLevel,
                 NamedTextColor.GREEN, List.of(
                         "ランクEXP: " + rec.exp + " / " + rec.expNeededForNextLevel(),
                         "カタログ: " + w.catalogExp + " / " + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt")));
-        inv.setItem(7, btn(Material.SUNFLOWER, "コイン " + String.format(Locale.ROOT, "%07d", w.coins)
+        inv.setItem(7, iconBtn("status_hud", Material.SUNFLOWER, "コイン " + String.format(Locale.ROOT, "%07d", w.coins)
                         + "G  /  ウデマエ " + rec.udemae.displayName(),
                 NamedTextColor.GOLD, List.of(
                         "ブキチケット: " + w.weaponTickets + " 枚",
                         "ウデマエP: " + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p")));
-        inv.setItem(8, btn(Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
+        inv.setItem(8, iconBtn("close", Material.BARRIER, "とじる", NamedTextColor.RED, List.of("メニューを閉じます")));
 
-        // Left Neon Mode Cards (exact colors of Screenshots 3, 4, 5: Green Regular / Orange Anarchy / Purple Private!)
+        // Left Neon Mode Cards
         placeModeCard(inv, 10, PrivateMatchManager.MatchMode.REGULAR, mode == PrivateMatchManager.MatchMode.REGULAR,
-                Material.LIME_CONCRETE, Material.GREEN_STAINED_GLASS_PANE,
+                "mode_regular", Material.LIME_CONCRETE, Material.GREEN_STAINED_GLASS_PANE,
                 List.of("世界中のプレイヤーとナワバリバトル！", "3分間でステージを多く塗ったチームが勝利",
                         "※ウデマエは変動しません（ランク・コイン・カタログ獲得）"));
         placeModeCard(inv, 19, PrivateMatchManager.MatchMode.ANARCHY, mode == PrivateMatchManager.MatchMode.ANARCHY,
-                Material.ORANGE_CONCRETE, Material.ORANGE_STAINED_GLASS_PANE,
+                "mode_anarchy", Material.ORANGE_CONCRETE, Material.ORANGE_STAINED_GLASS_PANE,
                 List.of("ガチなやつらとエクストリームバトル！", "★ ウデマエ (C-〜S+50) ＆ 昇格戦が変動！",
                         "現在ウデマエ: " + rec.udemae.displayName()));
         placeModeCard(inv, 28, PrivateMatchManager.MatchMode.PRIVATE, mode == PrivateMatchManager.MatchMode.PRIVATE,
-                Material.MAGENTA_CONCRETE, Material.PURPLE_STAINED_GLASS_PANE,
+                "mode_private", Material.MAGENTA_CONCRETE, Material.PURPLE_STAINED_GLASS_PANE,
                 List.of("フレンドであつまって自由にバトル！", "ルール／ステージ／インクカラー／チームを自由設定",
                         "現在の公開部屋数: " + plugin.privateMatches().rooms().size() + " 部屋"));
 
-        // Center: Equipped 3D Weapon character preview (matching center Inkling!)
+        // Center: Equipped 3D Weapon character preview
         inv.setItem(22, plugin.weapons().icon(plugin.loadouts().loadout(player).weapon(), true));
 
-        // Right Black Info Box: Rule + Stage + Big Join Button (exact Screenshot 3/4/5 right dark box!)
+        // Right Black Info Box: Rule + Stage + Big Join Button
         Stage st = plugin.stages().selected();
         String stName = st == null ? "組み込みアリーナ" : st.name();
-        inv.setItem(15, btn(Material.BLACK_CONCRETE, "ルール: " + mode.ruleName(), mode.color(), List.of(
+        inv.setItem(15, iconBtn("tab_stage", Material.BLACK_CONCRETE, "ルール: " + mode.ruleName(), mode.color(), List.of(
                 "ステージ: " + stName,
                 "待機中: " + plugin.games().queueSize() + "/" + plugin.settings().maxPlayers + " 人",
                 mode == PrivateMatchManager.MatchMode.PRIVATE
@@ -514,30 +549,37 @@ public final class SplatoonMenuGui {
                     ? "▶ 参加中のプライベート部屋へ！"
                     : "▶ プライベートマッチ部屋を作成！";
         };
-        inv.setItem(24, btn(
+        inv.setItem(24, iconBtn("room_start",
                 mode == PrivateMatchManager.MatchMode.REGULAR ? Material.LIME_WOOL
                         : (mode == PrivateMatchManager.MatchMode.ANARCHY ? Material.ORANGE_WOOL : Material.MAGENTA_WOOL),
                 actionLabel, mode.color(),
                 List.of("クリックで即座に実行！")));
 
-        // Row 5: Bottom bar (とじる / ひとりで / フレンドと / カスタマイズ)
-        inv.setItem(45, btn(Material.ARROW, "もどる (メニューへ)", NamedTextColor.WHITE, List.of("メニューへ戻る")));
-        inv.setItem(47, btn(mode != PrivateMatchManager.MatchMode.PRIVATE ? Material.WHITE_CONCRETE : Material.GRAY_CONCRETE,
+        // Row 5: Bottom bar
+        inv.setItem(45, iconBtn("arrow_prev", Material.ARROW, "もどる (メニューへ)", NamedTextColor.WHITE, List.of("メニューへ戻る")));
+        inv.setItem(47, iconBtn("mode_regular", mode != PrivateMatchManager.MatchMode.PRIVATE ? Material.WHITE_CONCRETE : Material.GRAY_CONCRETE,
                 "ひとりで (レギュラー/バンカラ)", NamedTextColor.GREEN, List.of("ソロ・ランダムマッチを選択")));
-        inv.setItem(48, btn(mode == PrivateMatchManager.MatchMode.PRIVATE ? Material.MAGENTA_CONCRETE : Material.GRAY_CONCRETE,
+        inv.setItem(48, iconBtn("mode_private", mode == PrivateMatchManager.MatchMode.PRIVATE ? Material.MAGENTA_CONCRETE : Material.GRAY_CONCRETE,
                 "フレンドと (プライベートマッチ)", NamedTextColor.LIGHT_PURPLE, List.of("フレンドと一緒にプライベートマッチ！")));
-        inv.setItem(53, btn(Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
+        inv.setItem(53, iconBtn("customize", Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
     }
 
     private void placeModeCard(Inventory inv, int startSlot, PrivateMatchManager.MatchMode mode, boolean selected,
-                               Material activeMat, Material inactiveMat, List<String> lore) {
+                               String menuIconId, Material activeMat, Material inactiveMat, List<String> lore) {
         String title = (selected ? "▶ " : "") + mode.displayName();
         List<String> fullLore = new ArrayList<>(lore);
         fullLore.add(selected ? "★ もう一度クリックで参加／作成！" : "クリックで選択");
-        ItemStack card = btn(selected ? activeMat : inactiveMat, title, mode.color(), fullLore);
+        ItemStack card = iconBtn(menuIconId, selected ? activeMat : inactiveMat, title, mode.color(), fullLore);
+        if (selected) {
+            ItemMeta m = card.getItemMeta();
+            if (m != null) {
+                m.setEnchantmentGlintOverride(true);
+                card.setItemMeta(m);
+            }
+        }
         inv.setItem(startSlot, card);
         inv.setItem(startSlot + 1, card);
     }
@@ -569,26 +611,27 @@ public final class SplatoonMenuGui {
         String stageDisp = room.stageName == null ? "現在のアリーナ" : room.stageName;
         InkPalette pal = InkPalette.byId(room.inkPalette);
         String palDisp = pal == null ? "ランダム" : pal.displayName();
-        inv.setItem(0, btn(Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of("ロビーメニューへ")));
-        inv.setItem(2, btn(Material.FILLED_MAP, "ステージ: " + stageDisp, NamedTextColor.AQUA,
+        inv.setItem(0, iconBtn("arrow_prev", Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of("ロビーメニューへ")));
+        inv.setItem(2, iconBtn("tab_stage", Material.FILLED_MAP, "ステージ: " + stageDisp, NamedTextColor.AQUA,
                 List.of(isHost ? "クリックで登録ステージを切替！" : "ホストのみ変更可能")));
-        inv.setItem(3, btn(Material.MAGENTA_DYE, "インクカラー: " + palDisp, NamedTextColor.LIGHT_PURPLE,
+        inv.setItem(3, iconBtn("ink_palette", Material.MAGENTA_DYE, "インクカラー: " + palDisp, NamedTextColor.LIGHT_PURPLE,
                 List.of(isHost ? "クリックで全15ペア/ランダムを切替！" : "ホストのみ変更可能")));
-        inv.setItem(4, btn(room.friendsOnly ? Material.IRON_DOOR : Material.OAK_DOOR,
+        inv.setItem(4, iconBtn(room.friendsOnly ? "room_privacy_friends" : "room_privacy_open",
+                room.friendsOnly ? Material.IRON_DOOR : Material.OAK_DOOR,
                 "参加範囲: " + (room.friendsOnly ? "フレンド＆招待限定" : "全員参加OK"),
                 room.friendsOnly ? NamedTextColor.YELLOW : NamedTextColor.GREEN,
                 List.of(isHost ? "クリックで切替" : "ホストのみ変更可能")));
-        inv.setItem(6, btn(Material.BELL, "★ フレンドを招待する", NamedTextColor.YELLOW,
+        inv.setItem(6, iconBtn("invite", Material.BELL, "★ フレンドを招待する", NamedTextColor.YELLOW,
                 List.of("オンラインのフレンド／プレイヤーを部屋に招待！")));
-        inv.setItem(8, btn(Material.RED_CONCRETE, isHost ? "部屋を解散／退出" : "部屋から退出", NamedTextColor.RED,
+        inv.setItem(8, iconBtn("room_leave", Material.RED_CONCRETE, isHost ? "部屋を解散／退出" : "部屋から退出", NamedTextColor.RED,
                 List.of("クリックでプライベート部屋から退出")));
 
         // Team Headers
-        inv.setItem(10, btn(Material.ORANGE_CONCRETE, "▶ アルファチーム (" + room.countTeam(GameTeam.ORANGE) + "/4)",
+        inv.setItem(10, iconBtn("team_alpha", Material.ORANGE_CONCRETE, "▶ アルファチーム (" + room.countTeam(GameTeam.ORANGE) + "/4)",
                 NamedTextColor.GOLD, List.of("クリックでアルファチームへ移動！")));
-        inv.setItem(13, btn(Material.GRAY_CONCRETE, "おまかせチーム", NamedTextColor.GRAY,
+        inv.setItem(13, iconBtn("team_auto", Material.GRAY_CONCRETE, "おまかせチーム", NamedTextColor.GRAY,
                 List.of("クリックで自動バランス振り分けへ")));
-        inv.setItem(16, btn(Material.LIGHT_BLUE_CONCRETE, "▶ ブラボーチーム (" + room.countTeam(GameTeam.BLUE) + "/4)",
+        inv.setItem(16, iconBtn("team_bravo", Material.LIGHT_BLUE_CONCRETE, "▶ ブラボーチーム (" + room.countTeam(GameTeam.BLUE) + "/4)",
                 NamedTextColor.AQUA, List.of("クリックでブラボーチームへ移動！")));
 
         // Place Member Heads in Alpha (slots 19,20,28,29), Auto (22,31), Bravo (24,25,33,34)
@@ -614,13 +657,13 @@ public final class SplatoonMenuGui {
         }
 
         // Row 5: Start Button (Host) & Customize
-        inv.setItem(45, btn(Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
+        inv.setItem(45, iconBtn("customize", Material.NETHER_STAR, "カスタマイズ", NamedTextColor.YELLOW, List.of("ブキ・ギアを変更")));
         inv.setItem(49, isHost
-                ? btn(Material.EMERALD_BLOCK, "▶ プライベートマッチ開始！ (" + room.members.size() + "人)",
+                ? iconBtn("room_start", Material.EMERALD_BLOCK, "▶ プライベートマッチ開始！ (" + room.members.size() + "人)",
                 NamedTextColor.GREEN, List.of("クリックで現在のチーム・ステージで試合開始！", "（1人でもテスト開始可能）"))
-                : btn(Material.CLOCK, "ホスト (" + room.hostName + ") の開始待ち...", NamedTextColor.GRAY,
+                : iconBtn("refresh", Material.CLOCK, "ホスト (" + room.hostName + ") の開始待ち...", NamedTextColor.GRAY,
                 List.of("チームを選んでお待ちください")));
-        inv.setItem(53, btn(Material.LIME_DYE, "表示を更新", NamedTextColor.AQUA, List.of("メンバー一覧を最新に更新")));
+        inv.setItem(53, iconBtn("refresh", Material.LIME_DYE, "表示を更新", NamedTextColor.AQUA, List.of("メンバー一覧を最新に更新")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
@@ -659,12 +702,12 @@ public final class SplatoonMenuGui {
         holder.inventory = inv;
         fillDarkBoard(inv);
 
-        inv.setItem(0, btn(Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of("メニューへ戻る")));
-        inv.setItem(4, btn(Material.PLAYER_HEAD, "フレンド管理", NamedTextColor.AQUA, List.of(
+        inv.setItem(0, iconBtn("arrow_prev", Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of("メニューへ戻る")));
+        inv.setItem(4, iconBtn("friends", Material.PLAYER_HEAD, "フレンド管理", NamedTextColor.AQUA, List.of(
                 "フレンド数: " + fm.friendsOf(player.getUniqueId()).size() + " 人",
                 "受信中の申請: " + incoming.size() + " 件",
                 "プライベート部屋にいるフレンドをクリックで即合流！")));
-        inv.setItem(8, btn(Material.EMERALD, "+ フレンドを追加する", NamedTextColor.GREEN,
+        inv.setItem(8, iconBtn("friend_add", Material.EMERALD, "+ フレンドを追加する", NamedTextColor.GREEN,
                 List.of("オンラインプレイヤーを選んでフレンド申請！")));
 
         int start = safePage * perPage;
@@ -698,10 +741,10 @@ public final class SplatoonMenuGui {
                     List.of("右上の「+ フレンドを追加する」または", "/splatoon friend add <名前> で申請しよう！")));
         }
 
-        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
-        if (safePage > 0) inv.setItem(48, btn(Material.YELLOW_STAINED_GLASS_PANE, "◀ 前のページ", NamedTextColor.YELLOW, List.of()));
-        if (safePage + 1 < totalPages) inv.setItem(50, btn(Material.YELLOW_STAINED_GLASS_PANE, "次のページ ▶", NamedTextColor.YELLOW, List.of()));
-        inv.setItem(53, btn(Material.MAGENTA_CONCRETE, "プライベート部屋を開く", NamedTextColor.LIGHT_PURPLE, List.of("部屋を作成／確認")));
+        inv.setItem(45, iconBtn("arrow_prev", Material.ARROW, "もどる", NamedTextColor.WHITE, List.of("メニューへ戻る")));
+        if (safePage > 0) inv.setItem(48, iconBtn("arrow_prev", Material.YELLOW_STAINED_GLASS_PANE, "◀ 前のページ", NamedTextColor.YELLOW, List.of()));
+        if (safePage + 1 < totalPages) inv.setItem(50, iconBtn("arrow_next", Material.YELLOW_STAINED_GLASS_PANE, "次のページ ▶", NamedTextColor.YELLOW, List.of()));
+        inv.setItem(53, iconBtn("mode_private", Material.MAGENTA_CONCRETE, "プライベート部屋を開く", NamedTextColor.LIGHT_PURPLE, List.of("部屋を作成／確認")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
@@ -725,7 +768,7 @@ public final class SplatoonMenuGui {
         holder.inventory = inv;
         fillDarkBoard(inv);
 
-        inv.setItem(0, btn(Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of()));
+        inv.setItem(0, iconBtn("arrow_prev", Material.ARROW, "◀ 戻る", NamedTextColor.WHITE, List.of()));
         for (int i = 0; i < LIST_GRID.length && i < candidates.size(); i++) {
             UUID u = candidates.get(i);
             String name = plugin.friends().knownName(u);
@@ -735,11 +778,97 @@ public final class SplatoonMenuGui {
                     List.of(inviteMode ? "クリックでプライベート部屋へ招待！" : "クリックでフレンド申請を送る！")));
         }
         if (candidates.isEmpty()) {
-            inv.setItem(22, btn(Material.BARRIER, "対象のオンラインプレイヤーがいません", NamedTextColor.GRAY, List.of()));
+            inv.setItem(22, iconBtn("close", Material.BARRIER, "対象のオンラインプレイヤーがいません", NamedTextColor.GRAY, List.of()));
         }
-        inv.setItem(45, btn(Material.ARROW, "もどる", NamedTextColor.WHITE, List.of()));
+        inv.setItem(45, iconBtn("arrow_prev", Material.ARROW, "もどる", NamedTextColor.WHITE, List.of()));
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.3f);
+    }
+
+    // ------------------------------------------------------------------
+    // SCREEN 6: First-Join / Options Species Picker (イカ vs タコ)
+    // ------------------------------------------------------------------
+
+    public void openSpeciesPicker(Player player, boolean firstJoin) {
+        if (checkNotPlaying(player)) return;
+        PlayerSpecies current = plugin.economy().species(player);
+        Component title = Component.text(
+                firstJoin ? "初参加設定：イカ？ タコ？ を選ぼう！" : "種族選択：イカ / タコ",
+                NamedTextColor.YELLOW, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT);
+
+        MenuHolder holder = new MenuHolder(Screen.SPECIES_PICKER, XTab.OPTION, CustomizeTab.WEAPON, null,
+                PrivateMatchManager.MatchMode.REGULAR, 0, List.of(), List.of(), List.of(), firstJoin);
+        Inventory inv = Bukkit.createInventory(holder, 27, title);
+        holder.inventory = inv;
+
+        ItemStack dark = pane(Material.BLACK_STAINED_GLASS_PANE, " ");
+        ItemStack orangeGlass = pane(Material.ORANGE_STAINED_GLASS_PANE, " ");
+        ItemStack magentaGlass = pane(Material.MAGENTA_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 27; i++) {
+            int col = i % 9;
+            if (i < 9 || i >= 18) inv.setItem(i, dark);
+            else if (col <= 3) inv.setItem(i, orangeGlass);
+            else if (col >= 5) inv.setItem(i, magentaGlass);
+            else inv.setItem(i, dark);
+        }
+
+        // Left: Inkling (イカ) — 3D preview + emblem button
+        ItemStack squidPreview = plugin.weapons().createSwimModel(InkColor.ORANGE, PlayerSpecies.SQUID);
+        ItemMeta sm = squidPreview.getItemMeta();
+        if (sm != null) {
+            sm.displayName(Component.text("🦑 イカ (インクリング)", NamedTextColor.GOLD, TextDecoration.BOLD)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+            sm.lore(List.of(
+                    Component.text("シャープなフォルムの王道インクリング！", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false),
+                    Component.text("クリックで「イカ」に決定！", NamedTextColor.YELLOW, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false)));
+            squidPreview.setItemMeta(sm);
+        }
+        inv.setItem(10, squidPreview);
+        ItemStack squidBtn = iconBtn("species_squid", Material.ORANGE_CONCRETE,
+                "▶ イカ (インクリング) にする！", NamedTextColor.GOLD,
+                List.of("試合・広場で「3D イカ」に変身します！",
+                        (!firstJoin && current == PlayerSpecies.SQUID) ? "★ 現在選択中" : "クリックで決定！"));
+        if (!firstJoin && current == PlayerSpecies.SQUID) {
+            ItemMeta m = squidBtn.getItemMeta();
+            if (m != null) { m.setEnchantmentGlintOverride(true); squidBtn.setItemMeta(m); }
+        }
+        inv.setItem(11, squidBtn);
+
+        // Center info card
+        inv.setItem(13, iconBtn("customize", Material.NETHER_STAR,
+                firstJoin ? "ようこそスプラトゥーンへ！" : "種族を切り替えよう！", NamedTextColor.YELLOW,
+                List.of("左の「イカ」か右の「タコ」を選んでください",
+                        "選んだ種族はあとからメニューの",
+                        "「オプション」でいつでも変更できます！")));
+
+        // Right: Octoling (タコ) — emblem button + 3D preview
+        ItemStack octoBtn = iconBtn("species_octo", Material.MAGENTA_CONCRETE,
+                "▶ タコ (オクタリング) にする！", NamedTextColor.LIGHT_PURPLE,
+                List.of("試合・広場で「3D タコ」に変身します！",
+                        (!firstJoin && current == PlayerSpecies.OCTO) ? "★ 現在選択中" : "クリックで決定！"));
+        if (!firstJoin && current == PlayerSpecies.OCTO) {
+            ItemMeta m = octoBtn.getItemMeta();
+            if (m != null) { m.setEnchantmentGlintOverride(true); octoBtn.setItemMeta(m); }
+        }
+        inv.setItem(15, octoBtn);
+        ItemStack octoPreview = plugin.weapons().createSwimModel(InkColor.MAGENTA, PlayerSpecies.OCTO);
+        ItemMeta om = octoPreview.getItemMeta();
+        if (om != null) {
+            om.displayName(Component.text("🐙 タコ (オクタリング)", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+            om.lore(List.of(
+                    Component.text("丸いフォルム＆くるんとした触手のオクタリング！", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false),
+                    Component.text("クリックで「タコ」に決定！", NamedTextColor.YELLOW, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false)));
+            octoPreview.setItemMeta(om);
+        }
+        inv.setItem(16, octoPreview);
+
+        if (!firstJoin) {
+            inv.setItem(18, iconBtn("arrow_prev", Material.ARROW, "◀ もどる", NamedTextColor.WHITE, List.of("オプションタブへ戻る")));
+        }
+
+        player.openInventory(inv);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.6f, 1.25f);
     }
 
     // ------------------------------------------------------------------
@@ -748,7 +877,8 @@ public final class SplatoonMenuGui {
 
     public void handleClick(Player player, MenuHolder holder, InventoryClickEvent event) {
         int slot = event.getRawSlot();
-        if (slot < 0 || slot >= 54) return;
+        int maxSize = holder.inventory == null ? 54 : holder.inventory.getSize();
+        if (slot < 0 || slot >= maxSize) return;
         switch (holder.screen) {
             case XMENU -> handleXMenuClick(player, holder, slot);
             case CUSTOMIZE -> handleCustomizeClick(player, holder, slot, event);
@@ -757,6 +887,35 @@ public final class SplatoonMenuGui {
             case FRIENDS -> handleFriendsClick(player, holder, slot, event);
             case FRIEND_ADD -> handlePickerClick(player, holder, slot, false);
             case INVITE_PICKER -> handlePickerClick(player, holder, slot, true);
+            case SPECIES_PICKER -> handleSpeciesPickerClick(player, holder, slot);
+        }
+    }
+
+    private void handleSpeciesPickerClick(Player player, MenuHolder holder, int slot) {
+        if (!holder.firstJoin && slot == 18) {
+            openXMenu(player, XTab.OPTION);
+            return;
+        }
+        PlayerSpecies chosen = null;
+        if (slot == 10 || slot == 11) chosen = PlayerSpecies.SQUID;
+        else if (slot == 15 || slot == 16) chosen = PlayerSpecies.OCTO;
+        if (chosen == null) return;
+
+        plugin.economy().setSpecies(player, chosen);
+        player.closeInventory();
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 0.8f, 1.4f);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.5f);
+        org.bukkit.Color pColor = chosen == PlayerSpecies.SQUID
+                ? InkColor.ORANGE.bukkitColor() : InkColor.MAGENTA.bukkitColor();
+        player.getWorld().spawnParticle(org.bukkit.Particle.DUST,
+                player.getLocation().clone().add(0, 1.0, 0), 28, 0.45, 0.45, 0.45, 0,
+                new org.bukkit.Particle.DustOptions(pColor, 1.4f));
+        player.sendMessage(Text.success(chosen.emoji() + " 種族を「" + chosen.displayName()
+                + " (" + chosen.fullName() + ")」に決定しました！"));
+        if (holder.firstJoin) {
+            player.sendMessage(Text.info("※ あとからメニューの「オプション」タブでいつでも変更できます！"));
+        } else {
+            openXMenu(player, XTab.OPTION);
         }
     }
 
@@ -802,16 +961,22 @@ public final class SplatoonMenuGui {
             } else if (slot == 33) {
                 plugin.panels().openRanking(player, RankManager.LeaderboardKind.UDEMAE);
             }
+        } else if (holder.xTab == XTab.PLAYER) {
+            if (slot == 28) {
+                openSpeciesPicker(player, false);
+            }
         } else if (holder.xTab == XTab.OPTION) {
-            if (slot == 20) {
+            if (slot == 19) {
+                openSpeciesPicker(player, false);
+            } else if (slot == 21) {
                 EconomyManager.Wallet w = plugin.economy().wallet(player);
                 w.hubHud = !w.hubHud;
                 plugin.economy().save();
                 openXMenu(player, XTab.OPTION);
-            } else if (slot == 22) {
+            } else if (slot == 23) {
                 player.closeInventory();
                 plugin.resourcePacks().sendToPlayer(player);
-            } else if (slot == 24) {
+            } else if (slot == 25) {
                 player.closeInventory();
                 plugin.lobby().togglePracticeWeapon(player);
             } else if (slot == 31 && player.hasPermission("splatoon.admin")) {
@@ -1062,6 +1227,7 @@ public final class SplatoonMenuGui {
                 .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        Weapons.applyMenuIcon(meta, "status_hud");
         item.setItemMeta(meta);
         return item;
     }
@@ -1145,6 +1311,17 @@ public final class SplatoonMenuGui {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text(name, NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
         item.setItemMeta(meta);
+        return item;
+    }
+
+    private static ItemStack iconBtn(String menuIconId, Material fallback, String title,
+                                     NamedTextColor color, List<String> loreLines) {
+        ItemStack item = btn(fallback, title, color, loreLines);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null && menuIconId != null && !menuIconId.isBlank()) {
+            Weapons.applyMenuIcon(meta, menuIconId);
+            item.setItemMeta(meta);
+        }
         return item;
     }
 

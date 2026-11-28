@@ -2487,6 +2487,138 @@
           "display_handheld": false,
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_yellow",
+        "bedrock_identifier": "splatoon:octo_yellow",
+        "display_name": "イエロー タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_yellow",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_blue",
+        "bedrock_identifier": "splatoon:octo_blue",
+        "display_name": "ブルー タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_blue",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_orange",
+        "bedrock_identifier": "splatoon:octo_orange",
+        "display_name": "オレンジ タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_orange",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_sky_blue",
+        "bedrock_identifier": "splatoon:octo_sky_blue",
+        "display_name": "ライトブルー タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_sky_blue",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_pink",
+        "bedrock_identifier": "splatoon:octo_pink",
+        "display_name": "ピンク タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_pink",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_magenta",
+        "bedrock_identifier": "splatoon:octo_magenta",
+        "display_name": "マゼンタ タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_magenta",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_purple",
+        "bedrock_identifier": "splatoon:octo_purple",
+        "display_name": "パープル タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_purple",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_lime",
+        "bedrock_identifier": "splatoon:octo_lime",
+        "display_name": "ライムグリーン タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_lime",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_green",
+        "bedrock_identifier": "splatoon:octo_green",
+        "display_name": "グリーン タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_green",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_turquoise",
+        "bedrock_identifier": "splatoon:octo_turquoise",
+        "display_name": "ターコイズ タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_turquoise",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_red",
+        "bedrock_identifier": "splatoon:octo_red",
+        "display_name": "レッド タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_red",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/octo_white",
+        "bedrock_identifier": "splatoon:octo_white",
+        "display_name": "ホワイト タコ",
+        "bedrock_options": {
+          "icon": "splatoon_octo_white",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
       }
     ]
   }
