@@ -166,8 +166,8 @@ public final class Settings {
         inkMax = Math.max(10.0, config.getDouble("ink.max", 100.0));
         shotCost = Math.max(0.0, config.getDouble("ink.shot-cost", 2.5));
         bombCost = Math.max(0.0, config.getDouble("ink.bomb-cost", 45.0));
-        regenPerSecond = Math.max(0.0, config.getDouble("ink.regen-per-second", 7.0));
-        regenInOwnInkPerSecond = Math.max(0.0, config.getDouble("ink.regen-in-own-ink-per-second", 22.0));
+        regenPerSecond = Math.max(0.0, config.getDouble("ink.regen-per-second", 0.0));
+        regenInOwnInkPerSecond = Math.max(0.0, config.getDouble("ink.regen-in-own-ink-per-second", 16.5));
         enemyInkDamagePerSecond = Math.max(0.0, config.getDouble("ink.enemy-ink-damage-per-second", 2.0));
         inkPalette = config.getString("ink.palette", "random").trim();
 

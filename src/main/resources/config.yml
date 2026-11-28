@@ -76,10 +76,10 @@ ink:
   shot-cost: 2.5
   # インクボムのインク消費量
   bomb-cost: 45
-  # 1 秒あたりのインク回復量
-  regen-per-second: 7.0
-  # 自分のインクの上にいるときの 1 秒あたりのインク回復量
-  regen-in-own-ink-per-second: 22.0
+  # 潜伏していないときの 1 秒あたりのインク回復量 (0.0: 潜伏中のみ回復)
+  regen-per-second: 0.0
+  # 自分のインクで潜伏中（イカ/タコ状態）の 1 秒あたりのインク回復量 (16.5 ≒ 約6秒で満タン)
+  regen-in-own-ink-per-second: 16.5
   # 敵インクの上にいるときの 1 秒あたりのダメージ
   enemy-ink-damage-per-second: 2.0
 
