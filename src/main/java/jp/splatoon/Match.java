@@ -95,6 +95,20 @@ public final class Match {
         }
     }
 
+    private static final class MatchSquidState {
+        final org.bukkit.entity.ArmorStand stand;
+        double lastX;
+        double lastY;
+        double lastZ;
+
+        MatchSquidState(org.bukkit.entity.ArmorStand stand, Location loc) {
+            this.stand = stand;
+            this.lastX = loc.getX();
+            this.lastY = loc.getY();
+            this.lastZ = loc.getZ();
+        }
+    }
+
     private final SplatoonPlugin plugin;
     private final Arena arena;
     private final Settings settings;
@@ -102,6 +116,7 @@ public final class Match {
     private final List<Beakon> beakons = new ArrayList<>();
     private final Map<UUID, ActiveSuperJump> activeJumps = new LinkedHashMap<>();
     private final Map<UUID, SpawnLandingState> activeSpawnLandings = new LinkedHashMap<>();
+    private final Map<UUID, MatchSquidState> matchSquids = new LinkedHashMap<>();
     private final int durationTicks;
     private org.bukkit.inventory.ItemStack tacticalMapItem;
 
@@ -302,9 +317,11 @@ public final class Match {
             player.setGameMode(org.bukkit.GameMode.ADVENTURE);
         }
         if (session.superJumping || session.spawnLandingChoosing) {
+            exitMatchSquid(session);
             player.setFallDistance(0);
             return;
         }
+        tickMatchSquid(session);
         plugin.combat().tickWeapon(session);
         tickSpecial(session);
 
@@ -367,6 +384,68 @@ public final class Match {
         }
     }
 
+    private void tickMatchSquid(PlayerSession session) {
+        Player player = session.player;
+        boolean recentlyFired = System.currentTimeMillis() - session.lastShotAt < 250L;
+        boolean wantSquid = player.isSneaking()
+                && !session.charging
+                && session.burstShotsLeft <= 0
+                && !recentlyFired
+                && !player.isHandRaised();
+        if (wantSquid) {
+            MatchSquidState st = matchSquids.get(session.uuid);
+            Location loc = player.getLocation();
+            if (st == null || st.stand == null || st.stand.isDead()
+                    || !st.stand.getWorld().equals(loc.getWorld())) {
+                if (st != null && st.stand != null && !st.stand.isDead()) {
+                    st.stand.remove();
+                }
+                org.bukkit.entity.ArmorStand stand = PlazaManager.spawnSquidModelStand(
+                        plugin, loc, session.team.colorDef());
+                matchSquids.put(session.uuid, new MatchSquidState(stand, loc));
+                if (!session.squidForm) {
+                    session.squidForm = true;
+                    session.setSquidVisuals(true, settings.plazaSquidScale);
+                    loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.45f, 1.55f);
+                }
+            } else {
+                double dx = loc.getX() - st.lastX;
+                double dy = loc.getY() - st.lastY;
+                double dz = loc.getZ() - st.lastZ;
+                st.lastX = loc.getX();
+                st.lastY = loc.getY();
+                st.lastZ = loc.getZ();
+                PlazaManager.animateSquidStand(st.stand, loc, dx, dy, dz, elapsedTicks);
+                if (elapsedTicks % 15 == 0) {
+                    player.addPotionEffect(new PotionEffect(
+                            PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
+                }
+                if (dx * dx + dz * dz > 0.004 && elapsedTicks % 3 == 0) {
+                    loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.16, 0), 3,
+                            0.2, 0.08, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+                }
+            }
+        } else if (session.squidForm || matchSquids.containsKey(session.uuid)) {
+            exitMatchSquid(session);
+        }
+    }
+
+    public void exitMatchSquid(PlayerSession session) {
+        if (session == null) {
+            return;
+        }
+        MatchSquidState st = matchSquids.remove(session.uuid);
+        if (st != null && st.stand != null && !st.stand.isDead()) {
+            st.stand.remove();
+        }
+        if (session.squidForm) {
+            session.squidForm = false;
+            if (!cleaned && session.alive && session.player.isOnline()) {
+                session.setSquidVisuals(false, 1.0);
+            }
+        }
+    }
+
     private void eliminateByDeathZone(PlayerSession session) {
         Player player = session.player;
         if (!session.alive || player.isDead() || !player.isOnline()) {
@@ -421,6 +500,7 @@ public final class Match {
         endingTicks = settings.resultsSeconds * 20;
         fireworkTicker = 0;
         for (PlayerSession session : sessions.values()) {
+            exitMatchSquid(session);
             cancelSpawnLanding(session);
         }
 
@@ -1788,6 +1868,7 @@ public final class Match {
         if (session == null) {
             return;
         }
+        exitMatchSquid(session);
         cancelSpawnLanding(session);
         cancelSuperJump(session);
         beakons.removeIf(b -> b.ownerUuid().equals(player.getUniqueId()));
@@ -1812,6 +1893,12 @@ public final class Match {
             return;
         }
         cleaned = true;
+        for (MatchSquidState st : matchSquids.values()) {
+            if (st.stand != null && !st.stand.isDead()) {
+                st.stand.remove();
+            }
+        }
+        matchSquids.clear();
         activeSpawnLandings.clear();
         activeJumps.clear();
         beakons.clear();

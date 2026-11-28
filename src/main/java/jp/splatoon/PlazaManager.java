@@ -12,6 +12,7 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
@@ -19,6 +20,7 @@ import org.bukkit.entity.Squid;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.EulerAngle;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,17 +35,21 @@ import java.util.UUID;
 public final class PlazaManager {
 
     private static final class SquidState {
-        final Squid squid;
+        final ArmorStand modelStand;
         final double savedScale;
+        final InkColor inkDef;
         final Color inkColor;
         double lastX;
+        double lastY;
         double lastZ;
 
-        SquidState(Squid squid, double savedScale, Color inkColor, Location loc) {
-            this.squid = squid;
+        SquidState(ArmorStand modelStand, double savedScale, InkColor inkDef, Location loc) {
+            this.modelStand = modelStand;
             this.savedScale = savedScale;
-            this.inkColor = inkColor;
+            this.inkDef = inkDef;
+            this.inkColor = inkDef.bukkitColor();
             this.lastX = loc.getX();
+            this.lastY = loc.getY();
             this.lastZ = loc.getZ();
         }
     }
@@ -184,31 +190,54 @@ public final class PlazaManager {
             scaleAttr.setBaseValue(settings.plazaSquidScale);
         }
 
-        // Spawn visual non-persistent Squid entity
-        Location squidLoc = squidAnchor(loc);
-        Squid squid = (Squid) world.spawnEntity(squidLoc, EntityType.GLOW_SQUID);
-        squid.setPersistent(false);
-        squid.setInvulnerable(true);
-        squid.setAI(false);
-        squid.setGravity(false);
-        squid.setCollidable(false);
-        squid.setSilent(true);
-        squid.setRemoveWhenFarAway(false);
-        squid.setRemainingAir(squid.getMaximumAir());
-        squid.getPersistentDataContainer().set(plugin.plazaSquidKey(), PersistentDataType.BYTE, (byte) 1);
-
         // Pick a vivid Splatoon 3 ink color from all 12 official colors per player
         InkColor[] palette = InkColor.values();
-        Color inkColor = palette[Math.floorMod(player.getUniqueId().hashCode(), palette.length)].bukkitColor();
+        InkColor inkDef = palette[Math.floorMod(player.getUniqueId().hashCode(), palette.length)];
+        Color inkColor = inkDef.bukkitColor();
+
+        // Spawn custom 3D Splatoon Squid model on an invisible marker ArmorStand (Java & Bedrock compatible)
+        ArmorStand stand = spawnSquidModelStand(plugin, loc, inkDef);
 
         applySquidEffects(player);
-        squids.put(player.getUniqueId(), new SquidState(squid, savedScale, inkColor, loc));
+        squids.put(player.getUniqueId(), new SquidState(stand, savedScale, inkDef, loc));
 
         world.playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.55f, 1.55f);
         world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 16,
                 0.35, 0.2, 0.35, 0, new Particle.DustOptions(inkColor, 1.3f));
         player.sendActionBar(Component.text("🦑 イカ状態（スニーク解除でヒトに戻る）",
-                NamedTextColor.AQUA, TextDecoration.BOLD));
+                inkDef.rgbTextColor(), TextDecoration.BOLD));
+    }
+
+    /** Shared helper: spawns an invisible marker ArmorStand wearing our custom 3D Splatoon Squid model. */
+    public static ArmorStand spawnSquidModelStand(SplatoonPlugin plugin, Location playerLoc, InkColor inkDef) {
+        Location anchor = squidAnchor(playerLoc);
+        ArmorStand stand = (ArmorStand) playerLoc.getWorld().spawnEntity(anchor, EntityType.ARMOR_STAND);
+        stand.setPersistent(false);
+        stand.setVisible(false);
+        stand.setMarker(true);
+        stand.setGravity(false);
+        stand.setInvulnerable(true);
+        stand.setSilent(true);
+        stand.setBasePlate(false);
+        stand.setArms(false);
+        stand.setCanPickupItems(false);
+        stand.setRemoveWhenFarAway(false);
+        stand.getEquipment().setHelmet(plugin.weapons().createSquidModel(inkDef));
+        stand.getPersistentDataContainer().set(plugin.plazaSquidKey(), PersistentDataType.BYTE, (byte) 1);
+        return stand;
+    }
+
+    /** Shared helper: smoothly updates 3D Splatoon Squid position, yaw, jump pitch, and swimming wiggle. */
+    public static void animateSquidStand(ArmorStand stand, Location playerLoc,
+                                         double dx, double dy, double dz, int tickCounter) {
+        Location anchor = squidAnchor(playerLoc);
+        stand.teleport(anchor);
+        boolean moving = (dx * dx + dz * dz) > 0.0025;
+        double pitchRad = Math.max(-0.55, Math.min(0.55, -dy * 1.15));
+        double rollRad = moving
+                ? Math.sin(tickCounter * 0.55) * 0.16
+                : Math.sin(tickCounter * 0.14) * 0.035;
+        stand.setHeadPose(new EulerAngle(pitchRad, 0.0, rollRad));
     }
 
     public void exitSquid(Player player) {
@@ -223,8 +252,8 @@ public final class PlazaManager {
         if (st == null) {
             return;
         }
-        if (st.squid != null && !st.squid.isDead()) {
-            st.squid.remove();
+        if (st.modelStand != null && !st.modelStand.isDead()) {
+            st.modelStand.remove();
         }
         if (player != null && player.isOnline()) {
             AttributeInstance scaleAttr = player.getAttribute(Attribute.SCALE);
@@ -243,21 +272,23 @@ public final class PlazaManager {
 
     private void updateSquidEntity(Player player, SquidState st) {
         Location loc = player.getLocation();
-        if (st.squid == null || st.squid.isDead() || !st.squid.getWorld().equals(loc.getWorld())) {
+        if (st.modelStand == null || st.modelStand.isDead() || !st.modelStand.getWorld().equals(loc.getWorld())) {
             exitSquid(player.getUniqueId(), player);
             return;
         }
-        st.squid.setRemainingAir(st.squid.getMaximumAir());
-        st.squid.teleport(squidAnchor(loc));
+        double dx = loc.getX() - st.lastX;
+        double dy = loc.getY() - st.lastY;
+        double dz = loc.getZ() - st.lastZ;
+        st.lastX = loc.getX();
+        st.lastY = loc.getY();
+        st.lastZ = loc.getZ();
+
+        animateSquidStand(st.modelStand, loc, dx, dy, dz, tickCounter);
 
         if (tickCounter % 15 == 0) {
             applySquidEffects(player);
         }
 
-        double dx = loc.getX() - st.lastX;
-        double dz = loc.getZ() - st.lastZ;
-        st.lastX = loc.getX();
-        st.lastZ = loc.getZ();
         if (dx * dx + dz * dz > 0.004 && tickCounter % 2 == 0) {
             loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.18, 0), 4,
                     0.22, 0.08, 0.22, 0, new Particle.DustOptions(st.inkColor, 1.15f));
@@ -277,11 +308,8 @@ public final class PlazaManager {
     }
 
     private static Location squidAnchor(Location playerLoc) {
-        // Slightly behind & low so first-person view stays clear while third-person / others see the squid cleanly.
-        double rad = Math.toRadians(playerLoc.getYaw());
-        double backX = Math.sin(rad) * 0.28;
-        double backZ = -Math.cos(rad) * 0.28;
-        Location anchor = playerLoc.clone().add(backX, 0.05, backZ);
+        // Normal ArmorStand head sits ~1.44 blocks above its feet; offset Y by -1.12 so the 3D squid glides right on the ground.
+        Location anchor = playerLoc.clone().add(0, -1.12, 0);
         anchor.setPitch(0f);
         return anchor;
     }
@@ -295,9 +323,14 @@ public final class PlazaManager {
         purgeOrphanSquids();
     }
 
-    /** Removes any leftover plaza squid entities across all loaded worlds. */
+    /** Removes any leftover squid entities (both 3D ArmorStand models and legacy Squids) across all loaded worlds. */
     public void purgeOrphanSquids() {
         for (World world : Bukkit.getWorlds()) {
+            for (ArmorStand stand : world.getEntitiesByClass(ArmorStand.class)) {
+                if (isPlazaSquidEntity(stand)) {
+                    stand.remove();
+                }
+            }
             for (Squid squid : world.getEntitiesByClass(Squid.class)) {
                 if (isPlazaSquidEntity(squid)) {
                     squid.remove();

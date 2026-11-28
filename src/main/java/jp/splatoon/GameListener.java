@@ -388,6 +388,7 @@ public final class GameListener implements Listener {
 
         session.deaths++;
         session.alive = false;
+        match.exitMatchSquid(session);
         match.cancelSpawnLanding(session);
         match.cancelSuperJump(session);
 

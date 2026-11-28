@@ -2355,6 +2355,138 @@
           "display_handheld": true,
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_yellow",
+        "bedrock_identifier": "splatoon:squid_yellow",
+        "display_name": "イエロー イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_yellow",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_blue",
+        "bedrock_identifier": "splatoon:squid_blue",
+        "display_name": "ブルー イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_blue",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_orange",
+        "bedrock_identifier": "splatoon:squid_orange",
+        "display_name": "オレンジ イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_orange",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_sky_blue",
+        "bedrock_identifier": "splatoon:squid_sky_blue",
+        "display_name": "ライトブルー イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_sky_blue",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_pink",
+        "bedrock_identifier": "splatoon:squid_pink",
+        "display_name": "ピンク イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_pink",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_magenta",
+        "bedrock_identifier": "splatoon:squid_magenta",
+        "display_name": "マゼンタ イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_magenta",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_purple",
+        "bedrock_identifier": "splatoon:squid_purple",
+        "display_name": "パープル イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_purple",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_lime",
+        "bedrock_identifier": "splatoon:squid_lime",
+        "display_name": "ライムグリーン イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_lime",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_green",
+        "bedrock_identifier": "splatoon:squid_green",
+        "display_name": "グリーン イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_green",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_turquoise",
+        "bedrock_identifier": "splatoon:squid_turquoise",
+        "display_name": "ターコイズ イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_turquoise",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_red",
+        "bedrock_identifier": "splatoon:squid_red",
+        "display_name": "レッド イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_red",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/squid_white",
+        "bedrock_identifier": "splatoon:squid_white",
+        "display_name": "ホワイト イカ",
+        "bedrock_options": {
+          "icon": "splatoon_squid_white",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
       }
     ]
   }

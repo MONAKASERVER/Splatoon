@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-28 22:35
+- 最終更新日時（JST）: 2026-11-28 22:42
 - 使用していた AI / モデル: Gemini 4 Neon (High)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -40,14 +40,15 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
    - **ステージ別最大 4|4 スポーン設定・色固定・スポナー着地位置指定**: ステージごとに各チーム最大 4 箇所（スロット 1〜4）のスポーンとステージ固定インクカラー（公式 15 ペアまたは全 12 色の任意 2 色）を設定でき、スポーン（試合開始・リスポーン）後に照準で着地位置を指定して放物線降下できること。
    - **ステージ別即死エリア（デスゾーン）ワンド＆パーティクル切替 & GitHub 外部リソパ対応**: 右=Pos1 / 左=Pos2 の専用ワンドでステージごとに複数の即死エリアを選択・決定・解除でき、コマンドおよび管理者パネルからパーティクル表示 ON/OFF できること。また GitHub Releases / `raw.githubusercontent.com` から Java/Bedrock リソースパックを読み込めるようにすること（`github-packs/` へ公開用ファイル出力済み）。
    - **試合中限定インクパック分離（通常建築へのインク反映防止）**: ハブ・街・広場の通常建築がインク色に上書きされないよう、常時適用パック（Java/Bedrock ともバニラブロック上書きゼロ）と Java 試合中限定オーバーレイパック（`Splatoon-Java-Ink-Pack.zip`, 35 KB、`Match.start()` で `addResourcePack` / `Match.cleanup()` で `removeResourcePack`）に分離し、ハーフ・階段マッピングも自然な同系色ブロックへ刷新すること。
+   - **本家風 3D スプラトゥーン・イカモデル（全 12 色・Java / Bedrock 両対応）**: バニラのヒカリイカを廃止し、三角ヒレ・黒マスク＋大きなスプラ風目玉・光沢インク質感・吸盤付き触手 6 本の独自 3D イカモデルを全 12 色分生成（Java 3D モデル＋Bedrock 3D ジオメトリ/Attachable/アイコン＋Geyser v2 登録計 226 アイテム）。広場（`PlazaManager`）だけでなく試合中のスニーク潜伏（`Match`）でもチーム色の 3D イカへ変身＋ジャンプ傾き＆泳ぎ揺れアニメーションを実装すること。
 9. 終了時に本 `HANDOVER.md` を指定項目で更新すること。
 
 ---
 
 ## 現在の開発進捗
 
-**すべての要求（全 214 種 3D モデル組み込み、GeyserMC v2 + Bedrock 3D パック完全対応、全 181 武器 / 14 サブ / 19 スペシャル実装、本家風ランク＆ウデマエシステム、Paper Dialog API + Bitmap Font HUD + Bedrock Cumulus 共通 UI / JSON メニュー、リアルタイム戦況マップ＆味方・ビーコン・自陣スーパージャンプ、全 181 武器の必要ランク解放システム、塗れる/塗れないブロック専用ワンド＆リアルタイム可視化、広場イカ化機能、鉄格子・柵すり抜け＆すり抜け禁止ワンド、ハーフ・階段の形状維持インク塗装、本家スプラトゥーン3 全 12 色・15 公式ペアインク完全実装、ステージ別最大 4|4 スポーン設定・色固定・スポナー着地位置指定、ステージ別即死エリア専用ワンド＆管理者パネル可視化切替、GitHub 外部 URL からのリソースパック自動取得＆SHA-1 計算、通常建築へ一切影響しない試合中限定インクパック分離）は実装・ビルド・GitHub プッシュ済み。**
-最終ビルド成功（`target/Splatoon-1.0.0.jar`, 3,898,110 bytes、全 41 ソースファイル）。分離パック整合性チェック全合格（`ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（1,984 ファイル・4,673,284 bytes・バニラブロック上書き 0 件・47 HUD プロバイダ）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・全 12 色 PNG/72 モデル/24 ブロックステート）、Bedrock 基本パック（651 ファイル・563,038 bytes・バニラブロック上書き 0 件）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
+**すべての要求（全 214 種 3D 武器＋全 12 色 3D イカモデル＝計 226 モデル組み込み、GeyserMC v2 + Bedrock 3D パック完全対応、全 181 武器 / 14 サブ / 19 スペシャル実装、本家風ランク＆ウデマエシステム、Paper Dialog API + Bitmap Font HUD + Bedrock Cumulus 共通 UI / JSON メニュー、リアルタイム戦況マップ＆味方・ビーコン・自陣スーパージャンプ、全 181 武器の必要ランク解放システム、塗れる/塗れないブロック専用ワンド＆リアルタイム可視化、広場＆試合中 3D イカ変身、鉄格子・柵すり抜け＆すり抜け禁止ワンド、ハーフ・階段の形状維持インク塗装、本家スプラトゥーン3 全 12 色・15 公式ペアインク完全実装、ステージ別最大 4|4 スポーン設定・色固定・スポナー着地位置指定、ステージ別即死エリア専用ワンド＆管理者パネル可視化切替、GitHub 外部 URL からのリソースパック自動取得＆SHA-1 計算、通常建築へ一切影響しない試合中限定インクパック分離）は実装・ビルド・GitHub プッシュ済み。**
+最終ビルド成功（`target/Splatoon-1.0.0.jar`, 3,936,291 bytes、全 41 ソースファイル）。分離パック＆3D イカモデル整合性チェック全合格（`ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（2,020 ファイル・4,697,248 bytes・バニラブロック上書き 0 件・47 HUD プロバイダ・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes）、Bedrock 基本パック（700 ファイル・589,615 bytes・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
 
 ### 実装済みの機能
 
@@ -219,12 +220,13 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
 ### ビルド
 
 - コマンド: `$env:JAVA_HOME='C:\Users\tokyo\AppData\Local\Programs\Eclipse Adoptium\jdk-25.0.4.101-hotspot'; mvn -o -B -DskipTests clean package`
-- 結果: **BUILD SUCCESS**（9.488s）
-- 成果物: `target/Splatoon-1.0.0.jar`（3,898,110 bytes、ソース 41 ファイル＋同梱 4 パック）＋ GitHub 公開用 `github-packs/`（`Splatoon-Java-Pack.zip`, `Splatoon-Java-Ink-Pack.zip`, `Splatoon-Bedrock-Pack.zip`, `splatoon_weapons.json`, `README.txt`）
-- 分離パック＆全機能整合性検証（`ALL_SPLIT_PACK_CHECKS=PASS`）:
-  - `packs/splatoon-java-pack.zip`（常時適用・基本パック）: 4,673,284 bytes、1,984 ファイル、SHA-1 `a5dbc67f0dd7671dd6971762aab2fc7410cc3f97`（バニラブロック上書き 0 件・47 HUD プロバイダ検証済み）
+- 結果: **BUILD SUCCESS**（10.100s）
+- 成果物: `target/Splatoon-1.0.0.jar`（3,936,291 bytes、ソース 41 ファイル＋同梱 4 パック）＋ GitHub 公開用 `github-packs/`（`Splatoon-Java-Pack.zip`, `Splatoon-Java-Ink-Pack.zip`, `Splatoon-Bedrock-Pack.zip`, `splatoon_weapons.json`, `README.txt`）
+- 分離パック＆3D イカモデル整合性検証（`ALL_SPLIT_PACK_CHECKS=PASS`）:
+  - `packs/splatoon-java-pack.zip`（常時適用・基本パック）: 4,697,248 bytes、2,020 ファイル、SHA-1 `3dce1fcaf0698cf8d6211cf6366aeb51ccb2a3c5`（バニラブロック上書き 0 件・47 HUD プロバイダ・全 12 色 3D イカモデル検証済み）
   - `packs/splatoon-java-ink-pack.zip`（試合中限定インクパック）: 35,119 bytes、109 ファイル、SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`（`min_format: 84`・全 12 色 PNG・72 モデル・24 ブロックステート＋階段各 40 バリアント検証済み）
-  - `packs/splatoon-bedrock-pack.zip`（Bedrock 基本パック）: 563,038 bytes、651 ファイル、SHA-1 `7051bbc2d86318cbc619d578db3956cfea64cb66`（バニラブロック上書き 0 件）
+  - `packs/splatoon-bedrock-pack.zip`（Bedrock 基本パック）: 589,615 bytes、700 ファイル、SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`（バニラブロック上書き 0 件・全 12 色 3D イカジオメトリ/Attachable/アイコン検証済み）
+  - `packs/splatoon_weapons_geyser_v2.json`: 226 アイテム（214 武器＋12 色 3D イカ）検証済み
 
 ### 実サーバーテスト補足（広場イカ化〜即死エリア・GitHub リソパ対応追加後）
 

@@ -56,6 +56,7 @@ public final class PlayerSession {
     public boolean superJumpCharging;
     public boolean superJumping;
     public boolean spawnLandingChoosing;
+    public boolean squidForm;
     private ItemStack tacticalMapItem;
 
     /** Splatoon-style special gauge (0-100). Activated with the swap-hands key or after 5s. */
@@ -360,6 +361,30 @@ public final class PlayerSession {
         superJumpCharging = false;
         superJumping = false;
         spawnLandingChoosing = false;
+        squidForm = false;
+    }
+
+    /** Hides/restores match leather armor while submerged in 3D Squid form. */
+    public void setSquidVisuals(boolean active, double squidScale) {
+        if (!player.isOnline()) {
+            return;
+        }
+        org.bukkit.attribute.AttributeInstance scaleAttr =
+                player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+        if (active) {
+            if (scaleAttr != null) {
+                scaleAttr.setBaseValue(squidScale);
+            }
+            player.addPotionEffect(new PotionEffect(
+                    org.bukkit.potion.PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
+            player.getInventory().setArmorContents(new ItemStack[4]);
+        } else {
+            if (scaleAttr != null) {
+                scaleAttr.setBaseValue(1.0);
+            }
+            player.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
+            player.getInventory().setArmorContents(createArmor(team, loadout));
+        }
     }
 
     private static ItemStack[] createArmor(GameTeam team, Loadout loadout) {
@@ -467,6 +492,11 @@ public final class PlayerSession {
         player.setExp(savedExp);
         player.setLevel(savedLevel);
         player.setWalkSpeed(savedWalkSpeed);
+        org.bukkit.attribute.AttributeInstance scaleAttr =
+                player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+        if (scaleAttr != null) {
+            scaleAttr.setBaseValue(1.0);
+        }
         player.setAllowFlight(savedAllowFlight);
         player.setFlying(savedFlying && savedAllowFlight);
         player.setCanPickupItems(savedCanPickup);
