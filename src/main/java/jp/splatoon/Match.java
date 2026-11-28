@@ -384,8 +384,16 @@ public final class Match {
         session.ink = Math.min(settings.inkMax,
                 session.ink + regen * session.regenMultiplier() / 20.0);
 
+        // Compensate vanilla Minecraft's 0.2x item-use movement slowdown during weapon/sub motion
+        // (setWalkSpeed scales both abilities.walkingSpeed & MOVEMENT_SPEED together -> zero FOV distortion!)
+        float baseWalk = session.matchWalkSpeed();
+        boolean usingWeaponMotion = player.isHandRaised() && !player.isSneaking() && !session.squidForm;
+        float targetWalk = usingWeaponMotion ? Math.min(1.0f, baseWalk * 5.0f) : baseWalk;
+        if (Math.abs(player.getWalkSpeed() - targetWalk) > 0.002f) {
+            player.setWalkSpeed(targetWalk);
+        }
+
         if (elapsedTicks % 10 == 0) {
-            player.setWalkSpeed(session.matchWalkSpeed());
             int swim = session.count(GearAbility.SWIM_SPEED);
             boolean ninja = session.has(GearAbility.NINJA_SQUID);
             if (ownInk) {

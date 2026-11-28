@@ -67,6 +67,7 @@ public final class LobbyManager {
     private Settings settings;
     private final File file;
     private final YamlConfiguration data = new YamlConfiguration();
+    private final Set<UUID> boostedPracticeWalk = new java.util.HashSet<>();
 
     private boolean onlySelectedPaintable;
     private final Set<Stage.BlockPos> paintableBlocks = new LinkedHashSet<>();
@@ -343,17 +344,27 @@ public final class LobbyManager {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!player.isOnline()) continue;
             if (plugin.games().isPlaying(player)) {
+                boostedPracticeWalk.remove(player.getUniqueId());
                 removePracticeWeapon(player);
                 continue;
             }
             ItemStack main = player.getInventory().getItemInMainHand();
+            boolean activePracticeMotion = false;
             if (isLobbyWeapon(main)) {
                 if (!isInLobby(player.getLocation())) {
                     removePracticeWeapon(player);
                     player.sendActionBar(Component.text("ロビー外に出たため試し打ち武器をしまいました", NamedTextColor.GRAY));
                 } else if (player.isHandRaised() && !player.isSneaking()) {
+                    activePracticeMotion = true;
                     firePracticeShot(player);
                 }
+            }
+            if (activePracticeMotion) {
+                if (boostedPracticeWalk.add(player.getUniqueId()) || Math.abs(player.getWalkSpeed() - 1.0f) > 0.002f) {
+                    player.setWalkSpeed(1.0f);
+                }
+            } else if (boostedPracticeWalk.remove(player.getUniqueId())) {
+                player.setWalkSpeed(0.2f);
             }
         }
     }
@@ -643,12 +654,18 @@ public final class LobbyManager {
     public void handleQuit(Player player) {
         wandStates.remove(player.getUniqueId());
         lastPracticeShotAt.remove(player.getUniqueId());
+        if (boostedPracticeWalk.remove(player.getUniqueId())) {
+            player.setWalkSpeed(0.2f);
+        }
         removePracticeWeapon(player);
     }
 
     public void shutdown() {
         restorePaintedBlocks();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            if (boostedPracticeWalk.remove(p.getUniqueId())) {
+                p.setWalkSpeed(0.2f);
+            }
             removePracticeWeapon(p);
         }
         save();
