@@ -1999,6 +1999,14 @@ public final class Match {
             jumper.glowImmuneUntil = Math.max(jumper.glowImmuneUntil, System.currentTimeMillis() + 3000L);
         }
 
+        // Return-to-Spawn Super Jump (自陣リスポーンへ帰還): enter Spawner Landing selection again!
+        boolean returnToSpawn = !jump.spawnerDive && jump.targetPlayerUuid == null && jump.targetBeakonId == null;
+        if (returnToSpawn && state == State.PLAYING && settings.spawnLandingEnabled) {
+            jumper.ink = settings.inkMax;
+            beginSpawnLanding(jumper, false);
+            return;
+        }
+
         player.sendActionBar(Component.text("着地！ (" + jump.targetLabel + ")",
                 jumper.team.rgbTextColor(), TextDecoration.BOLD));
     }
