@@ -134,9 +134,9 @@ public final class Combat {
         Settings settings = plugin.settings();
         int pellets = weapon.pellets();
         double spread = weapon.spread();
-        double range = baseRange(settings, weapon);
+        double range = effectiveRange(settings, weapon);
         double damage = baseDamage(settings, weapon);
-        double paintRadius = basePaint(settings, weapon);
+        double paintRadius = effectiveRayPaint(settings, weapon, pellets);
         double accuracy = session.spreadMultiplier();
         for (int i = 0; i < pellets; i++) {
             fireRay(player, session, range, damage, paintRadius, spread * accuracy, i == 0, weapon);
@@ -233,17 +233,18 @@ public final class Combat {
         direction.normalize();
         Vector perpendicular = new Vector(-direction.getZ(), 0, direction.getX());
 
-        double length = weapon.lineLength();
-        double halfWidth = weapon.lineWidth() / 2.0;
-        double paintRadius = basePaint(settings, weapon);
+        double length = Math.max(3.2, Math.min(7.8, weapon.lineLength() * 0.68));
+        double halfWidth = Math.max(0.6, Math.min(1.5, (weapon.lineWidth() * 0.78) / 2.0));
+        // Tight brush radius per grid sample so the painted strip matches length x width without ballooning!
+        double cellPaintRadius = Math.max(0.75, Math.min(1.15, basePaint(settings, weapon) * 0.38));
         World world = player.getWorld();
 
-        for (double forward = 0.7; forward <= length; forward += 0.7) {
-            for (double lateral = -halfWidth; lateral <= halfWidth + 0.01; lateral += 0.75) {
+        for (double forward = 0.8; forward <= length; forward += 0.9) {
+            for (double lateral = -halfWidth; lateral <= halfWidth + 0.01; lateral += 0.9) {
                 Location point = base.clone()
                         .add(direction.clone().multiply(forward))
                         .add(perpendicular.clone().multiply(lateral));
-                paintAt(point.getBlock(), session, paintRadius);
+                paintAt(point.getBlock(), session, cellPaintRadius);
                 if (ThreadLocalRandom.current().nextInt(4) == 0) {
                     world.spawnParticle(Particle.DUST, point.clone().add(0, 0.1, 0), 1,
                             0.2, 0.05, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
@@ -339,7 +340,7 @@ public final class Combat {
         if (match == null) {
             return;
         }
-        double paintRadius = weapon.paintRadius();
+        double paintRadius = effectiveProjectilePaint(weapon);
         int painted = shooterSession != null
                 ? paintAt(center.getBlock(), shooterSession, paintRadius)
                 : paintAt(center.getBlock(), team, paintRadius);
@@ -353,7 +354,7 @@ public final class Combat {
         }
 
         boolean blaster = weapon.projectile() == WeaponType.WeaponProjectile.BLASTER;
-        double damageRadius = blaster ? weapon.paintRadius() + 0.8 : 2.6;
+        double damageRadius = blaster ? Math.min(2.6, paintRadius + 0.55) : Math.min(2.2, paintRadius + 0.35);
         for (PlayerSession session : match.sessions().values()) {
             if (session.team == team || !session.player.isOnline() || !session.alive) {
                 continue;
@@ -891,6 +892,30 @@ public final class Combat {
 
     private static double baseRange(Settings settings, WeaponType weapon) {
         return weapon == WeaponType.SPLATTERSHOT ? settings.shotRange : weapon.range();
+    }
+
+    /** Balanced ray range for Minecraft stages (prevents extreme map-wide sniping while keeping class identity). */
+    private static double effectiveRange(Settings settings, WeaponType weapon) {
+        double raw = baseRange(settings, weapon);
+        if (weapon == WeaponType.SPLATTERSHOT) {
+            return Math.max(8.0, Math.min(26.0, raw));
+        }
+        return Math.max(8.5, Math.min(30.0, raw * 0.72));
+    }
+
+    /** Balanced per-pellet paint radius so high-ROF & multi-pellet weapons don't flood huge areas per click. */
+    private static double effectiveRayPaint(Settings settings, WeaponType weapon, int pellets) {
+        double raw = basePaint(settings, weapon);
+        double scaled = weapon == WeaponType.SPLATTERSHOT ? raw : raw * 0.68;
+        if (pellets > 1) {
+            scaled /= Math.sqrt(pellets);
+        }
+        return Math.max(0.75, Math.min(1.65, scaled));
+    }
+
+    /** Balanced paint radius for Blasters & Sloshers (prevents 7-block-wide regular shots). */
+    private static double effectiveProjectilePaint(WeaponType weapon) {
+        return Math.max(1.2, Math.min(2.15, weapon.paintRadius() * 0.58));
     }
 
     private static double basePaint(Settings settings, WeaponType weapon) {

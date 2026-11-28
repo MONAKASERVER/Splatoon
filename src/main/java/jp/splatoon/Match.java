@@ -151,10 +151,12 @@ public final class Match {
 
         org.bukkit.scoreboard.Team orangeTeam = board.registerNewTeam("orange");
         orangeTeam.color(GameTeam.ORANGE.textColor());
+        orangeTeam.setCanSeeFriendlyInvisibles(false);
         orangeTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
                 org.bukkit.scoreboard.Team.OptionStatus.NEVER);
         org.bukkit.scoreboard.Team blueTeam = board.registerNewTeam("blue");
         blueTeam.color(GameTeam.BLUE.textColor());
+        blueTeam.setCanSeeFriendlyInvisibles(false);
         blueTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
                 org.bukkit.scoreboard.Team.OptionStatus.NEVER);
 
@@ -214,7 +216,10 @@ public final class Match {
             Component display;
             if (settings.rankEnabled && settings.rankShowBadgeInTab && plugin.ranks() != null) {
                 RankManager.Record rec = plugin.ranks().record(player);
-                display = rec.udemae.badge().append(Component.text(" ")).append(namePart);
+                Component badge = settings.rankUdemaeInTurfWar
+                        ? rec.udemae.badge()
+                        : Component.text("[" + rec.rankLabel() + "]", NamedTextColor.GREEN);
+                display = badge.append(Component.text(" ")).append(namePart);
             } else {
                 display = namePart;
             }
@@ -338,12 +343,10 @@ public final class Match {
             return;
         }
         if (location.getY() < arena.floorY() - 2.0) {
-            Location spawn = session.spawnLocation();
-            if (spawn == null) {
-                spawn = arena.spawn(session.team);
-            }
-            session.respawn(settings.inkMax, spawn, settings.spawnProtectionTicks);
-            applyRespawnExtras(session);
+            // Auto-return to spawn: use full respawn flow so Spawner Landing aim-and-dive activates!
+            exitMatchSquid(session);
+            cancelSuperJump(session);
+            onRespawn(session);
             return;
         }
 
@@ -352,7 +355,9 @@ public final class Match {
         boolean ownInk = ground == session.team;
         boolean enemyInk = ground == session.team.opposite();
 
-        double regen = ownInk ? settings.regenInOwnInkPerSecond : settings.regenPerSecond;
+        double regen = ownInk
+                ? (session.squidForm ? settings.regenInOwnInkPerSecond * 1.35 : settings.regenInOwnInkPerSecond)
+                : settings.regenPerSecond;
         session.ink = Math.min(settings.inkMax,
                 session.ink + regen * session.regenMultiplier() / 20.0);
 
@@ -361,7 +366,7 @@ public final class Match {
             int swim = session.count(GearAbility.SWIM_SPEED);
             boolean ninja = session.has(GearAbility.NINJA_SQUID);
             if (ownInk) {
-                int amplifier = Math.min(2, (player.isSneaking() ? 1 : 0) + Math.min(1, swim));
+                int amplifier = Math.min(3, (player.isSneaking() ? 2 : 0) + Math.min(1, swim));
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, amplifier,
                         true, false, false), true);
             } else if (enemyInk) {
@@ -370,9 +375,14 @@ public final class Match {
                     player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 40, amplifier,
                             true, false, false), true);
                 }
-            } else if (player.isSneaking() && swim > 0) {
-                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, 0,
+            } else if (session.squidForm) {
+                int amplifier = Math.min(2, (swim > 0 ? 1 : 0));
+                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 40, amplifier,
                         true, false, false), true);
+            }
+            if (session.squidForm && !enemyInk && settings.plazaJumpBoostAmplifier >= 0) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 40,
+                        Math.min(1, settings.plazaJumpBoostAmplifier), true, false, false), true);
             }
         }
 
@@ -390,49 +400,76 @@ public final class Match {
         }
     }
 
-    private void tickMatchSquid(PlayerSession session) {
-        Player player = session.player;
-        boolean recentlyFired = System.currentTimeMillis() - session.lastShotAt < 250L;
-        boolean wantSquid = player.isSneaking()
-                && !session.charging
-                && session.burstShotsLeft <= 0
-                && !recentlyFired
-                && !player.isHandRaised();
-        if (wantSquid) {
-            MatchSquidState st = matchSquids.get(session.uuid);
-            Location loc = player.getLocation();
-            if (st == null || st.stand == null || st.stand.isDead()
-                    || !st.stand.getWorld().equals(loc.getWorld())) {
-                if (st != null && st.stand != null && !st.stand.isDead()) {
-                    st.stand.remove();
-                }
-                org.bukkit.entity.ArmorStand stand = PlazaManager.spawnSquidModelStand(
-                        plugin, loc, session.team.colorDef());
-                matchSquids.put(session.uuid, new MatchSquidState(stand, loc));
-                if (!session.squidForm) {
-                    session.squidForm = true;
-                    session.setSquidVisuals(true, settings.plazaShrinkHitbox, settings.plazaSquidScale);
-                    loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.45f, 1.55f);
-                }
-            } else {
-                double dx = loc.getX() - st.lastX;
-                double dy = loc.getY() - st.lastY;
-                double dz = loc.getZ() - st.lastZ;
-                st.lastX = loc.getX();
-                st.lastY = loc.getY();
-                st.lastZ = loc.getZ();
-                PlazaManager.animateSquidStand(st.stand, loc, dx, dy, dz, elapsedTicks);
-                if (elapsedTicks % 15 == 0) {
-                    player.addPotionEffect(new PotionEffect(
-                            PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
-                }
-                if (dx * dx + dz * dz > 0.004 && elapsedTicks % 3 == 0) {
-                    loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.16, 0), 3,
-                            0.2, 0.08, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
-                }
+    /** Immediate response to sneak toggle during a match so 3D Squid transformation feels instant. */
+    public void onToggleSneak(Player player, boolean sneaking) {
+        if (cleaned || state != State.PLAYING || player == null) {
+            return;
+        }
+        PlayerSession session = sessions.get(player.getUniqueId());
+        if (session == null || !session.alive || session.superJumping || session.spawnLandingChoosing) {
+            return;
+        }
+        if (sneaking) {
+            if (!session.charging) {
+                enterOrUpdateMatchSquid(session);
             }
         } else if (session.squidForm || matchSquids.containsKey(session.uuid)) {
             exitMatchSquid(session);
+        }
+    }
+
+    private void tickMatchSquid(PlayerSession session) {
+        Player player = session.player;
+        boolean wantSquid = player.isSneaking()
+                && !session.charging
+                && !session.superJumping
+                && !session.spawnLandingChoosing;
+        if (wantSquid) {
+            enterOrUpdateMatchSquid(session);
+        } else if (session.squidForm || matchSquids.containsKey(session.uuid)) {
+            exitMatchSquid(session);
+        }
+    }
+
+    private void enterOrUpdateMatchSquid(PlayerSession session) {
+        Player player = session.player;
+        MatchSquidState st = matchSquids.get(session.uuid);
+        Location loc = player.getLocation();
+        if (st == null || st.stand == null || st.stand.isDead()
+                || !st.stand.getWorld().equals(loc.getWorld())) {
+            if (st != null && st.stand != null && !st.stand.isDead()) {
+                st.stand.remove();
+            }
+            org.bukkit.entity.ArmorStand stand = PlazaManager.spawnSquidModelStand(
+                    plugin, loc, session.team.colorDef());
+            matchSquids.put(session.uuid, new MatchSquidState(stand, loc));
+            if (!session.squidForm) {
+                session.squidForm = true;
+                session.setSquidVisuals(true, settings.plazaShrinkHitbox, settings.plazaSquidScale);
+                if (settings.plazaJumpBoostAmplifier >= 0) {
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 45,
+                            Math.min(1, settings.plazaJumpBoostAmplifier), true, false, false), true);
+                }
+                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.55f, 1.55f);
+                loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 14,
+                        0.32, 0.2, 0.32, 0, new Particle.DustOptions(session.team.inkColor(), 1.25f));
+            }
+        } else {
+            double dx = loc.getX() - st.lastX;
+            double dy = loc.getY() - st.lastY;
+            double dz = loc.getZ() - st.lastZ;
+            st.lastX = loc.getX();
+            st.lastY = loc.getY();
+            st.lastZ = loc.getZ();
+            PlazaManager.animateSquidStand(st.stand, loc, dx, dy, dz, elapsedTicks);
+            if (elapsedTicks % 15 == 0) {
+                player.addPotionEffect(new PotionEffect(
+                        PotionEffectType.INVISIBILITY, 45, 0, true, false, false), true);
+            }
+            if (dx * dx + dz * dz > 0.004 && elapsedTicks % 3 == 0) {
+                loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.16, 0), 3,
+                        0.2, 0.08, 0.2, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
+            }
         }
     }
 
@@ -448,6 +485,11 @@ public final class Match {
             session.squidForm = false;
             if (!cleaned && session.alive && session.player.isOnline()) {
                 session.setSquidVisuals(false, false, 1.0);
+                session.player.removePotionEffect(PotionEffectType.JUMP_BOOST);
+                Location loc = session.player.getLocation();
+                loc.getWorld().playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.4f, 1.85f);
+                loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 10,
+                        0.28, 0.18, 0.28, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
             }
         }
     }
@@ -694,7 +736,7 @@ public final class Match {
                     Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.7f);
             session.player.sendActionBar(Component.text(
                     "スペシャル満タン！ Fキー または 3番スロットで発動", NamedTextColor.LIGHT_PURPLE));
-        } else if (now - session.specialReadyAt >= 5000L) {
+        } else if (settings.specialAutoActivate && now - session.specialReadyAt >= 5000L) {
             activateSpecial(session);
         }
     }
@@ -1422,6 +1464,14 @@ public final class Match {
         player.setVelocity(new Vector(0, 0, 0));
         player.setFallDistance(0);
         player.getInventory().setHeldItemSlot(0);
+        // Re-assert flight on the next tick so post-respawn / auto-return client state never drops out of hover.
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!cleaned && session.spawnLandingChoosing && player.isOnline()) {
+                player.setAllowFlight(true);
+                player.setFlying(true);
+                player.setVelocity(new Vector(0, 0, 0));
+            }
+        }, 1L);
 
         Location initialTarget = computeSpawnLandingTarget(session, spawnBase, perch, maxRadius, spawnBase);
         int maxTicks = Math.max(40, settings.spawnLandingSelectSeconds * 20);
@@ -1854,9 +1904,10 @@ public final class Match {
         if (spawn == null) {
             return;
         }
-        session.respawn(settings.inkMax, spawn, settings.spawnProtectionTicks);
+        boolean doLanding = state == State.PLAYING && settings.spawnLandingEnabled && settings.spawnLandingOnRespawn;
+        session.respawn(settings.inkMax, doLanding ? null : spawn, settings.spawnProtectionTicks);
         applyRespawnExtras(session);
-        if (state == State.PLAYING && settings.spawnLandingEnabled && settings.spawnLandingOnRespawn) {
+        if (doLanding) {
             beginSpawnLanding(session, false);
         }
     }

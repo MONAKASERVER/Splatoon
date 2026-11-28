@@ -210,10 +210,13 @@ public final class CrossPlatformUi {
     // ------------------------------------------------------------------
 
     public Dialog buildJavaMenuDialog(MenuScreen screen, boolean customFont) {
-        Component titleComp = (customFont
-                ? CustomHud.logo(true).append(Component.text(" "))
-                : Component.empty())
-                .append(Component.text(screen.title(), screen.titleColor(), TextDecoration.BOLD));
+        Component titleComp = Component.empty().font(CustomHud.DEFAULT_FONT);
+        if (customFont) {
+            titleComp = titleComp.append(CustomHud.logo(true))
+                    .append(Component.text(" ").font(CustomHud.DEFAULT_FONT));
+        }
+        titleComp = titleComp.append(Component.text(screen.title(), screen.titleColor(), TextDecoration.BOLD)
+                .font(CustomHud.DEFAULT_FONT));
 
         List<DialogBody> bodies = new ArrayList<>();
         if (screen.previewItem() != null) {
@@ -283,10 +286,13 @@ public final class CrossPlatformUi {
     }
 
     public Dialog buildJavaFormDialog(FormScreen screen, boolean customFont) {
-        Component titleComp = (customFont
-                ? CustomHud.logo(true).append(Component.text(" "))
-                : Component.empty())
-                .append(Component.text(screen.title(), screen.titleColor(), TextDecoration.BOLD));
+        Component titleComp = Component.empty().font(CustomHud.DEFAULT_FONT);
+        if (customFont) {
+            titleComp = titleComp.append(CustomHud.logo(true))
+                    .append(Component.text(" ").font(CustomHud.DEFAULT_FONT));
+        }
+        titleComp = titleComp.append(Component.text(screen.title(), screen.titleColor(), TextDecoration.BOLD)
+                .font(CustomHud.DEFAULT_FONT));
 
         List<DialogBody> bodies = new ArrayList<>();
         if (screen.lines() != null && !screen.lines().isEmpty()) {

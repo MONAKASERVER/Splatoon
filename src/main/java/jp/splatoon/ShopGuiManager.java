@@ -174,13 +174,17 @@ public final class ShopGuiManager {
         }
 
         // Title matches Splatoon 3 top HUD: Shop Name + live Ticket/Coin Counter!
-        Component title = Component.text(kind.shopBrand() + " [" + kind.shopType() + "]  ", kind.accent(), TextDecoration.BOLD);
+        Component title = Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text(kind.shopBrand() + " [" + kind.shopType() + "]  ", kind.accent(), TextDecoration.BOLD)
+                        .font(CustomHud.DEFAULT_FONT));
         if (kind == ShopKind.WEAPON) {
             title = title.append(CustomHud.ticketIcon(useFont))
-                    .append(Component.text(" " + String.format(Locale.ROOT, "%03d", wallet.weaponTickets), NamedTextColor.AQUA, TextDecoration.BOLD));
+                    .append(Component.text(" " + String.format(Locale.ROOT, "%03d", wallet.weaponTickets),
+                            NamedTextColor.AQUA, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT));
         } else {
             title = title.append(CustomHud.coinIcon(useFont))
-                    .append(Component.text(" " + String.format(Locale.ROOT, "%07d", wallet.coins), NamedTextColor.GOLD, TextDecoration.BOLD));
+                    .append(Component.text(" " + String.format(Locale.ROOT, "%07d", wallet.coins),
+                            NamedTextColor.GOLD, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT));
         }
 
         ShopHolder holder = new ShopHolder(kind, safePage, safeSelected, onlyUnowned, weaponCat, weaponList, gearList);
@@ -540,14 +544,18 @@ public final class ShopGuiManager {
         meta.displayName(Component.text("所持通貨・ステータス", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
-        lore.add(CustomHud.coinIcon(useFont)
-                .append(Component.text(" コイン: " + String.format(Locale.ROOT, "%07d", w.coins) + " G", NamedTextColor.GOLD))
+        lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.coinIcon(useFont))
+                .append(Component.text(" コイン: " + String.format(Locale.ROOT, "%07d", w.coins) + " G", NamedTextColor.GOLD)
+                        .font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
-        lore.add(CustomHud.ticketIcon(useFont)
-                .append(Component.text(" ブキチケット: " + String.format(Locale.ROOT, "%03d", w.weaponTickets) + " 枚", NamedTextColor.AQUA))
+        lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.ticketIcon(useFont))
+                .append(Component.text(" ブキチケット: " + String.format(Locale.ROOT, "%03d", w.weaponTickets) + " 枚", NamedTextColor.AQUA)
+                        .font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
         if (rec != null) {
-            lore.add(Component.text("ランク: " + rec.rankLabel() + " / ウデマエ: " + rec.udemae.displayName(),
+            lore.add(Component.text("ランク: " + rec.rankLabel() + " / ガチウデマエ: " + rec.udemae.displayName(),
                     NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
         }
         lore.add(Component.text("所持ブキ: " + w.ownedWeapons.size() + "/" + WeaponType.values().length

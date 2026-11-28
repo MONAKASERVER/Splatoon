@@ -452,90 +452,92 @@ public final class RankManager {
         int levelUps = addExpInternal(rec, gainedExp);
         int newEffectiveRank = rec.effectiveRank();
 
-        // 2. Udemae Points & Promotion Battle
+        // 2. Udemae Points & Promotion Battle (Gachi Match only; unchanged in Turf War unless configured)
         int medalPts = gold * settings.rankGoldMedalPoints + silver * settings.rankSilverMedalPoints;
-        String udemaeSummary;
+        String udemaeSummary = null;
         Udemae promotedTo = null;
         boolean promoFailed = false;
         boolean enteredPromo = false;
 
-        if (rec.inPromotion) {
-            if (outcome == MatchOutcome.WIN) {
-                rec.promoWins++;
-                if (rec.promoWins >= PROMOTION_WINS_NEEDED) {
-                    Udemae before = rec.udemae;
-                    rec.udemae = rec.udemae.next();
-                    rec.udemaePoints = 0;
-                    rec.inPromotion = false;
-                    rec.promoWins = 0;
-                    rec.promoLosses = 0;
-                    promotedTo = rec.udemae;
-                    udemaeSummary = "昇格戦クリア！ " + before.displayName() + " → " + rec.udemae.displayName();
-                } else {
-                    udemaeSummary = "昇格戦 勝利！ (" + rec.promoWins + "勝 " + rec.promoLosses + "敗 / 3勝で昇格)";
-                }
-            } else if (outcome == MatchOutcome.LOSS) {
-                rec.promoLosses++;
-                if (rec.promoLosses >= PROMOTION_LOSSES_LIMIT) {
-                    rec.inPromotion = false;
-                    rec.promoWins = 0;
-                    rec.promoLosses = 0;
-                    // Return to 70% of the threshold so the player can quickly retry.
-                    rec.udemaePoints = (int) Math.round(rec.udemae.pointsToNext() * 0.70);
-                    promoFailed = true;
-                    udemaeSummary = "昇格戦失敗... (" + rec.udemae.displayName() + " " + rec.udemaePoints + "p に戻りました)";
-                } else {
-                    udemaeSummary = "昇格戦 敗北 (" + rec.promoWins + "勝 " + rec.promoLosses + "敗 / 3敗で終了)";
-                }
-            } else {
-                udemaeSummary = "昇格戦 引き分け (" + rec.promoWins + "勝 " + rec.promoLosses + "敗)";
-            }
-        } else {
-            int delta;
-            if (outcome == MatchOutcome.WIN) {
-                delta = settings.rankWinPoints + medalPts;
-            } else if (outcome == MatchOutcome.DRAW) {
-                delta = settings.rankDrawPoints + medalPts;
-            } else {
-                delta = -rec.udemae.lossPenalty() + medalPts;
-            }
-            rec.udemaePoints += delta;
-            if (!settings.rankAllowNegativePoints && rec.udemaePoints < 0) {
-                rec.udemaePoints = 0;
-            }
-
-            String sign = delta >= 0 ? "+" + delta : String.valueOf(delta);
-            int needed = rec.udemae.pointsToNext();
-
-            if (!rec.udemae.isMax() && rec.udemaePoints >= needed) {
-                if (settings.rankPromotionSeriesEnabled && rec.udemae.requiresPromotion()) {
-                    rec.udemaePoints = needed;
-                    rec.inPromotion = true;
-                    rec.promoWins = 0;
-                    rec.promoLosses = 0;
-                    enteredPromo = true;
-                    udemaeSummary = rec.udemae.displayName() + " " + rec.udemaePoints + "/" + needed + "p (" + sign
-                            + "p) → 【昇格戦に突入！】";
-                } else {
-                    Udemae before = rec.udemae;
-                    while (!rec.udemae.isMax() && rec.udemaePoints >= rec.udemae.pointsToNext()) {
-                        if (settings.rankPromotionSeriesEnabled && rec.udemae.requiresPromotion()) {
-                            rec.udemaePoints = rec.udemae.pointsToNext();
-                            rec.inPromotion = true;
-                            rec.promoWins = 0;
-                            rec.promoLosses = 0;
-                            enteredPromo = true;
-                            break;
-                        }
-                        rec.udemaePoints -= rec.udemae.pointsToNext();
+        if (settings.rankUdemaeInTurfWar) {
+            if (rec.inPromotion) {
+                if (outcome == MatchOutcome.WIN) {
+                    rec.promoWins++;
+                    if (rec.promoWins >= PROMOTION_WINS_NEEDED) {
+                        Udemae before = rec.udemae;
                         rec.udemae = rec.udemae.next();
+                        rec.udemaePoints = 0;
+                        rec.inPromotion = false;
+                        rec.promoWins = 0;
+                        rec.promoLosses = 0;
                         promotedTo = rec.udemae;
+                        udemaeSummary = "昇格戦クリア！ " + before.displayName() + " → " + rec.udemae.displayName();
+                    } else {
+                        udemaeSummary = "昇格戦 勝利！ (" + rec.promoWins + "勝 " + rec.promoLosses + "敗 / 3勝で昇格)";
                     }
-                    udemaeSummary = before.displayName() + " → " + rec.udemae.displayName()
-                            + " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p, " + sign + "p)";
+                } else if (outcome == MatchOutcome.LOSS) {
+                    rec.promoLosses++;
+                    if (rec.promoLosses >= PROMOTION_LOSSES_LIMIT) {
+                        rec.inPromotion = false;
+                        rec.promoWins = 0;
+                        rec.promoLosses = 0;
+                        // Return to 70% of the threshold so the player can quickly retry.
+                        rec.udemaePoints = (int) Math.round(rec.udemae.pointsToNext() * 0.70);
+                        promoFailed = true;
+                        udemaeSummary = "昇格戦失敗... (" + rec.udemae.displayName() + " " + rec.udemaePoints + "p に戻りました)";
+                    } else {
+                        udemaeSummary = "昇格戦 敗北 (" + rec.promoWins + "勝 " + rec.promoLosses + "敗 / 3敗で終了)";
+                    }
+                } else {
+                    udemaeSummary = "昇格戦 引き分け (" + rec.promoWins + "勝 " + rec.promoLosses + "敗)";
                 }
             } else {
-                udemaeSummary = rec.udemae.displayName() + " " + rec.udemaePoints + "/" + needed + "p (" + sign + "p)";
+                int delta;
+                if (outcome == MatchOutcome.WIN) {
+                    delta = settings.rankWinPoints + medalPts;
+                } else if (outcome == MatchOutcome.DRAW) {
+                    delta = settings.rankDrawPoints + medalPts;
+                } else {
+                    delta = -rec.udemae.lossPenalty() + medalPts;
+                }
+                rec.udemaePoints += delta;
+                if (!settings.rankAllowNegativePoints && rec.udemaePoints < 0) {
+                    rec.udemaePoints = 0;
+                }
+
+                String sign = delta >= 0 ? "+" + delta : String.valueOf(delta);
+                int needed = rec.udemae.pointsToNext();
+
+                if (!rec.udemae.isMax() && rec.udemaePoints >= needed) {
+                    if (settings.rankPromotionSeriesEnabled && rec.udemae.requiresPromotion()) {
+                        rec.udemaePoints = needed;
+                        rec.inPromotion = true;
+                        rec.promoWins = 0;
+                        rec.promoLosses = 0;
+                        enteredPromo = true;
+                        udemaeSummary = rec.udemae.displayName() + " " + rec.udemaePoints + "/" + needed + "p (" + sign
+                                + "p) → 【昇格戦に突入！】";
+                    } else {
+                        Udemae before = rec.udemae;
+                        while (!rec.udemae.isMax() && rec.udemaePoints >= rec.udemae.pointsToNext()) {
+                            if (settings.rankPromotionSeriesEnabled && rec.udemae.requiresPromotion()) {
+                                rec.udemaePoints = rec.udemae.pointsToNext();
+                                rec.inPromotion = true;
+                                rec.promoWins = 0;
+                                rec.promoLosses = 0;
+                                enteredPromo = true;
+                                break;
+                            }
+                            rec.udemaePoints -= rec.udemae.pointsToNext();
+                            rec.udemae = rec.udemae.next();
+                            promotedTo = rec.udemae;
+                        }
+                        udemaeSummary = before.displayName() + " → " + rec.udemae.displayName()
+                                + " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p, " + sign + "p)";
+                    }
+                } else {
+                    udemaeSummary = rec.udemae.displayName() + " " + rec.udemaePoints + "/" + needed + "p (" + sign + "p)";
+                }
             }
         }
 
@@ -555,7 +557,9 @@ public final class RankManager {
         }
         player.sendMessage(Text.info("ランク " + rec.rankLabel() + " (+" + gainedExp + " EXP / "
                 + rec.exp + "/" + rec.expNeededForNextLevel() + ")"));
-        player.sendMessage(Text.info("ウデマエ: " + udemaeSummary));
+        if (udemaeSummary != null) {
+            player.sendMessage(Text.info("ガチウデマエ: " + udemaeSummary));
+        }
         if (plugin.economy() != null) {
             plugin.economy().awardMatchResults(session, outcome, gold, silver, levelUps);
         }
@@ -694,7 +698,10 @@ public final class RankManager {
 
     public long ratingForTeamBalance(UUID uuid) {
         Record rec = records.get(uuid);
-        return rec == null ? 0L : rec.ratingScore();
+        if (rec == null) {
+            return 0L;
+        }
+        return settings.rankUdemaeInTurfWar ? rec.ratingScore() : rec.rankSortScore();
     }
 
     public static String progressBar(int current, int max, int width) {

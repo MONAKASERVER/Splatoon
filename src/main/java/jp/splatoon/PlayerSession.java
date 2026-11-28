@@ -435,7 +435,9 @@ public final class PlayerSession {
     /** Called after a respawn (or immediately when (re)entering the arena). */
     public void respawn(double maxInk, Location spawn, int protectionTicks) {
         int ticks = protectionTicks + protectionBonusTicks();
-        player.teleport(spawn);
+        if (spawn != null) {
+            player.teleport(spawn);
+        }
         player.setHealth(player.getMaxHealth());
         player.setFoodLevel(20);
         player.setSaturation(20f);

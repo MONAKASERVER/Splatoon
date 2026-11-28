@@ -360,10 +360,9 @@ public final class GameListener implements Listener {
         }
         if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
             event.setCancelled(true);
-            Location spawn = session.spawnLocation() != null
-                    ? session.spawnLocation()
-                    : plugin.arena().spawn(session.team);
-            session.respawn(plugin.settings().inkMax, spawn, plugin.settings().spawnProtectionTicks);
+            match.exitMatchSquid(session);
+            match.cancelSuperJump(session);
+            match.onRespawn(session);
         }
     }
 
@@ -470,7 +469,17 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onToggleSneak(PlayerToggleSneakEvent event) {
+        Match match = plugin.games().active();
+        if (match != null && match.contains(event.getPlayer().getUniqueId())) {
+            match.onToggleSneak(event.getPlayer(), event.isSneaking());
+            return;
+        }
         plugin.plaza().onToggleSneak(event.getPlayer(), event.isSneaking());
+    }
+
+    @EventHandler
+    public void onResourcePackStatus(org.bukkit.event.player.PlayerResourcePackStatusEvent event) {
+        plugin.resourcePacks().onPackStatus(event);
     }
 
     @EventHandler

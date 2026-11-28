@@ -124,6 +124,10 @@ public final class ResourcePackManager {
             }
         }
         if (!extJavaUrl.isBlank()) {
+            // Keep local HTTP server available as automatic fallback for match-only ink pack if remote ink URL is missing/404.
+            if (settings.resourcePackEnabled && settings.resourcePackHttpEnabled && settings.resourcePackMatchOnlyInk) {
+                startHttpServer();
+            }
             byte[] manualSha1 = parseSha1Hex(settings.resourcePackSha1);
             if (manualSha1 != null) {
                 remoteJavaSha1 = manualSha1;
@@ -565,14 +569,44 @@ public final class ResourcePackManager {
         if (plugin.bedrock().isBedrock(player)) {
             return false;
         }
+        boolean useExternal = shouldUseExternalInkUrl();
         String url = effectiveInkUrl(player);
         if (url == null || url.isBlank()) {
             return false;
         }
-        boolean external = !resolvedExternalInkUrl().isBlank();
-        byte[] hash = external ? remoteInkSha1 : javaInkPackSha1;
-        player.addResourcePack(INK_PACK_UUID, url, hash, null, false);
+        byte[] hash = useExternal ? remoteInkSha1 : javaInkPackSha1;
+        player.addResourcePack(INK_PACK_UUID, url, hash, "試合用インクパック（ハーフ・階段のインク表示）を適用します", false);
         return true;
+    }
+
+    /** Logs and notifies admins/players clearly if a resource pack fails to download or is declined. */
+    public void onPackStatus(org.bukkit.event.player.PlayerResourcePackStatusEvent event) {
+        UUID id = event.getID();
+        boolean isBase = PACK_UUID.equals(id);
+        boolean isInk = INK_PACK_UUID.equals(id);
+        if (!isBase && !isInk) {
+            return;
+        }
+        Player player = event.getPlayer();
+        String label = isInk ? "試合用インクパック(ハーフ・階段)" : "基本3Dパック";
+        switch (event.getStatus()) {
+            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD -> {
+                String url = isInk ? effectiveInkUrl(player) : effectiveUrl(player);
+                plugin.getLogger().warning(player.getName() + " の " + label + " 適用失敗 ("
+                        + event.getStatus() + "): " + url);
+                if (isInk && player.hasPermission("splatoon.admin")) {
+                    player.sendMessage(Text.error(label + " の取得に失敗しました (" + event.getStatus()
+                            + ")。/splatoon pack inkurl <公開URL> またはポート " + settings.resourcePackHttpPort + " を確認してください。"));
+                }
+            }
+            case DECLINED -> {
+                if (isInk) {
+                    player.sendMessage(Text.info("試合用インクパックが拒否されました。サーバーリストで「サーバーリソースパック: 有効」にするとハーフ・階段がインク色になります。"));
+                }
+            }
+            default -> {
+            }
+        }
     }
 
     /** Removes the Match-Only Ink Pack as soon as the player leaves or finishes a match. */
@@ -583,10 +617,30 @@ public final class ResourcePackManager {
         player.removeResourcePack(INK_PACK_UUID);
     }
 
-    public String effectiveInkUrl(Player player) {
+    /**
+     * Uses the external ink URL only when explicitly configured (or verified reachable via SHA-1).
+     * If a guessed sibling URL returned 404 (e.g. private repo / 3rd-party host) and the built-in
+     * HTTP server is running, automatically falls back to local HTTP so slabs & stairs still render as ink.
+     */
+    private boolean shouldUseExternalInkUrl() {
         String ext = resolvedExternalInkUrl();
-        if (!ext.isBlank()) {
-            return ext;
+        if (ext.isBlank()) {
+            return false;
+        }
+        if (remoteInkSha1 != null) {
+            return true;
+        }
+        // Explicit ink-url without auto-fetch: honor it unless HTTP fallback is preferred
+        if (!settings.resourcePackInkUrl.isBlank() && !settings.resourcePackAutoFetchSha1) {
+            return true;
+        }
+        // Remote fetch failed or pending: fall back to local HTTP if available!
+        return httpServer == null || boundPort <= 0 || javaInkPackBytes == null;
+    }
+
+    public String effectiveInkUrl(Player player) {
+        if (shouldUseExternalInkUrl()) {
+            return resolvedExternalInkUrl();
         }
         if (httpServer == null || boundPort <= 0 || javaInkPackBytes == null) {
             return "";
@@ -603,7 +657,7 @@ public final class ResourcePackManager {
     }
 
     public String activeInkSha1Hex() {
-        if (!resolvedExternalInkUrl().isBlank()) {
+        if (shouldUseExternalInkUrl()) {
             return remoteInkSha1Hex.isBlank() ? "(未取得)" : remoteInkSha1Hex;
         }
         return javaInkPackSha1Hex;

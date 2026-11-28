@@ -1505,6 +1505,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(Text.info("適用 SHA-1 (基本パック): " + rpm.activeJavaSha1Hex()));
                 sender.sendMessage(Text.info("試合中限定インクパック: "
                         + (plugin.settings().resourcePackMatchOnlyInk ? "有効" : "無効")
+                        + " / URL: " + rpm.effectiveInkUrl(sender instanceof Player p ? p : null)
                         + " / SHA-1: " + rpm.activeInkSha1Hex()));
                 sender.sendMessage(Text.info("GeyserMC 連携: " + rpm.geyserStatus()
                         + " / API検出: " + (plugin.bedrock().geyserAvailable() ? "Geyser有効" : "Geyser未検出")
@@ -1536,6 +1537,30 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 plugin.refreshResourcePacks();
                 sender.sendMessage(Text.success("Java リソースパック外部 URL を設定しました: " + normalized));
                 sender.sendMessage(Text.info("リモートから SHA-1 を自動取得中です。完了状況は /splatoon pack info で確認できます。"));
+            }
+            case "inkurl" -> {
+                if (!requireAdmin(sender)) {
+                    return;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /splatoon pack inkurl <Splatoon-Java-Ink-Pack.zipのURL | auto>"));
+                    return;
+                }
+                String raw = args[2].trim();
+                if (raw.equalsIgnoreCase("auto") || raw.equalsIgnoreCase("local") || raw.equalsIgnoreCase("clear")) {
+                    plugin.getConfig().set("resource-pack.ink-url", "");
+                    plugin.getConfig().set("resource-pack.ink-sha1", "");
+                    plugin.saveConfig();
+                    plugin.refreshResourcePacks();
+                    sender.sendMessage(Text.success("試合用インクパック URL を自動検出（内蔵 HTTP フォールバック付き）に戻しました。"));
+                    return;
+                }
+                String normalized = ResourcePackManager.normalizeExternalUrl(raw);
+                plugin.getConfig().set("resource-pack.ink-url", normalized);
+                plugin.getConfig().set("resource-pack.ink-sha1", "");
+                plugin.saveConfig();
+                plugin.refreshResourcePacks();
+                sender.sendMessage(Text.success("試合用インクパック外部 URL を設定しました: " + normalized));
             }
             case "bedrockurl" -> {
                 if (!requireAdmin(sender)) {
@@ -1716,7 +1741,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                         + rec.udemae.next().displayName() + ")】"
                 : rec.udemae.displayName() + "  " + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p  ["
                         + RankManager.progressBar(Math.max(0, rec.udemaePoints), rec.udemae.pointsToNext(), 10) + "]";
-        sender.sendMessage(Component.text("ウデマエ: ", NamedTextColor.GRAY)
+        sender.sendMessage(Component.text("ガチウデマエ (ガチマッチ専用): ", NamedTextColor.GRAY)
                 .append(Component.text(udemaeLine, rec.udemae.color(), TextDecoration.BOLD)));
         sender.sendMessage(Text.info("ランク: " + rec.rankLabel() + "  (" + rec.exp + "/"
                 + rec.expNeededForNextLevel() + " EXP)  ["
@@ -2159,13 +2184,13 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("pack") && args.length == 2) {
             List<String> opts = new ArrayList<>(List.of("apply", "info"));
             if (sender.hasPermission("splatoon.admin")) {
-                opts.addAll(List.of("url", "bedrockurl", "fetch", "sync"));
+                opts.addAll(List.of("url", "inkurl", "bedrockurl", "fetch", "sync"));
             }
             return filter(opts, args[1]);
         }
         if (args[0].equalsIgnoreCase("pack") && args.length == 3 && sender.hasPermission("splatoon.admin")) {
-            if (args[1].equalsIgnoreCase("url") || args[1].equalsIgnoreCase("bedrockurl")) {
-                return filter(List.of("local", "https://github.com/"), args[2]);
+            if (args[1].equalsIgnoreCase("url") || args[1].equalsIgnoreCase("inkurl") || args[1].equalsIgnoreCase("bedrockurl")) {
+                return filter(List.of("local", "auto", "https://github.com/"), args[2]);
             }
         }
         if (!sender.hasPermission("splatoon.admin")) {

@@ -45,6 +45,8 @@ game:
   spawn-protection-ticks: 20
   # 試合結果をサーバー全体にもアナウンスする
   broadcast-results: true
+  # スペシャルが100%になって5秒後に自動発動するか (false 推奨: Fキー / 3番スロットで手動発動)
+  special-auto-activate: false
   # スプラトゥーン3風 スポナー着地位置指定（スポーン後に照準で着地地点を選んで降下）
   spawn-landing:
     enabled: true
@@ -86,9 +88,9 @@ weapons:
     # 1 発のダメージ (ハートは 20)
     damage: 4.0
     # 射程 (ブロック)
-    range: 22.0
+    range: 16.0
     # 1 発で塗る半径 (ブロック)
-    paint-radius: 1.9
+    paint-radius: 1.35
     # 連射間隔 (ミリ秒)
     cooldown-ms: 260
     # 命中時のノックバック
@@ -98,9 +100,9 @@ weapons:
   bomb:
     damage: 8.0
     # 爆発のダメージ半径
-    radius: 4.0
+    radius: 3.2
     # 爆発で塗る半径
-    paint-radius: 3.6
+    paint-radius: 2.5
     cooldown-ms: 7000
 
 stages:
@@ -177,8 +179,10 @@ resource-pack:
   geyser-folder: ""
 
 rank:
-  # 本家スプラトゥーン3風のランク（レベル＋EXP）＆ウデマエ（C-〜S+50・昇格戦・表彰）を有効化
+  # 本家スプラトゥーン3風のランク（レベル＋EXP）＆ガチマッチ専用ウデマエ（C-〜S+50・昇格戦・表彰）を有効化
   enabled: true
+  # ナワバリバトル（ターフウォー）でもウデマエを変動させるか (false 推奨: ウデマエはガチマッチ専用)
+  udemae-in-turf-war: false
   # 相手チームが不在の1人テスト試合でもランク・ウデマエを変動させるか (本番は false 推奨)
   allow-solo-progress: false
   # 3人以上の試合開始時、ウデマエレートを基準にチーム戦力を均等化する

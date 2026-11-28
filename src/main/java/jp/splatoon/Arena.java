@@ -775,12 +775,12 @@ public final class Arena {
             }
         }
 
-        // Organic-looking edge: a few stray drops around the splat.
-        if (changed > 0 && paintRadius >= 1.5) {
+        // Organic-looking edge: a couple of tight stray drops around the splat.
+        if (changed > 0 && paintRadius >= 1.4) {
             ThreadLocalRandom random = ThreadLocalRandom.current();
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 2; i++) {
                 double angle = random.nextDouble() * Math.PI * 2;
-                double dist = paintRadius + random.nextDouble() * 1.4;
+                double dist = paintRadius + random.nextDouble() * 0.55;
                 int x = bx + (int) Math.round(Math.cos(angle) * dist);
                 int z = bz + (int) Math.round(Math.sin(angle) * dist);
                 Pos pos = new Pos(x, by, z);

@@ -32,6 +32,7 @@ public final class Settings {
     public final int resultsSeconds;
     public final int spawnProtectionTicks;
     public final boolean broadcastResults;
+    public final boolean specialAutoActivate;
     public final boolean spawnLandingEnabled;
     public final boolean spawnLandingOnMatchStart;
     public final boolean spawnLandingOnRespawn;
@@ -91,6 +92,7 @@ public final class Settings {
     public final String resourcePackGeyserFolder;
 
     public final boolean rankEnabled;
+    public final boolean rankUdemaeInTurfWar;
     public final boolean rankAllowSoloProgress;
     public final boolean rankBalanceTeams;
     public final int rankWinPoints;
@@ -145,6 +147,7 @@ public final class Settings {
         resultsSeconds = clamp(config.getInt("game.results-seconds", 10), 1, 30);
         spawnProtectionTicks = Math.max(0, config.getInt("game.spawn-protection-ticks", 20));
         broadcastResults = config.getBoolean("game.broadcast-results", true);
+        specialAutoActivate = config.getBoolean("game.special-auto-activate", false);
         spawnLandingEnabled = config.getBoolean("game.spawn-landing.enabled", true);
         spawnLandingOnMatchStart = config.getBoolean("game.spawn-landing.on-match-start", true);
         spawnLandingOnRespawn = config.getBoolean("game.spawn-landing.on-respawn", true);
@@ -164,15 +167,15 @@ public final class Settings {
         inkPalette = config.getString("ink.palette", "random").trim();
 
         shotDamage = Math.max(0.5, config.getDouble("weapons.shooter.damage", 4.0));
-        shotRange = Math.max(4.0, config.getDouble("weapons.shooter.range", 22.0));
-        shotPaintRadius = Math.max(0.8, config.getDouble("weapons.shooter.paint-radius", 1.9));
+        shotRange = Math.max(4.0, config.getDouble("weapons.shooter.range", 16.0));
+        shotPaintRadius = Math.max(0.6, config.getDouble("weapons.shooter.paint-radius", 1.35));
         shotCooldownMs = Math.max(60L, config.getLong("weapons.shooter.cooldown-ms", 260L));
         shotKnockback = Math.max(0.0, config.getDouble("weapons.shooter.knockback", 0.25));
         shootOnLeftClick = config.getBoolean("weapons.shooter.allow-left-click", true);
 
         bombDamage = Math.max(1.0, config.getDouble("weapons.bomb.damage", 8.0));
-        bombRadius = Math.max(1.0, config.getDouble("weapons.bomb.radius", 4.0));
-        bombPaintRadius = Math.max(1.0, config.getDouble("weapons.bomb.paint-radius", 3.6));
+        bombRadius = Math.max(1.0, config.getDouble("weapons.bomb.radius", 3.2));
+        bombPaintRadius = Math.max(1.0, config.getDouble("weapons.bomb.paint-radius", 2.5));
         bombCooldownMs = Math.max(500L, config.getLong("weapons.bomb.cooldown-ms", 7000L));
 
         giveJoinItem = config.getBoolean("hub.give-join-item", true);
@@ -219,6 +222,7 @@ public final class Settings {
         resourcePackGeyserFolder = config.getString("resource-pack.geyser-folder", "").trim();
 
         rankEnabled = config.getBoolean("rank.enabled", true);
+        rankUdemaeInTurfWar = config.getBoolean("rank.udemae-in-turf-war", false);
         rankAllowSoloProgress = config.getBoolean("rank.allow-solo-progress", false);
         rankBalanceTeams = config.getBoolean("rank.balance-teams", true);
         rankWinPoints = clamp(config.getInt("rank.win-points", 100), 10, 1000);

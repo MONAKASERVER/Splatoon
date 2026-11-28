@@ -3,74 +3,87 @@ package jp.splatoon;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 
 /**
  * Renders the match actionbar HUD and rank badges using Bitmap Font sprites
  * ({@code splatoon:hud}) for Java players, while falling back cleanly to
  * Unicode/colored text for Bedrock (Geyser) players so PUA glyphs never render as boxes.
+ *
+ * <p>Every bitmap glyph is isolated inside a leaf node under a {@link #DEFAULT_FONT} container
+ * so appended Japanese/ASCII text NEVER inherits {@link #HUD_FONT} (which would render as tofu boxes).</p>
  */
 public final class CustomHud {
 
     public static final Key HUD_FONT = Key.key("splatoon", "hud");
+    public static final Key DEFAULT_FONT = Key.key("minecraft", "default");
 
     private CustomHud() {
     }
 
+    private static Component glyph(String ch, TextColor color) {
+        return Component.text(ch, color).font(HUD_FONT);
+    }
+
+    private static Component isolatedGlyph(String ch, TextColor color) {
+        return Component.empty().font(DEFAULT_FONT).append(glyph(ch, color));
+    }
+
     public static Component logo(boolean useCustomFont) {
         if (useCustomFont) {
-            return Component.text("\uE050", NamedTextColor.WHITE).font(HUD_FONT);
+            return isolatedGlyph("\uE050", NamedTextColor.WHITE);
         }
-        return Component.text("●", NamedTextColor.AQUA);
+        return Component.text("●", NamedTextColor.AQUA).font(DEFAULT_FONT);
     }
 
     public static Component coinIcon(boolean useCustomFont) {
         if (useCustomFont) {
-            return Component.text("\uE070", NamedTextColor.WHITE).font(HUD_FONT);
+            return isolatedGlyph("\uE070", NamedTextColor.WHITE);
         }
-        return Component.text("●", NamedTextColor.GOLD, TextDecoration.BOLD);
+        return Component.text("●", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component ticketIcon(boolean useCustomFont) {
         if (useCustomFont) {
-            return Component.text("\uE071", NamedTextColor.WHITE).font(HUD_FONT);
+            return isolatedGlyph("\uE071", NamedTextColor.WHITE);
         }
-        return Component.text("■", NamedTextColor.AQUA, TextDecoration.BOLD);
+        return Component.text("■", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component questionSlotIcon(boolean useCustomFont) {
         if (useCustomFont) {
-            return Component.text("\uE072", NamedTextColor.WHITE).font(HUD_FONT);
+            return isolatedGlyph("\uE072", NamedTextColor.WHITE);
         }
-        return Component.text("[?]", NamedTextColor.YELLOW, TextDecoration.BOLD);
+        return Component.text("[?]", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component starIcon(boolean useCustomFont) {
         if (useCustomFont) {
-            return Component.text("\uE073", NamedTextColor.WHITE).font(HUD_FONT);
+            return isolatedGlyph("\uE073", NamedTextColor.WHITE);
         }
-        return Component.text("★", NamedTextColor.GOLD, TextDecoration.BOLD);
+        return Component.text("★", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
-    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, Rank, and Udemae. */
+    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, and Rank. */
     public static Component hubWalletBar(EconomyManager.Wallet wallet, RankManager.Record rec, boolean useCustomFont) {
         String coinsFmt = String.format(java.util.Locale.ROOT, "%07d", Math.min(9_999_999L, Math.max(0L, wallet.coins)));
         String ticketsFmt = String.format(java.util.Locale.ROOT, "%03d", Math.min(999, Math.max(0, wallet.weaponTickets)));
-        Component bar = coinIcon(useCustomFont)
-                .append(Component.text(" " + coinsFmt + "G  ", NamedTextColor.GOLD, TextDecoration.BOLD))
+        Component bar = Component.empty().font(DEFAULT_FONT)
+                .append(coinIcon(useCustomFont))
+                .append(Component.text(" " + coinsFmt + "G  ", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT))
                 .append(ticketIcon(useCustomFont))
-                .append(Component.text(" " + ticketsFmt + "枚", NamedTextColor.AQUA, TextDecoration.BOLD));
+                .append(Component.text(" " + ticketsFmt + "枚", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT));
         if (rec != null) {
-            bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
-                    .append(Component.text(rec.rankLabel() + " ", NamedTextColor.GREEN))
-                    .append(rec.udemae.badge());
+            bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                    .append(Component.text("ランク " + rec.rankLabel(), NamedTextColor.GREEN).font(DEFAULT_FONT));
         }
         return bar;
     }
 
     public static Component udemaeIcon(Udemae udemae, boolean useCustomFont) {
         if (!useCustomFont || udemae == null) {
-            return Component.empty();
+            return Component.empty().font(DEFAULT_FONT);
         }
         char ch = switch (udemae.tier()) {
             case C_MINUS, C, C_PLUS -> '\uE040';
@@ -79,8 +92,9 @@ public final class CustomHud {
             case S -> '\uE043';
             case S_PLUS -> '\uE044';
         };
-        return Component.text(String.valueOf(ch), NamedTextColor.WHITE).font(HUD_FONT)
-                .append(Component.text(" "));
+        return Component.empty().font(DEFAULT_FONT)
+                .append(glyph(String.valueOf(ch), NamedTextColor.WHITE))
+                .append(Component.text(" ").font(DEFAULT_FONT));
     }
 
     public static Component actionBar(PlayerSession session, Settings settings, boolean useCustomFont) {
@@ -90,72 +104,72 @@ public final class CustomHud {
         long bombLeft = Combat.subCooldownMs(settings, session.weapon)
                 - (System.currentTimeMillis() - session.lastBombAt);
 
-        Component bar;
-        Component sp;
-        Component sub;
+        Component root = Component.empty().font(DEFAULT_FONT);
 
         if (useCustomFont) {
             int inkStep = Math.max(0, Math.min(10, (int) Math.round(inkRatio * 10.0)));
             // Tintable white ink tank sprite (U+E060..U+E06A) automatically takes any of the 12 Splatoon ink RGB colors.
             char inkChar = (char) (0xE060 + inkStep);
-            bar = Component.text(String.valueOf(inkChar), session.team.rgbTextColor()).font(HUD_FONT)
-                    .append(Component.text(" " + inkPercent + "%", NamedTextColor.WHITE));
+            root = root.append(glyph(String.valueOf(inkChar), session.team.rgbTextColor()))
+                    .append(Component.text(" " + inkPercent + "%", NamedTextColor.WHITE).font(DEFAULT_FONT));
 
             int spStep = session.specialFull() ? 5 : Math.max(0, Math.min(4, (int) Math.floor(spPercent / 20.0)));
             char spChar = (char) (0xE020 + spStep);
-            sp = Component.text("  ")
-                    .append(Component.text(String.valueOf(spChar), NamedTextColor.WHITE).font(HUD_FONT));
+            root = root.append(Component.text("  ").font(DEFAULT_FONT))
+                    .append(glyph(String.valueOf(spChar), NamedTextColor.WHITE));
             if (session.specialFull()) {
-                sp = sp.append(Component.text(" MAX!", NamedTextColor.GOLD, TextDecoration.BOLD));
+                root = root.append(Component.text(" MAX! [F/3番]", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT));
             } else {
-                sp = sp.append(Component.text(" " + spPercent + "%", NamedTextColor.LIGHT_PURPLE));
+                root = root.append(Component.text(" " + spPercent + "%", NamedTextColor.LIGHT_PURPLE).font(DEFAULT_FONT));
             }
 
             char subChar = bombLeft <= 0 ? '\uE030' : '\uE031';
-            sub = Component.text("  ")
-                    .append(Component.text(String.valueOf(subChar), NamedTextColor.WHITE).font(HUD_FONT))
+            root = root.append(Component.text("  ").font(DEFAULT_FONT))
+                    .append(glyph(String.valueOf(subChar), NamedTextColor.WHITE))
                     .append(bombLeft <= 0
-                            ? Component.text(" OK", NamedTextColor.GREEN)
-                            : Component.text(" " + Math.max(1, bombLeft / 1000 + 1) + "s", NamedTextColor.DARK_GRAY));
+                            ? Component.text(" OK", NamedTextColor.GREEN).font(DEFAULT_FONT)
+                            : Component.text(" " + Math.max(1, bombLeft / 1000 + 1) + "s", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
         } else {
             int bars = 10;
             int filled = (int) Math.round(inkRatio * bars);
-            bar = Component.text("インク ", NamedTextColor.GRAY)
-                    .append(Component.text("█".repeat(filled), session.team.rgbTextColor()))
-                    .append(Component.text("░".repeat(bars - filled), NamedTextColor.DARK_GRAY))
-                    .append(Component.text(" " + inkPercent + "%", NamedTextColor.WHITE));
+            root = root.append(Component.text("インク ", NamedTextColor.GRAY).font(DEFAULT_FONT))
+                    .append(Component.text("█".repeat(filled), session.team.rgbTextColor()).font(DEFAULT_FONT))
+                    .append(Component.text("░".repeat(bars - filled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                    .append(Component.text(" " + inkPercent + "%", NamedTextColor.WHITE).font(DEFAULT_FONT));
 
             int spBars = 5;
             int spFilled = (int) Math.round(Math.max(0.0, Math.min(1.0, session.special / 100.0)) * spBars);
-            sp = Component.text("  SP ", NamedTextColor.GRAY)
-                    .append(Component.text("█".repeat(spFilled), NamedTextColor.LIGHT_PURPLE))
-                    .append(Component.text("░".repeat(spBars - spFilled), NamedTextColor.DARK_GRAY));
+            root = root.append(Component.text("  SP ", NamedTextColor.GRAY).font(DEFAULT_FONT))
+                    .append(Component.text("█".repeat(spFilled), NamedTextColor.LIGHT_PURPLE).font(DEFAULT_FONT))
+                    .append(Component.text("░".repeat(spBars - spFilled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
             if (session.specialFull()) {
-                sp = sp.append(Component.text("!", NamedTextColor.GOLD, TextDecoration.BOLD));
+                root = root.append(Component.text(" MAX![F/3番]", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT));
             }
 
-            sub = bombLeft <= 0
-                    ? Component.text("  サブ✓", NamedTextColor.GREEN)
-                    : Component.text("  サブ" + Math.max(1, bombLeft / 1000 + 1) + "s", NamedTextColor.DARK_GRAY);
+            root = root.append(bombLeft <= 0
+                    ? Component.text("  サブ✓", NamedTextColor.GREEN).font(DEFAULT_FONT)
+                    : Component.text("  サブ" + Math.max(1, bombLeft / 1000 + 1) + "s", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
         }
 
-        Component stats = Component.text("  K" + session.kills + " D" + session.deaths, NamedTextColor.GRAY);
+        Component stats = Component.text("  K" + session.kills + " D" + session.deaths, NamedTextColor.GRAY).font(DEFAULT_FONT);
         Component state;
         if (session.superJumping) {
-            state = Component.text("  スーパージャンプ中！", NamedTextColor.AQUA, TextDecoration.BOLD);
+            state = Component.text("  スーパージャンプ中！", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.superJumpCharging) {
-            state = Component.text("  ジャンプ準備中...", NamedTextColor.YELLOW, TextDecoration.BOLD);
+            state = Component.text("  ジャンプ準備中...", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT);
+        } else if (session.squidForm) {
+            state = Component.text("  🦑 イカ潜伏中", session.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.charging) {
             long chargeMs = session.weapon.chargeMs();
             long elapsed = System.currentTimeMillis() - session.chargeStartedAt;
             int percent = chargeMs <= 0 ? 100
                     : (int) Math.min(100, Math.max(0, elapsed * 100 / chargeMs));
-            state = Component.text("  チャージ " + percent + "%", NamedTextColor.YELLOW);
+            state = Component.text("  チャージ " + percent + "%", NamedTextColor.YELLOW).font(DEFAULT_FONT);
         } else if (session.burstShotsLeft > 0) {
-            state = Component.text("  連射中", NamedTextColor.YELLOW);
+            state = Component.text("  連射中", NamedTextColor.YELLOW).font(DEFAULT_FONT);
         } else {
             state = Component.empty();
         }
-        return bar.append(sp).append(sub).append(stats).append(state);
+        return root.append(stats).append(state);
     }
 }

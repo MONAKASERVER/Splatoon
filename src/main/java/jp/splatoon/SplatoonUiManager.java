@@ -224,11 +224,11 @@ public final class SplatoonUiManager {
 
         int unlockedTotal = plugin.ranks().unlockedWeaponCount(player, null);
         EconomyManager.Wallet wallet = plugin.economy().wallet(player);
-        String udemaeLine = "ウデマエ: " + rec.udemae.displayName()
+        String udemaeLine = "ランク: " + rec.rankLabel()
+                + "  /  ガチウデマエ(ガチ専用): " + rec.udemae.displayName()
                 + (rec.inPromotion
                 ? " 【昇格戦 " + rec.promoWins + "勝" + rec.promoLosses + "敗】"
                 : " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p)")
-                + "  /  ランク: " + rec.rankLabel()
                 + "  /  解放ブキ: " + unlockedTotal + "/" + WeaponType.values().length;
         String walletLine = "所持コイン: " + String.format("%,dG", wallet.coins)
                 + "  /  ブキチケット: " + wallet.weaponTickets + "枚"
