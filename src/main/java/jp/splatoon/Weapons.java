@@ -91,6 +91,17 @@ public final class Weapons {
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
     }
 
+    /** Toggles custom_model_data flag[0] on Roller items so the 3D pack plays vflick_0..5 (タテ振り) vs flick_0..5 (ヨコ振り). */
+    public static void setRollerVerticalFlag(ItemStack item, boolean vertical) {
+        if (item == null || item.getType().isAir()) {
+            return;
+        }
+        item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,
+                io.papermc.paper.datacomponent.item.CustomModelData.customModelData()
+                        .addFlag(vertical)
+                        .build());
+    }
+
     /** In-match main weapon item (hotbar slot 0) with native 3D hold-to-animate component. */
     public ItemStack create(WeaponType weapon, GameTeam team) {
         ItemStack item = new ItemStack(weapon.material());

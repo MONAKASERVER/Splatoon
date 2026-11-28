@@ -248,6 +248,47 @@ public final class LobbyManager {
 
         InkColor[] palette = InkColor.values();
         InkColor color = palette[Math.floorMod(player.getUniqueId().hashCode(), palette.length)];
+        World world = player.getWorld();
+
+        // Roller practice flick: Jump + Right-Click = Vertical Flick (タテ振り) with 3D vertical slam motion!
+        if (weapon.weaponCategory() == WeaponCategory.ROLLER || weapon == WeaponType.GRIZZCO_ROLLER) {
+            Location base = player.getLocation();
+            boolean verticalFlick = !player.isOnGround()
+                    || player.getVelocity().getY() > 0.04
+                    || player.getFallDistance() > 0.05
+                    || base.clone().subtract(0, 0.22, 0).getBlock().isPassable();
+            Weapons.setRollerVerticalFlag(player.getInventory().getItemInMainHand(), verticalFlick);
+            Vector hDir = base.getDirection().clone().setY(0);
+            if (hDir.lengthSquared() < 0.0001) hDir = new Vector(0, 0, 1);
+            hDir.normalize();
+            Vector perp = new Vector(-hDir.getZ(), 0, hDir.getX());
+            double length = verticalFlick
+                    ? Math.max(7.5, Math.min(13.0, weapon.lineLength() * 1.12))
+                    : Math.max(3.8, Math.min(6.2, weapon.lineLength() * 0.56));
+            double halfWidth = verticalFlick ? 0.55 : Math.max(1.0, Math.min(1.75, weapon.lineWidth() * 0.52));
+            Particle.DustOptions inkDust = new Particle.DustOptions(color.bukkitColor(), verticalFlick ? 1.35f : 1.15f);
+            for (double f = 0.8; f <= length; f += 0.9) {
+                for (double lat = -halfWidth; lat <= halfWidth + 0.01; lat += 0.9) {
+                    Location pt = base.clone().add(hDir.clone().multiply(f)).add(perp.clone().multiply(lat));
+                    Block tb = pt.getBlock();
+                    if (paintLobbyArea(tb, color, 0.9) == 0) {
+                        for (int dy = 1; dy <= 3; dy++) {
+                            if (paintLobbyArea(tb.getRelative(0, -dy, 0), color, 0.9) > 0) break;
+                        }
+                    }
+                    if (verticalFlick) {
+                        double arcY = 0.35 + Math.sin((f / length) * Math.PI) * 1.85;
+                        world.spawnParticle(Particle.DUST, pt.clone().add(0, arcY, 0), 2, 0.08, 0.22, 0.08, 0, inkDust);
+                    }
+                }
+            }
+            world.playSound(base, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.85f, verticalFlick ? 0.72f : 1.15f);
+            if (verticalFlick) {
+                world.playSound(base, Sound.ENTITY_PLAYER_SPLASH, 0.75f, 0.82f);
+            }
+            return;
+        }
+
         double range = weapon.range() > 0
                 ? Math.max(7.5, Math.min(22.0, weapon.range() * 0.55))
                 : Math.max(4.0, Math.min(8.5, weapon.lineLength() * 0.65));
@@ -255,7 +296,6 @@ public final class LobbyManager {
 
         Location eye = player.getEyeLocation();
         Vector dir = eye.getDirection().clone().normalize();
-        World world = eye.getWorld();
         if (world == null) return;
 
         RayTraceResult hit = world.rayTraceBlocks(eye, dir, range, FluidCollisionMode.NEVER, true);

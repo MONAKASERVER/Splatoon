@@ -625,14 +625,21 @@ public final class Combat {
         World world = player.getWorld();
 
         boolean isBrush = weapon.weaponCategory() == WeaponCategory.BRUSH;
-        boolean verticalFlick = !isBrush && !player.isOnGround();
+        boolean verticalFlick = !isBrush && (!player.isOnGround()
+                || player.getVelocity().getY() > 0.04
+                || player.getFallDistance() > 0.05
+                || base.clone().subtract(0, 0.22, 0).getBlock().isPassable());
+
+        if (!isBrush) {
+            Weapons.setRollerVerticalFlag(player.getInventory().getItemInMainHand(), verticalFlick);
+        }
 
         double length;
         double halfWidth;
         if (verticalFlick) {
-            // Roller Vertical Flick (タテ振り): longer reach, narrow straight strip!
-            length = Math.max(5.5, Math.min(8.8, weapon.lineLength() * 0.78));
-            halfWidth = 0.65;
+            // Roller Vertical Flick (タテ振り): long-range narrow vertical column of ink!
+            length = Math.max(7.5, Math.min(13.0, weapon.lineLength() * 1.12));
+            halfWidth = 0.55;
         } else if (isBrush) {
             // Brush rapid flick
             length = Math.max(3.2, Math.min(5.2, weapon.lineLength() * 0.64));
@@ -642,23 +649,36 @@ public final class Combat {
             length = Math.max(3.8, Math.min(6.2, weapon.lineLength() * 0.56));
             halfWidth = Math.max(1.0, Math.min(1.75, weapon.lineWidth() * 0.52));
         }
-        double cellRadius = verticalFlick ? 0.90 : 0.95;
+        double cellRadius = verticalFlick ? 0.88 : 0.95;
 
-        for (double f = 0.8; f <= length; f += 0.9) {
-            for (double lat = -halfWidth; lat <= halfWidth + 0.01; lat += 0.9) {
+        Particle.DustOptions inkDust = new Particle.DustOptions(session.team.inkColor(), verticalFlick ? 1.35f : 1.15f);
+        for (double f = 0.8; f <= length; f += 0.85) {
+            for (double lat = -halfWidth; lat <= halfWidth + 0.01; lat += 0.85) {
                 Location pt = base.clone().add(dir.clone().multiply(f)).add(perp.clone().multiply(lat));
                 paintAt(pt.getBlock(), session, cellRadius);
-                if (ThreadLocalRandom.current().nextInt(3) == 0) {
+                if (verticalFlick) {
+                    // Visible vertical ink arc flying straight forward in a narrow vertical column!
+                    double t = f / length;
+                    double arcY = 0.35 + Math.sin(t * Math.PI) * 1.85;
+                    world.spawnParticle(Particle.DUST, pt.clone().add(0, arcY, 0), 2,
+                            0.08, 0.22, 0.08, 0, inkDust);
+                } else if (ThreadLocalRandom.current().nextInt(3) == 0) {
                     world.spawnParticle(Particle.DUST, pt.clone().add(0, 0.2, 0), 2,
-                            0.18, 0.1, 0.18, 0, new Particle.DustOptions(session.team.inkColor(), 1.15f));
+                            0.18, 0.1, 0.18, 0, inkDust);
                 }
             }
         }
-        Location sweep = base.clone().add(dir.clone().multiply(Math.min(length, 3.0))).add(0, 0.5, 0);
-        world.spawnParticle(Particle.SWEEP_ATTACK, sweep, verticalFlick ? 2 : 3, halfWidth, 0.25, halfWidth, 0);
-        world.playSound(base, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, verticalFlick ? 0.85f : 1.15f);
+        Location sweep = base.clone().add(dir.clone().multiply(Math.min(length, 3.0)))
+                .add(0, verticalFlick ? 1.15 : 0.5, 0);
+        world.spawnParticle(Particle.SWEEP_ATTACK, sweep, verticalFlick ? 3 : 3,
+                verticalFlick ? 0.15 : halfWidth, verticalFlick ? 0.65 : 0.25, verticalFlick ? 0.15 : halfWidth, 0);
+        world.playSound(base, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.85f, verticalFlick ? 0.72f : 1.15f);
+        if (verticalFlick) {
+            world.playSound(base, Sound.ENTITY_PLAYER_SPLASH, 0.75f, 0.82f);
+        }
 
-        hitLineTargets(match, player, session, base, dir, perp, length, halfWidth + 0.6, baseDamage(settings, weapon));
+        double dmg = baseDamage(settings, weapon) * (verticalFlick ? 1.15 : 1.0);
+        hitLineTargets(match, player, session, base, dir, perp, length, halfWidth + 0.6, dmg);
     }
 
     /** Continuous Roller Rolling (コロコロ) or Brush Running (フデ移動) while holding Right-Click! */
