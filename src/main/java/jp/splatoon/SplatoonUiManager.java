@@ -195,6 +195,10 @@ public final class SplatoonUiManager {
             case "admin" -> openAdminMenu(player);
             case "admin_settings" -> openAdminSettingsForm(player);
             case "chest" -> plugin.panels().openMain(player);
+            case "weapon_shop", "shop" -> plugin.shops().open(player, ShopGuiManager.ShopKind.WEAPON);
+            case "head_shop" -> plugin.shops().open(player, ShopGuiManager.ShopKind.HEAD);
+            case "clothing_shop" -> plugin.shops().open(player, ShopGuiManager.ShopKind.CLOTHING);
+            case "shoes_shop" -> plugin.shops().open(player, ShopGuiManager.ShopKind.SHOES);
             default -> {
                 return false;
             }
@@ -219,12 +223,17 @@ public final class SplatoonUiManager {
                 : "状態: 待機可能 / ステージ: " + (stage == null ? "組み込みアリーナ" : stage.name()));
 
         int unlockedTotal = plugin.ranks().unlockedWeaponCount(player, null);
+        EconomyManager.Wallet wallet = plugin.economy().wallet(player);
         String udemaeLine = "ウデマエ: " + rec.udemae.displayName()
                 + (rec.inPromotion
                 ? " 【昇格戦 " + rec.promoWins + "勝" + rec.promoLosses + "敗】"
                 : " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p)")
                 + "  /  ランク: " + rec.rankLabel()
                 + "  /  解放ブキ: " + unlockedTotal + "/" + WeaponType.values().length;
+        String walletLine = "所持コイン: " + String.format("%,dG", wallet.coins)
+                + "  /  ブキチケット: " + wallet.weaponTickets + "枚"
+                + "  /  所持ブキ: " + wallet.ownedWeapons.size()
+                + "  /  所持ギア: " + wallet.ownedGears.size() + "/" + GearItem.values().length;
 
         String previewDesc = "装備中 (セット" + (plugin.loadouts().activeSet(player) + 1) + "): "
                 + weapon.displayName() + " [" + weapon.kitSummary() + "]";
@@ -237,6 +246,20 @@ public final class SplatoonUiManager {
         buttons.add(new CrossPlatformUi.MenuButton(
                 "退出する", NamedTextColor.RED, "待機または試合から退出します",
                 null, p -> plugin.games().leave(p)));
+        buttons.add(new CrossPlatformUi.MenuButton(
+                "ブキ屋 (ブキチケット)", NamedTextColor.YELLOW, "所持チケット " + wallet.weaponTickets + "枚 でブキを購入",
+                CrossPlatformUi.bedrockWeaponIcon("splattershot"),
+                p -> {
+                    if (plugin.games().isPlaying(p)) p.sendMessage(Text.error("試合中はショップを開けません。"));
+                    else plugin.shops().open(p, ShopGuiManager.ShopKind.WEAPON);
+                }));
+        buttons.add(new CrossPlatformUi.MenuButton(
+                "ギアショップ (アタマ・フク・クツ)", NamedTextColor.GOLD, "所持 " + String.format("%,dG", wallet.coins) + " で装備購入・?ギア拡張",
+                CrossPlatformUi.bedrockWeaponIcon("splat_bomb"),
+                p -> {
+                    if (plugin.games().isPlaying(p)) p.sendMessage(Text.error("試合中はショップを開けません。"));
+                    else plugin.shops().open(p, ShopGuiManager.ShopKind.HEAD);
+                }));
         buttons.add(new CrossPlatformUi.MenuButton(
                 "ブキ検索・変更 (全181種)", NamedTextColor.GREEN, "名前検索・カテゴリ絞り込み・セット切替",
                 CrossPlatformUi.bedrockWeaponIcon("splattershot"),
@@ -273,7 +296,7 @@ public final class SplatoonUiManager {
 
         CrossPlatformUi.MenuScreen screen = new CrossPlatformUi.MenuScreen(
                 "スプラトゥーン メニュー", NamedTextColor.AQUA,
-                List.of(udemaeLine, statusLine),
+                List.of(udemaeLine, walletLine, statusLine),
                 plugin.weapons().icon(weapon, true), previewDesc,
                 2, buttons, "閉じる", null, p -> plugin.panels().openMain(p));
         ui.openMenu(player, screen);

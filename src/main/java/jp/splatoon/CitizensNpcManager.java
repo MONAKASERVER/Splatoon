@@ -161,6 +161,10 @@ public final class CitizensNpcManager implements NpcManager, Listener {
             case JOIN -> plugin.games().join(player);
             case LOADOUT -> plugin.loadouts().openMain(player);
             case LEAVE -> plugin.games().leave(player);
+            case WEAPON_SHOP -> plugin.shops().open(player, ShopGuiManager.ShopKind.WEAPON);
+            case HEAD_SHOP -> plugin.shops().open(player, ShopGuiManager.ShopKind.HEAD);
+            case CLOTHING_SHOP -> plugin.shops().open(player, ShopGuiManager.ShopKind.CLOTHING);
+            case SHOES_SHOP -> plugin.shops().open(player, ShopGuiManager.ShopKind.SHOES);
         }
     }
 

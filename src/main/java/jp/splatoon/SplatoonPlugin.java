@@ -35,6 +35,8 @@ public final class SplatoonPlugin extends JavaPlugin {
     private PlazaManager plaza;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
+    private EconomyManager economy;
+    private ShopGuiManager shops;
     private NpcManager npcs;
     private NamespacedKey hubItemKey;
     private NamespacedKey loadoutItemKey;
@@ -80,6 +82,8 @@ public final class SplatoonPlugin extends JavaPlugin {
         plaza = new PlazaManager(this, settings);
         grates = new GratePassManager(this);
         deathZones = new DeathZoneManager(this);
+        economy = new EconomyManager(this, settings);
+        shops = new ShopGuiManager(this);
 
         if (Bukkit.getPluginManager().isPluginEnabled("Citizens")) {
             npcs = new CitizensNpcManager(this);
@@ -104,6 +108,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, grates::tickPhasing, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, grates::tickParticles, 8L, 8L);
         getServer().getScheduler().runTaskTimer(this, deathZones::tickParticles, 8L, 8L);
+        getServer().getScheduler().runTaskTimer(this, economy::tickHubHud, 20L, 20L);
         getServer().getScheduler().runTaskLater(this, () -> {
             bedrock.refresh(false);
             ui.engine().refreshCumulus();
@@ -154,6 +159,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         if (ranks != null) {
             ranks.save();
         }
+        if (economy != null) {
+            economy.save();
+        }
     }
 
     /** Reloads config.yml. The active match is protected from reloads. */
@@ -177,6 +185,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         bedrock.refresh(false);
         resourcePacks.updateSettings(settings);
         ranks.updateSettings(settings);
+        economy.updateSettings(settings);
         ui.reload();
         plaza.updateSettings(settings);
         grates.load();
@@ -330,6 +339,14 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public DeathZoneManager deathZones() {
         return deathZones;
+    }
+
+    public EconomyManager economy() {
+        return economy;
+    }
+
+    public ShopGuiManager shops() {
+        return shops;
     }
 
     public void applySettingsFromConfig() {

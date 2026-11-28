@@ -556,6 +556,9 @@ public final class RankManager {
         player.sendMessage(Text.info("ランク " + rec.rankLabel() + " (+" + gainedExp + " EXP / "
                 + rec.exp + "/" + rec.expNeededForNextLevel() + ")"));
         player.sendMessage(Text.info("ウデマエ: " + udemaeSummary));
+        if (plugin.economy() != null) {
+            plugin.economy().awardMatchResults(session, outcome, gold, silver, levelUps);
+        }
 
         if (levelUps > 0) {
             player.sendMessage(Text.success("ランクアップ！ " + rec.rankLabel() + " になりました！"));

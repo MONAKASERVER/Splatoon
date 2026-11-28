@@ -313,7 +313,7 @@ public final class Arena {
                             continue;
                         }
                         if (target.isUnpaintableBlock(x, y, z)) {
-                            break;
+                            continue;
                         }
                         if (isNeverPaintable(type)) {
                             continue;
@@ -324,9 +324,11 @@ public final class Arena {
                         }
                         Pos pos = new Pos(x, y, z);
                         original.put(pos, block.getBlockData());
-                        topSurface.put(colKey(x, z), pos);
+                        Pos prev = topSurface.get(colKey(x, z));
+                        if (prev == null || y >= prev.y()) {
+                            topSurface.put(colKey(x, z), pos);
+                        }
                         histogram.merge(y, 1, Integer::sum);
-                        break;
                     }
                 }
             }

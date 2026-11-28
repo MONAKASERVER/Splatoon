@@ -138,12 +138,20 @@ public final class LoadoutManager {
         }
     }
 
-    /** Equips {@code weapon} if the player meets its required rank; returns false when locked. */
+    /** Equips {@code weapon} if owned (or unlocked when purchase is disabled); returns false when locked. */
     public boolean setWeapon(Player player, WeaponType weapon) {
         if (weapon == null) {
             return false;
         }
-        if (plugin.ranks() != null && !plugin.ranks().canUseWeapon(player, weapon)) {
+        if (plugin.economy() != null && !plugin.economy().ownsWeapon(player, weapon)) {
+            int cost = plugin.economy().ticketCost(player, weapon);
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
+            player.sendMessage(Text.error("「" + weapon.displayName() + "」は未購入です。ブキ屋（/splatoon shop weapon）でブキチケット ×"
+                    + cost + " と交換してください！"));
+            return false;
+        }
+        if (plugin.ranks() != null && !plugin.settings().economyRequireWeaponPurchase
+                && !plugin.ranks().canUseWeapon(player, weapon)) {
             RankManager.Record rec = plugin.ranks().record(player);
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
             player.sendMessage(Text.error("「" + weapon.displayName() + "」はランク Lv."

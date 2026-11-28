@@ -202,6 +202,22 @@ rank:
   # 試合中のタブリスト・表示名に [S+0] のようなウデマエバッジを付ける
   show-badge-in-tab: true
 
+economy:
+  # 初期所持コイン
+  starter-coins: 1500
+  # 初期所持ブキチケット枚数
+  starter-tickets: 3
+  # ランクアップ 1 回ごとに獲得するブキチケット枚数
+  tickets-per-rank-up: 1
+  # 勝利時の基本獲得コイン
+  win-coins: 500
+  # 敗北時の基本獲得コイン
+  lose-coins: 150
+  # ブキ屋でブキチケット購入しないと新武器を使えないようにするか (splatoon.unlockall で回避可)
+  require-weapon-purchase: true
+  # ハブ・広場で所持コイン＆ブキチケットの HUD を常時表示する
+  hub-hud: true
+
 ui:
   # /splatoon menu・/splatoon admin で Java版は Paper Dialog API、
   # 統合版は Floodgate Cumulus フォームを優先表示する (false なら従来のチェスト GUI)

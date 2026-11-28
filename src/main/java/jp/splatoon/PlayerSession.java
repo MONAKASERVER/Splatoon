@@ -29,6 +29,7 @@ public final class PlayerSession {
     public final UUID uuid;
     public final WeaponType weapon;
     public final Loadout loadout;
+    private final List<GearAbility> subAbilities;
     private final Weapons weapons;
     public GameTeam team;
     private Location spawn;
@@ -91,11 +92,17 @@ public final class PlayerSession {
     private final Scoreboard savedScoreboard;
 
     public PlayerSession(Player player, GameTeam team, Weapons weapons, Loadout loadout) {
+        this(player, team, weapons, loadout, List.of());
+    }
+
+    public PlayerSession(Player player, GameTeam team, Weapons weapons, Loadout loadout,
+                         List<GearAbility> subAbilities) {
         this.player = player;
         this.uuid = player.getUniqueId();
         this.team = team;
         this.weapons = weapons;
         this.loadout = loadout;
+        this.subAbilities = subAbilities == null ? List.of() : List.copyOf(subAbilities);
         this.weapon = loadout.weapon();
 
         PlayerInventory inventory = player.getInventory();
@@ -128,9 +135,17 @@ public final class PlayerSession {
     // Gear counts and modifiers
     // ------------------------------------------------------------------
 
-    /** Effective count, doubled by Gear Ability Doubler. Doubler does not double itself. */
+    /** Effective count combining Main abilities + unlocked '?' Sub abilities (doubled by Ability Doubler). */
     public int count(GearAbility ability) {
-        int base = loadout.count(ability);
+        int mainCount = loadout.count(ability);
+        int subCount = 0;
+        for (GearAbility sub : subAbilities) {
+            if (sub == ability) {
+                subCount++;
+            }
+        }
+        int effectiveSub = subCount > 0 ? (subCount + 1) / 2 : 0; // 1-2 subs -> +1, 3 subs -> +2
+        int base = mainCount + effectiveSub;
         if (base == 0) {
             return 0;
         }

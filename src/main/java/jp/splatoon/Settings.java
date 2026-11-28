@@ -104,6 +104,14 @@ public final class Settings {
     public final boolean rankShowBadgeInTab;
     public final boolean rankWeaponLock;
 
+    public final long economyStarterCoins;
+    public final int economyStarterTickets;
+    public final int economyTicketsPerRankUp;
+    public final int economyWinCoins;
+    public final int economyLoseCoins;
+    public final boolean economyRequireWeaponPurchase;
+    public final boolean economyHubHud;
+
     public final boolean uiNativeUiDefault;
     public final boolean uiCustomHudFont;
 
@@ -223,6 +231,14 @@ public final class Settings {
         rankAllowNegativePoints = config.getBoolean("rank.allow-negative-points", true);
         rankShowBadgeInTab = config.getBoolean("rank.show-badge-in-tab", true);
         rankWeaponLock = config.getBoolean("rank.weapon-rank-lock", true);
+
+        economyStarterCoins = Math.max(0L, config.getLong("economy.starter-coins", 1500L));
+        economyStarterTickets = clamp(config.getInt("economy.starter-tickets", 3), 0, 999);
+        economyTicketsPerRankUp = clamp(config.getInt("economy.tickets-per-rank-up", 1), 0, 10);
+        economyWinCoins = clamp(config.getInt("economy.win-coins", 500), 0, 100_000);
+        economyLoseCoins = clamp(config.getInt("economy.lose-coins", 150), 0, 100_000);
+        economyRequireWeaponPurchase = config.getBoolean("economy.require-weapon-purchase", true);
+        economyHubHud = config.getBoolean("economy.hub-hud", true);
 
         uiNativeUiDefault = config.getBoolean("ui.native-ui-default", true);
         uiCustomHudFont = config.getBoolean("ui.custom-hud-font", true);

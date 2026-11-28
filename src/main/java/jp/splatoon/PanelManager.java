@@ -223,12 +223,20 @@ public final class PanelManager {
             inventory.setItem(13, item(Material.BARRIER, "Citizens が必要です", NamedTextColor.RED,
                     List.of("サーバーに Citizens を導入してください")));
         } else {
-            inventory.setItem(11, item(Material.COMPASS, "参加 NPC を作成", NamedTextColor.AQUA,
+            inventory.setItem(10, item(Material.COMPASS, "参加 NPC を作成", NamedTextColor.AQUA,
                     List.of("現在地にターフウォー参加 NPC を作成")));
-            inventory.setItem(13, item(Material.NETHER_STAR, "装備 NPC を作成", NamedTextColor.LIGHT_PURPLE,
+            inventory.setItem(11, item(Material.NETHER_STAR, "装備 NPC を作成", NamedTextColor.LIGHT_PURPLE,
                     List.of("現在地に装備メニュー NPC を作成")));
-            inventory.setItem(15, item(Material.BARRIER, "退出 NPC を作成", NamedTextColor.RED,
+            inventory.setItem(12, item(Material.BARRIER, "退出 NPC を作成", NamedTextColor.RED,
                     List.of("現在地に退出 NPC を作成")));
+            inventory.setItem(13, item(Material.GOLD_BLOCK, "ブキ屋 NPC を作成", NamedTextColor.YELLOW,
+                    List.of("カンブリアームズ（ブキチケット交換）NPC を作成")));
+            inventory.setItem(14, item(Material.LEATHER_HELMET, "アタマ屋 NPC を作成", NamedTextColor.LIGHT_PURPLE,
+                    List.of("オカシラ堂（アタマギア購入）NPC を作成")));
+            inventory.setItem(15, item(Material.LEATHER_CHESTPLATE, "フク屋 NPC を作成", NamedTextColor.AQUA,
+                    List.of("ワンス・ア・ポン（フクギア購入）NPC を作成")));
+            inventory.setItem(16, item(Material.LEATHER_BOOTS, "クツ屋 NPC を作成", NamedTextColor.GREEN,
+                    List.of("エビスシューズ（クツギア購入）NPC を作成")));
             inventory.setItem(22, item(Material.LAVA_BUCKET, "近くの NPC を削除", NamedTextColor.GOLD,
                     List.of("5 ブロック以内の管理 NPC を削除")));
             List<String> lines = plugin.npcs().list();
@@ -647,14 +655,16 @@ public final class PanelManager {
             player.sendMessage(Text.error("試合中は NPC を変更できません。"));
             return;
         }
-        NpcAction action = null;
-        if (slot == 11) {
-            action = NpcAction.JOIN;
-        } else if (slot == 13) {
-            action = NpcAction.LOADOUT;
-        } else if (slot == 15) {
-            action = NpcAction.LEAVE;
-        }
+        NpcAction action = switch (slot) {
+            case 10 -> NpcAction.JOIN;
+            case 11 -> NpcAction.LOADOUT;
+            case 12 -> NpcAction.LEAVE;
+            case 13 -> NpcAction.WEAPON_SHOP;
+            case 14 -> NpcAction.HEAD_SHOP;
+            case 15 -> NpcAction.CLOTHING_SHOP;
+            case 16 -> NpcAction.SHOES_SHOP;
+            default -> null;
+        };
         if (action != null) {
             if (manager.create(player, action, null)) {
                 player.sendMessage(Text.success(action.description() + " NPC を作成しました。"));

@@ -170,15 +170,21 @@ public final class Match {
             }
             GameTeam team = entry.getValue();
             Loadout loadout = plugin.loadouts().loadout(player);
-            if (plugin.ranks() != null && !plugin.ranks().canUseWeapon(player, loadout.weapon())) {
+            boolean ownedOk = plugin.economy() == null || plugin.economy().ownsWeapon(player, loadout.weapon());
+            boolean rankOk = plugin.settings().economyRequireWeaponPurchase
+                    || plugin.ranks() == null
+                    || plugin.ranks().canUseWeapon(player, loadout.weapon());
+            if (!ownedOk || !rankOk) {
                 WeaponType locked = loadout.weapon();
                 plugin.loadouts().forceFallbackWeapon(player, WeaponType.DEFAULT);
                 loadout = plugin.loadouts().loadout(player);
-                player.sendMessage(Text.error("「" + locked.displayName() + "」は必要ランク Lv."
-                        + locked.requiredRank() + " 未達のため、「" + WeaponType.DEFAULT.displayName()
+                player.sendMessage(Text.error("「" + locked.displayName()
+                        + "」は未購入／未解放のため、「" + WeaponType.DEFAULT.displayName()
                         + "」へ切り替えました。"));
             }
-            PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout);
+            List<GearAbility> subAbilities = plugin.economy() != null
+                    ? plugin.economy().equippedSubAbilities(player) : List.of();
+            PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout, subAbilities);
             session.assignSpawn(arena.spawn(team, team == GameTeam.ORANGE ? orangeSlot++ : blueSlot++));
             sessions.put(player.getUniqueId(), session);
             (team == GameTeam.ORANGE ? orangeTeam : blueTeam).addEntry(player.getName());

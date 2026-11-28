@@ -186,6 +186,14 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "arena" -> arena(sender, args);
             case "stage" -> stage(sender, args);
             case "color", "ink", "palette" -> color(sender, args);
+            case "shop", "store" -> shop(sender, args, null);
+            case "buki", "weaponshop" -> shop(sender, args, ShopGuiManager.ShopKind.WEAPON);
+            case "atama", "headshop" -> shop(sender, args, ShopGuiManager.ShopKind.HEAD);
+            case "fuku", "clothingshop" -> shop(sender, args, ShopGuiManager.ShopKind.CLOTHING);
+            case "kutsu", "shoesshop" -> shop(sender, args, ShopGuiManager.ShopKind.SHOES);
+            case "balance", "wallet", "money", "coin", "ticket" -> balance(sender, args);
+            case "hud" -> hud(sender, args);
+            case "eco", "economy" -> eco(sender, args);
             case "wand", "paintwand" -> wand(sender, args);
             case "plaza" -> plaza(sender, args);
             case "grate", "nophase", "fence" -> grate(sender, args);
@@ -925,12 +933,12 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 3) {
-            sender.sendMessage(Text.info("使い方: /splatoon npc create <join|loadout|leave> [表示名]"));
+            sender.sendMessage(Text.info("使い方: /splatoon npc create <join|loadout|leave|weapon_shop|head_shop|clothing_shop|shoes_shop> [表示名]"));
             return;
         }
         NpcAction npcAction = NpcAction.byName(args[2]);
         if (npcAction == null) {
-            sender.sendMessage(Text.error("種類は join / loadout / leave で指定してください。"));
+            sender.sendMessage(Text.error("種類は join / loadout / leave / weapon_shop / head_shop / clothing_shop / shoes_shop で指定してください。"));
             return;
         }
         String name = args.length >= 4
@@ -982,9 +990,164 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
 
     private void npcHelp(CommandSender sender) {
         sender.sendMessage(Component.text("===== NPC 管理 (Citizens) =====", NamedTextColor.AQUA));
-        sender.sendMessage(Text.info("/splatoon npc create <join|loadout|leave> [表示名] - 現在地に NPC を作成"));
+        sender.sendMessage(Text.info("/splatoon npc create <join|loadout|leave|weapon_shop|head_shop|clothing_shop|shoes_shop> [表示名] - 現在地に NPC を作成"));
+        sender.sendMessage(Text.info("  店舗NPC: weapon_shop(ブキ屋) / head_shop(アタマ屋) / clothing_shop(フク屋) / shoes_shop(クツ屋)"));
         sender.sendMessage(Text.info("/splatoon npc remove - 5 ブロック以内の NPC を削除"));
         sender.sendMessage(Text.info("/splatoon npc list - 登録 NPC の一覧"));
+    }
+
+    // ------------------------------------------------------------------
+    // Shops, Balance, HUD & Admin Economy
+    // ------------------------------------------------------------------
+
+    private void shop(CommandSender sender, String[] args, ShopGuiManager.ShopKind preset) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("ショップはプレイヤーのみ利用できます。"));
+            return;
+        }
+        if (plugin.games().isPlaying(player)) {
+            player.sendMessage(Text.error("試合中はショップを開けません。"));
+            return;
+        }
+        ShopGuiManager.ShopKind kind = preset;
+        if (kind == null) {
+            String key = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "weapon";
+            kind = switch (key) {
+                case "weapon", "weapons", "buki", "カンブリアームズ" -> ShopGuiManager.ShopKind.WEAPON;
+                case "head", "headgear", "atama", "アタマ" -> ShopGuiManager.ShopKind.HEAD;
+                case "clothing", "clothes", "body", "fuku", "フク" -> ShopGuiManager.ShopKind.CLOTHING;
+                case "shoes", "shoe", "feet", "kutsu", "クツ" -> ShopGuiManager.ShopKind.SHOES;
+                default -> ShopGuiManager.ShopKind.WEAPON;
+            };
+        }
+        plugin.shops().open(player, kind);
+    }
+
+    private void balance(CommandSender sender, String[] args) {
+        Player target = null;
+        if (args.length >= 2) {
+            target = org.bukkit.Bukkit.getPlayerExact(args[1]);
+            if (target == null) {
+                sender.sendMessage(Text.error("プレイヤーが見つかりません: " + args[1]));
+                return;
+            }
+        } else if (sender instanceof Player p) {
+            target = p;
+        } else {
+            sender.sendMessage(Text.error("プレイヤー名を指定してください。"));
+            return;
+        }
+        EconomyManager.Wallet w = plugin.economy().wallet(target);
+        RankManager.Record rec = plugin.ranks().record(target);
+        sender.sendMessage(Component.text("===== " + target.getName() + " の所持状況・装備ギア =====", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("コイン: ", NamedTextColor.GRAY)
+                .append(Component.text(String.format("%,dG", w.coins), NamedTextColor.YELLOW))
+                .append(Component.text("  /  ブキチケット: ", NamedTextColor.GRAY))
+                .append(Component.text(w.weaponTickets + "枚", NamedTextColor.AQUA))
+                .append(Component.text("  /  ランク: ", NamedTextColor.GRAY))
+                .append(Component.text(rec.rankLabel(), NamedTextColor.GREEN)));
+        sender.sendMessage(Component.text("所持ブキ: ", NamedTextColor.GRAY)
+                .append(Component.text(w.ownedWeapons.size() + "/" + WeaponType.values().length, NamedTextColor.WHITE))
+                .append(Component.text("  /  所持ギア: ", NamedTextColor.GRAY))
+                .append(Component.text(w.ownedGears.size() + "/" + GearItem.values().length, NamedTextColor.WHITE)));
+        for (GearSlot slot : GearSlot.values()) {
+            GearItem item = plugin.economy().equippedGearItem(target, slot);
+            EconomyManager.OwnedGear og = plugin.economy().equippedOwnedGear(target, slot);
+            int maxSubs = og.maxSubSlots();
+            StringBuilder subs = new StringBuilder();
+            for (int i = 0; i < maxSubs; i++) {
+                if (i > 0) subs.append(" / ");
+                if (i < og.subAbilities.size()) {
+                    subs.append(og.subAbilities.get(i).displayName());
+                } else {
+                    subs.append("?");
+                }
+            }
+            String expPart = !og.isFullyUnlocked()
+                    ? " (EXP " + og.exp + "/" + og.expNeededForNextSlot() + ")"
+                    : " (MAX)";
+            sender.sendMessage(Component.text("  [" + slot.displayName() + "] ", NamedTextColor.AQUA)
+                    .append(Component.text(item.displayName() + " ★" + og.rarity, NamedTextColor.WHITE))
+                    .append(Component.text(" メイン:" + item.mainAbility().displayName(), NamedTextColor.YELLOW))
+                    .append(Component.text(" サブ:[" + subs + "]" + expPart, NamedTextColor.GRAY)));
+        }
+        sender.sendMessage(Text.info("/splatoon shop [weapon|head|clothing|shoes] でショップを開けます。"));
+    }
+
+    private void hud(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+            return;
+        }
+        EconomyManager.Wallet w = plugin.economy().wallet(player);
+        String mode = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "toggle";
+        switch (mode) {
+            case "on", "true", "show" -> w.hubHud = true;
+            case "off", "false", "hide" -> w.hubHud = false;
+            default -> w.hubHud = !w.hubHud;
+        }
+        plugin.economy().save();
+        player.sendMessage(Text.success("ロビー通貨HUDを " + (w.hubHud ? "ON" : "OFF") + " にしました。"));
+    }
+
+    private void eco(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) {
+            return;
+        }
+        if (args.length < 4) {
+            sender.sendMessage(Component.text("===== 通貨・ギアEXP管理 =====", NamedTextColor.GOLD));
+            sender.sendMessage(Text.info("/splatoon eco givecoin <プレイヤー> <金額>"));
+            sender.sendMessage(Text.info("/splatoon eco setcoin <プレイヤー> <金額>"));
+            sender.sendMessage(Text.info("/splatoon eco giveticket <プレイヤー> <枚数>"));
+            sender.sendMessage(Text.info("/splatoon eco setticket <プレイヤー> <枚数>"));
+            sender.sendMessage(Text.info("/splatoon eco givegearexp <プレイヤー> <経験値>"));
+            return;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        Player target = org.bukkit.Bukkit.getPlayerExact(args[2]);
+        if (target == null) {
+            sender.sendMessage(Text.error("オンラインのプレイヤーが見つかりません: " + args[2]));
+            return;
+        }
+        int amount;
+        try {
+            amount = Integer.parseInt(args[3]);
+        } catch (NumberFormatException ex) {
+            sender.sendMessage(Text.error("数値を入力してください: " + args[3]));
+            return;
+        }
+        EconomyManager.Wallet tw = plugin.economy().wallet(target);
+        switch (op) {
+            case "givecoin", "addcoin" -> {
+                plugin.economy().addCoins(tw, amount);
+                sender.sendMessage(Text.success(target.getName() + " に " + amount + "G 付与しました。(残高: "
+                        + String.format("%,dG", tw.coins) + ")"));
+            }
+            case "setcoin" -> {
+                plugin.economy().setCoins(tw, amount);
+                sender.sendMessage(Text.success(target.getName() + " のコインを "
+                        + String.format("%,dG", tw.coins) + " に設定しました。"));
+            }
+            case "giveticket", "addticket" -> {
+                plugin.economy().addTickets(tw, amount);
+                sender.sendMessage(Text.success(target.getName() + " にブキチケットを " + amount + " 枚付与しました。(残高: "
+                        + tw.weaponTickets + "枚)"));
+            }
+            case "setticket" -> {
+                plugin.economy().setTickets(tw, amount);
+                sender.sendMessage(Text.success(target.getName() + " のブキチケットを "
+                        + tw.weaponTickets + " 枚に設定しました。"));
+            }
+            case "givegearexp", "gearexp" -> {
+                List<String> unlocked = plugin.economy().grantGearExp(target, Math.max(0, amount));
+                sender.sendMessage(Text.success(target.getName() + " の装備中ギアに経験値 +" + amount
+                        + " を付与しました。(新解放 ? ギア: " + unlocked.size() + "個)"));
+                for (String u : unlocked) {
+                    sender.sendMessage(Text.info("  解放: " + u));
+                }
+            }
+            default -> sender.sendMessage(Text.error("不明な操作です: " + op));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1173,6 +1336,10 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(" - 共通 JSON カスタムメニューを開く (ui/custom_menus.json)", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon loadout|weapon|gear", NamedTextColor.YELLOW)
                 .append(Component.text(" - 全" + WeaponType.values().length + "武器・ギア・3セットを変更", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon shop [weapon|head|clothing|shoes]", NamedTextColor.YELLOW)
+                .append(Component.text(" - ブキ屋(ブキチケット)・アタマ屋・フク屋・クツ屋(コイン)を開く", NamedTextColor.WHITE)));
+        sender.sendMessage(Component.text("/splatoon balance [プレイヤー] / /splatoon hud [on|off]", NamedTextColor.YELLOW)
+                .append(Component.text(" - 所持コイン・ブキチケット・?ギア成長確認 / 通貨HUD切替", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon pack [apply|info|sync]", NamedTextColor.YELLOW)
                 .append(Component.text(" - 3D武器モデルパック適用・Geyser連携確認", NamedTextColor.WHITE)));
         sender.sendMessage(Component.text("/splatoon rank [プレイヤー]", NamedTextColor.YELLOW)
@@ -1201,7 +1368,9 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Component.text("/splatoon deathzone <wand|confirm|remove|list|clear|particle [on|off]>", NamedTextColor.YELLOW)
                     .append(Component.text(" - ステージ別即死エリア専用ワンド＆パーティクル表示 ON/OFF", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon npc ...", NamedTextColor.YELLOW)
-                    .append(Component.text(" - Citizens NPC の設置", NamedTextColor.WHITE)));
+                    .append(Component.text(" - Citizens NPC（参加・ブキ屋・アタマ屋・フク屋・クツ屋）の設置", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/splatoon eco <givecoin|giveticket|setcoin|setticket|givegearexp> <プレイヤー> <数>", NamedTextColor.YELLOW)
+                    .append(Component.text(" - コイン・ブキチケット・ギアEXP管理", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon arena rebuild|tp|info", NamedTextColor.YELLOW));
         }
         sender.sendMessage(Component.text("遊び方: 右クリック/左クリックでインクを発射、スニーク+クリックでボム。"
@@ -1904,12 +2073,28 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(List.of("join", "leave", "status", "item",
-                    "menu", "panel", "ui", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
+                    "menu", "panel", "ui", "shop", "balance", "hud", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
                 options.addAll(List.of("admin", "start", "stop", "setlobby", "arena", "stage",
-                        "wand", "plaza", "grate", "deathzone", "npc", "reload"));
+                        "wand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
             }
             return filter(options, args[0]);
+        }
+        if (args[0].equalsIgnoreCase("shop") || args[0].equalsIgnoreCase("store")) {
+            if (args.length == 2) {
+                return filter(List.of("weapon", "head", "clothing", "shoes"), args[1]);
+            }
+            return List.of();
+        }
+        if (args[0].equalsIgnoreCase("hud") && args.length == 2) {
+            return filter(List.of("on", "off", "toggle"), args[1]);
+        }
+        if ((args[0].equalsIgnoreCase("balance") || args[0].equalsIgnoreCase("wallet")
+                || args[0].equalsIgnoreCase("money") || args[0].equalsIgnoreCase("coin")
+                || args[0].equalsIgnoreCase("ticket")) && args.length == 2) {
+            List<String> names = new ArrayList<>();
+            for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) names.add(p.getName());
+            return filter(names, args[1]);
         }
         if ((args[0].equalsIgnoreCase("color") || args[0].equalsIgnoreCase("ink") || args[0].equalsIgnoreCase("palette"))
                 && args.length == 2) {
@@ -2136,7 +2321,21 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 return filter(List.of("create", "remove", "list", "help"), args[1]);
             }
             if (args.length == 3 && args[1].equalsIgnoreCase("create")) {
-                return filter(List.of("join", "loadout", "leave"), args[2]);
+                return filter(List.of("join", "loadout", "leave",
+                        "weapon_shop", "head_shop", "clothing_shop", "shoes_shop"), args[2]);
+            }
+        }
+        if (args[0].equalsIgnoreCase("eco") || args[0].equalsIgnoreCase("economy")) {
+            if (args.length == 2) {
+                return filter(List.of("givecoin", "setcoin", "giveticket", "setticket", "givegearexp"), args[1]);
+            }
+            if (args.length == 3) {
+                List<String> names = new ArrayList<>();
+                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) names.add(p.getName());
+                return filter(names, args[2]);
+            }
+            if (args.length == 4) {
+                return filter(List.of("1", "3", "500", "1500", "5000", "10000"), args[3]);
             }
         }
         return List.of();

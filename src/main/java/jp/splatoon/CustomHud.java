@@ -24,6 +24,50 @@ public final class CustomHud {
         return Component.text("●", NamedTextColor.AQUA);
     }
 
+    public static Component coinIcon(boolean useCustomFont) {
+        if (useCustomFont) {
+            return Component.text("\uE070", NamedTextColor.WHITE).font(HUD_FONT);
+        }
+        return Component.text("●", NamedTextColor.GOLD, TextDecoration.BOLD);
+    }
+
+    public static Component ticketIcon(boolean useCustomFont) {
+        if (useCustomFont) {
+            return Component.text("\uE071", NamedTextColor.WHITE).font(HUD_FONT);
+        }
+        return Component.text("■", NamedTextColor.AQUA, TextDecoration.BOLD);
+    }
+
+    public static Component questionSlotIcon(boolean useCustomFont) {
+        if (useCustomFont) {
+            return Component.text("\uE072", NamedTextColor.WHITE).font(HUD_FONT);
+        }
+        return Component.text("[?]", NamedTextColor.YELLOW, TextDecoration.BOLD);
+    }
+
+    public static Component starIcon(boolean useCustomFont) {
+        if (useCustomFont) {
+            return Component.text("\uE073", NamedTextColor.WHITE).font(HUD_FONT);
+        }
+        return Component.text("★", NamedTextColor.GOLD, TextDecoration.BOLD);
+    }
+
+    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, Rank, and Udemae. */
+    public static Component hubWalletBar(EconomyManager.Wallet wallet, RankManager.Record rec, boolean useCustomFont) {
+        String coinsFmt = String.format(java.util.Locale.ROOT, "%07d", Math.min(9_999_999L, Math.max(0L, wallet.coins)));
+        String ticketsFmt = String.format(java.util.Locale.ROOT, "%03d", Math.min(999, Math.max(0, wallet.weaponTickets)));
+        Component bar = coinIcon(useCustomFont)
+                .append(Component.text(" " + coinsFmt + "G  ", NamedTextColor.GOLD, TextDecoration.BOLD))
+                .append(ticketIcon(useCustomFont))
+                .append(Component.text(" " + ticketsFmt + "枚", NamedTextColor.AQUA, TextDecoration.BOLD));
+        if (rec != null) {
+            bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text(rec.rankLabel() + " ", NamedTextColor.GREEN))
+                    .append(rec.udemae.badge());
+        }
+        return bar;
+    }
+
     public static Component udemaeIcon(Udemae udemae, boolean useCustomFont) {
         if (!useCustomFont || udemae == null) {
             return Component.empty();
