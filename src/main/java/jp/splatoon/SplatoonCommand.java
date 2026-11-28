@@ -1333,7 +1333,10 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 if (rpm.isExternalJavaUrl()) {
                     sender.sendMessage(Text.info("Java 外部 URL: " + rpm.effectiveUrl(null)));
                 }
-                sender.sendMessage(Text.info("適用 SHA-1: " + rpm.activeJavaSha1Hex()));
+                sender.sendMessage(Text.info("適用 SHA-1 (基本パック): " + rpm.activeJavaSha1Hex()));
+                sender.sendMessage(Text.info("試合中限定インクパック: "
+                        + (plugin.settings().resourcePackMatchOnlyInk ? "有効" : "無効")
+                        + " / SHA-1: " + rpm.activeInkSha1Hex()));
                 sender.sendMessage(Text.info("GeyserMC 連携: " + rpm.geyserStatus()
                         + " / API検出: " + (plugin.bedrock().geyserAvailable() ? "Geyser有効" : "Geyser未検出")
                         + ", " + (plugin.bedrock().floodgateAvailable() ? "Floodgate有効" : "Floodgate未検出")));

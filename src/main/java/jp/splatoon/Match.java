@@ -203,6 +203,7 @@ public final class Match {
             }
             session.assignTacticalMap(tacticalMapItem);
             session.apply(settings.inkMax, spawn, board, display);
+            plugin.resourcePacks().applyMatchInkPack(player);
             player.showBossBar(bossBar);
             player.sendMessage(paletteBanner);
             player.sendMessage(Text.info("武器: " + session.weapon.displayName()
@@ -1796,6 +1797,7 @@ public final class Match {
         if (quitting) {
             session.restore(false, null);
         } else {
+            plugin.resourcePacks().removeMatchInkPack(player);
             session.restore(true, exitLocation(session));
         }
         broadcast(Text.info(plugin.bedrock().displayName(player) + " が試合から退出しました"));
@@ -1826,6 +1828,7 @@ public final class Match {
             if (!player.isOnline()) {
                 continue;
             }
+            plugin.resourcePacks().removeMatchInkPack(player);
             session.restore(true, exitLocation(session));
             player.setFallDistance(0);
             player.sendMessage(Text.info("ハブに戻りました。また /splatoon join で参加できます！"));

@@ -76,6 +76,9 @@ public final class Settings {
     public final boolean resourcePackEnabled;
     public final String resourcePackUrl;
     public final String resourcePackSha1;
+    public final String resourcePackInkUrl;
+    public final String resourcePackInkSha1;
+    public final boolean resourcePackMatchOnlyInk;
     public final boolean resourcePackAutoFetchSha1;
     public final String resourcePackBedrockUrl;
     public final String resourcePackGeyserMappingsUrl;
@@ -191,6 +194,9 @@ public final class Settings {
         resourcePackEnabled = config.getBoolean("resource-pack.enabled", true);
         resourcePackUrl = config.getString("resource-pack.url", "").trim();
         resourcePackSha1 = config.getString("resource-pack.sha1", "").trim();
+        resourcePackInkUrl = config.getString("resource-pack.ink-url", "").trim();
+        resourcePackInkSha1 = config.getString("resource-pack.ink-sha1", "").trim();
+        resourcePackMatchOnlyInk = config.getBoolean("resource-pack.match-only-ink-pack", true);
         resourcePackAutoFetchSha1 = config.getBoolean("resource-pack.auto-fetch-sha1", true);
         resourcePackBedrockUrl = config.getString("resource-pack.bedrock-url", "").trim();
         resourcePackGeyserMappingsUrl = config.getString("resource-pack.geyser-mappings-url", "").trim();

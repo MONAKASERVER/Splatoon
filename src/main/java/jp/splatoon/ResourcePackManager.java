@@ -36,26 +36,35 @@ import java.util.concurrent.Executors;
 public final class ResourcePackManager {
 
     private static final String RES_JAVA_PACK = "packs/splatoon-java-pack.zip";
+    private static final String RES_JAVA_INK_PACK = "packs/splatoon-java-ink-pack.zip";
     private static final String RES_BEDROCK_PACK = "packs/splatoon-bedrock-pack.zip";
     private static final String RES_GEYSER_MAPPINGS = "packs/splatoon_weapons_geyser_v2.json";
 
     private static final String JAVA_PACK_NAME = "Splatoon-Java-Pack.zip";
+    private static final String JAVA_INK_PACK_NAME = "Splatoon-Java-Ink-Pack.zip";
     private static final String BEDROCK_PACK_NAME = "Splatoon-Bedrock-Pack.zip";
     private static final String GEYSER_MAPPINGS_NAME = "splatoon_weapons.json";
     private static final UUID PACK_UUID = UUID.fromString("8a4e2c10-6f3b-4d9a-b1e7-3c5d9a1f2612");
+    private static final UUID INK_PACK_UUID = UUID.fromString("9b5f3d21-7a4c-4e8b-a2f6-4d6e8b2c3723");
 
     private final SplatoonPlugin plugin;
     private Settings settings;
     private File packsDir;
     private File javaPackFile;
+    private File javaInkPackFile;
     private File bedrockPackFile;
     private File geyserMappingsFile;
 
     private byte[] javaPackBytes;
     private byte[] javaPackSha1;
     private String javaPackSha1Hex = "";
+    private byte[] javaInkPackBytes;
+    private byte[] javaInkPackSha1;
+    private String javaInkPackSha1Hex = "";
     private volatile byte[] remoteJavaSha1;
     private volatile String remoteJavaSha1Hex = "";
+    private volatile byte[] remoteInkSha1;
+    private volatile String remoteInkSha1Hex = "";
     private volatile String remoteStatus = "ローカル同梱パック";
     private boolean geyserSynced;
     private String geyserStatus = "未検出";
@@ -84,10 +93,12 @@ public final class ResourcePackManager {
             plugin.getLogger().warning("packs フォルダを作成できませんでした。");
         }
         javaPackFile = new File(packsDir, JAVA_PACK_NAME);
+        javaInkPackFile = new File(packsDir, JAVA_INK_PACK_NAME);
         bedrockPackFile = new File(packsDir, BEDROCK_PACK_NAME);
         geyserMappingsFile = new File(packsDir, GEYSER_MAPPINGS_NAME);
 
         extractIfNeeded(RES_JAVA_PACK, javaPackFile);
+        extractIfNeeded(RES_JAVA_INK_PACK, javaInkPackFile);
         extractIfNeeded(RES_BEDROCK_PACK, bedrockPackFile);
         extractIfNeeded(RES_GEYSER_MAPPINGS, geyserMappingsFile);
 
@@ -101,13 +112,26 @@ public final class ResourcePackManager {
 
         remoteJavaSha1 = null;
         remoteJavaSha1Hex = "";
+        remoteInkSha1 = null;
+        remoteInkSha1Hex = "";
         String extJavaUrl = normalizeExternalUrl(settings.resourcePackUrl);
+        String extInkUrl = resolvedExternalInkUrl();
+        if (!extInkUrl.isBlank()) {
+            byte[] manualInk = parseSha1Hex(settings.resourcePackInkSha1);
+            if (manualInk != null) {
+                remoteInkSha1 = manualInk;
+                remoteInkSha1Hex = HexFormat.of().formatHex(manualInk);
+            }
+        }
         if (!extJavaUrl.isBlank()) {
             byte[] manualSha1 = parseSha1Hex(settings.resourcePackSha1);
             if (manualSha1 != null) {
                 remoteJavaSha1 = manualSha1;
                 remoteJavaSha1Hex = HexFormat.of().formatHex(manualSha1);
                 remoteStatus = "外部URL (手動SHA-1設定済み)";
+                if (!extInkUrl.isBlank() && remoteInkSha1 == null && settings.resourcePackAutoFetchSha1) {
+                    fetchRemoteAssetsAsync(null);
+                }
             } else if (settings.resourcePackAutoFetchSha1) {
                 remoteStatus = "外部URL (SHA-1取得中...)";
                 fetchRemoteAssetsAsync(null);
@@ -119,10 +143,27 @@ public final class ResourcePackManager {
             if (settings.resourcePackEnabled && settings.resourcePackHttpEnabled) {
                 startHttpServer();
             }
-            if (!settings.resourcePackBedrockUrl.isBlank() || !settings.resourcePackGeyserMappingsUrl.isBlank()) {
+            if (!settings.resourcePackBedrockUrl.isBlank() || !settings.resourcePackGeyserMappingsUrl.isBlank()
+                    || !extInkUrl.isBlank()) {
                 fetchRemoteAssetsAsync(null);
             }
         }
+    }
+
+    /** Resolves external URL for match-only ink pack (explicit ink-url, or sibling of resource-pack.url). */
+    public String resolvedExternalInkUrl() {
+        if (!settings.resourcePackInkUrl.isBlank()) {
+            return normalizeExternalUrl(settings.resourcePackInkUrl);
+        }
+        String base = normalizeExternalUrl(settings.resourcePackUrl);
+        if (base.isBlank()) {
+            return "";
+        }
+        int slash = base.lastIndexOf('/');
+        if (slash > 8) {
+            return base.substring(0, slash + 1) + JAVA_INK_PACK_NAME;
+        }
+        return "";
     }
 
     /**
@@ -169,6 +210,7 @@ public final class ResourcePackManager {
     /** Asynchronously fetches SHA-1 for external Java URL and downloads optional external Bedrock/Geyser assets. */
     public CompletableFuture<String> fetchRemoteAssetsAsync(java.util.function.Consumer<String> onComplete) {
         String javaUrl = normalizeExternalUrl(settings.resourcePackUrl);
+        String inkUrl = resolvedExternalInkUrl();
         String bedrockUrl = normalizeExternalUrl(settings.resourcePackBedrockUrl);
         String mappingsUrl = normalizeExternalUrl(settings.resourcePackGeyserMappingsUrl);
 
@@ -188,6 +230,20 @@ public final class ResourcePackManager {
                     remoteStatus = "外部URL (SHA-1取得失敗: " + ex.getMessage() + ")";
                     plugin.getLogger().warning("外部 Java パックの取得に失敗しました (" + javaUrl + "): " + ex.getMessage());
                     summary.append("Javaパック取得失敗: ").append(ex.getMessage());
+                }
+            }
+            if (!inkUrl.isBlank() && settings.resourcePackMatchOnlyInk) {
+                try {
+                    byte[] bytes = downloadBytes(inkUrl);
+                    byte[] digest = sha1(bytes);
+                    String hex = HexFormat.of().formatHex(digest);
+                    remoteInkSha1 = digest;
+                    remoteInkSha1Hex = hex;
+                    plugin.getLogger().info("外部試合用インクパック SHA-1 を取得しました (" + bytes.length + " bytes): " + hex);
+                    if (!summary.isEmpty()) summary.append(" / ");
+                    summary.append("試合用インクパック取得完了");
+                } catch (Exception ex) {
+                    plugin.getLogger().warning("外部試合用インクパックの取得に失敗しました (" + inkUrl + "): " + ex.getMessage());
                 }
             }
             boolean geyserUpdated = false;
@@ -264,18 +320,31 @@ public final class ResourcePackManager {
     }
 
     private void loadJavaPackDigest() {
-        if (!javaPackFile.exists()) {
+        if (javaPackFile.exists()) {
+            try {
+                javaPackBytes = Files.readAllBytes(javaPackFile.toPath());
+                javaPackSha1 = sha1(javaPackBytes);
+                javaPackSha1Hex = HexFormat.of().formatHex(javaPackSha1);
+            } catch (IOException ex) {
+                plugin.getLogger().warning("Java リソースパックの読み込みに失敗しました: " + ex.getMessage());
+            }
+        } else {
             javaPackBytes = null;
             javaPackSha1 = null;
             javaPackSha1Hex = "";
-            return;
         }
-        try {
-            javaPackBytes = Files.readAllBytes(javaPackFile.toPath());
-            javaPackSha1 = sha1(javaPackBytes);
-            javaPackSha1Hex = HexFormat.of().formatHex(javaPackSha1);
-        } catch (IOException ex) {
-            plugin.getLogger().warning("Java リソースパックの読み込みに失敗しました: " + ex.getMessage());
+        if (javaInkPackFile != null && javaInkPackFile.exists()) {
+            try {
+                javaInkPackBytes = Files.readAllBytes(javaInkPackFile.toPath());
+                javaInkPackSha1 = sha1(javaInkPackBytes);
+                javaInkPackSha1Hex = HexFormat.of().formatHex(javaInkPackSha1);
+            } catch (IOException ex) {
+                plugin.getLogger().warning("試合用インクパックの読み込みに失敗しました: " + ex.getMessage());
+            }
+        } else {
+            javaInkPackBytes = null;
+            javaInkPackSha1 = null;
+            javaInkPackSha1Hex = "";
         }
     }
 
@@ -388,30 +457,8 @@ public final class ResourcePackManager {
         }
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress(settings.resourcePackHttpPort), 0);
-            server.createContext("/" + JAVA_PACK_NAME, exchange -> {
-                if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())
-                        && !"HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
-                    exchange.sendResponseHeaders(405, -1);
-                    exchange.close();
-                    return;
-                }
-                byte[] payload = javaPackBytes;
-                if (payload == null) {
-                    exchange.sendResponseHeaders(404, -1);
-                    exchange.close();
-                    return;
-                }
-                exchange.getResponseHeaders().add("Content-Type", "application/zip");
-                if ("HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
-                    exchange.sendResponseHeaders(200, -1);
-                } else {
-                    exchange.sendResponseHeaders(200, payload.length);
-                    try (OutputStream out = exchange.getResponseBody()) {
-                        out.write(payload);
-                    }
-                }
-                exchange.close();
-            });
+            registerZipEndpoint(server, "/" + JAVA_PACK_NAME, () -> javaPackBytes);
+            registerZipEndpoint(server, "/" + JAVA_INK_PACK_NAME, () -> javaInkPackBytes);
             server.setExecutor(Executors.newFixedThreadPool(2));
             server.start();
             httpServer = server;
@@ -423,6 +470,33 @@ public final class ResourcePackManager {
             plugin.getLogger().warning("Java リソースパック用 HTTP サーバーを起動できませんでした (ポート "
                     + settings.resourcePackHttpPort + "): " + ex.getMessage());
         }
+    }
+
+    private void registerZipEndpoint(HttpServer server, String path, java.util.function.Supplier<byte[]> payloadSupplier) {
+        server.createContext(path, exchange -> {
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())
+                    && !"HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(405, -1);
+                exchange.close();
+                return;
+            }
+            byte[] payload = payloadSupplier.get();
+            if (payload == null) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+            exchange.getResponseHeaders().add("Content-Type", "application/zip");
+            if ("HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(200, -1);
+            } else {
+                exchange.sendResponseHeaders(200, payload.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(payload);
+                }
+            }
+            exchange.close();
+        });
     }
 
     public void shutdown() {
@@ -477,6 +551,62 @@ public final class ResourcePackManager {
             }
         }
         return "http://" + host + ":" + boundPort + "/" + JAVA_PACK_NAME;
+    }
+
+    /**
+     * Stacks the tiny Match-Only Ink Pack onto a Java player when a match starts,
+     * so normal hub/city buildings NEVER turn into ink outside of matches.
+     */
+    public boolean applyMatchInkPack(Player player) {
+        if (!settings.resourcePackEnabled || !settings.resourcePackMatchOnlyInk
+                || player == null || !player.isOnline()) {
+            return false;
+        }
+        if (plugin.bedrock().isBedrock(player)) {
+            return false;
+        }
+        String url = effectiveInkUrl(player);
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        boolean external = !resolvedExternalInkUrl().isBlank();
+        byte[] hash = external ? remoteInkSha1 : javaInkPackSha1;
+        player.addResourcePack(INK_PACK_UUID, url, hash, null, false);
+        return true;
+    }
+
+    /** Removes the Match-Only Ink Pack as soon as the player leaves or finishes a match. */
+    public void removeMatchInkPack(Player player) {
+        if (player == null || !player.isOnline() || plugin.bedrock().isBedrock(player)) {
+            return;
+        }
+        player.removeResourcePack(INK_PACK_UUID);
+    }
+
+    public String effectiveInkUrl(Player player) {
+        String ext = resolvedExternalInkUrl();
+        if (!ext.isBlank()) {
+            return ext;
+        }
+        if (httpServer == null || boundPort <= 0 || javaInkPackBytes == null) {
+            return "";
+        }
+        String host = settings.resourcePackPublicHost;
+        if (host == null || host.isBlank()) {
+            if (player != null && player.getVirtualHost() != null && player.getVirtualHost().getHostString() != null) {
+                host = player.getVirtualHost().getHostString();
+            } else {
+                host = "127.0.0.1";
+            }
+        }
+        return "http://" + host + ":" + boundPort + "/" + JAVA_INK_PACK_NAME;
+    }
+
+    public String activeInkSha1Hex() {
+        if (!resolvedExternalInkUrl().isBlank()) {
+            return remoteInkSha1Hex.isBlank() ? "(未取得)" : remoteInkSha1Hex;
+        }
+        return javaInkPackSha1Hex;
     }
 
     public boolean isExternalJavaUrl() {

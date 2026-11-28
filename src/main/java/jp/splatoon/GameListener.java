@@ -493,6 +493,7 @@ public final class GameListener implements Listener {
         if (plugin.settings().resourcePackEnabled) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (player.isOnline()) {
+                    plugin.resourcePacks().removeMatchInkPack(player);
                     plugin.resourcePacks().sendToPlayer(player);
                 }
             }, 20L);

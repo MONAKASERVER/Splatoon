@@ -148,6 +148,13 @@ resource-pack:
   url: ""
   # 外部 URL 使用時の SHA-1 (40桁16進数)。空欄なら auto-fetch-sha1 によりリモートから自動取得します
   sha1: ""
+  # 試合中のみ適用される Java インクオーバーレイパック（Splatoon-Java-Ink-Pack.zip）の外部 URL
+  # 空欄の場合、url と同じフォルダ/リリースの Splatoon-Java-Ink-Pack.zip を自動推定します
+  ink-url: ""
+  # 試合中インクパックの SHA-1（空欄なら自動取得）
+  ink-sha1: ""
+  # 試合中のみハーフ・階段用インクオーバーレイパックを自動適用/解除する（ハブの通常建築には一切影響しません）
+  match-only-ink-pack: true
   # 外部 URL 設定時に起動・変更時へ SHA-1 を自動取得してクライアントへ渡す（キャッシュ更新を確実に反映）
   auto-fetch-sha1: true
   # Bedrock (Geyser) 用パックも GitHub 等の外部 URL から自動ダウンロードしたい場合に指定（空欄なら JAR 同梱版を使用）

@@ -20,11 +20,11 @@ public enum InkColor {
 
     YELLOW("yellow", "イエロー", 0xF3D818, NamedTextColor.YELLOW, BossBar.Color.YELLOW, DyeColor.YELLOW,
             Material.YELLOW_CONCRETE, Material.YELLOW_TERRACOTTA,
-            Material.SMOOTH_SANDSTONE_SLAB, Material.SMOOTH_SANDSTONE_STAIRS, Material.YELLOW_CARPET),
+            Material.BAMBOO_SLAB, Material.BAMBOO_STAIRS, Material.YELLOW_CARPET),
 
     BLUE("blue", "ブルー", 0x2648F0, NamedTextColor.BLUE, BossBar.Color.BLUE, DyeColor.BLUE,
             Material.BLUE_CONCRETE, Material.BLUE_TERRACOTTA,
-            Material.WAXED_CUT_COPPER_SLAB, Material.WAXED_CUT_COPPER_STAIRS, Material.BLUE_CARPET),
+            Material.DARK_PRISMARINE_SLAB, Material.DARK_PRISMARINE_STAIRS, Material.BLUE_CARPET),
 
     ORANGE("orange", "オレンジ", 0xF47818, NamedTextColor.GOLD, BossBar.Color.YELLOW, DyeColor.ORANGE,
             Material.ORANGE_CONCRETE, Material.ORANGE_TERRACOTTA,
@@ -32,39 +32,39 @@ public enum InkColor {
 
     SKY_BLUE("sky_blue", "ライトブルー", 0x2AA8F4, NamedTextColor.AQUA, BossBar.Color.BLUE, DyeColor.LIGHT_BLUE,
             Material.LIGHT_BLUE_CONCRETE, Material.LIGHT_BLUE_TERRACOTTA,
-            Material.WAXED_WEATHERED_CUT_COPPER_SLAB, Material.WAXED_WEATHERED_CUT_COPPER_STAIRS, Material.LIGHT_BLUE_CARPET),
+            Material.PRISMARINE_SLAB, Material.PRISMARINE_STAIRS, Material.LIGHT_BLUE_CARPET),
 
     PINK("pink", "ピンク", 0xF64282, NamedTextColor.LIGHT_PURPLE, BossBar.Color.PINK, DyeColor.PINK,
             Material.PINK_CONCRETE, Material.PINK_TERRACOTTA,
-            Material.PURPUR_SLAB, Material.PURPUR_STAIRS, Material.PINK_CARPET),
+            Material.CHERRY_SLAB, Material.CHERRY_STAIRS, Material.PINK_CARPET),
 
     MAGENTA("magenta", "マゼンタ", 0xD822A8, NamedTextColor.DARK_PURPLE, BossBar.Color.PINK, DyeColor.MAGENTA,
             Material.MAGENTA_CONCRETE, Material.MAGENTA_TERRACOTTA,
-            Material.END_STONE_BRICK_SLAB, Material.END_STONE_BRICK_STAIRS, Material.MAGENTA_CARPET),
+            Material.CRIMSON_SLAB, Material.CRIMSON_STAIRS, Material.MAGENTA_CARPET),
 
     PURPLE("purple", "パープル", 0x8E20EA, NamedTextColor.DARK_PURPLE, BossBar.Color.PURPLE, DyeColor.PURPLE,
             Material.PURPLE_CONCRETE, Material.PURPLE_TERRACOTTA,
-            Material.RED_NETHER_BRICK_SLAB, Material.RED_NETHER_BRICK_STAIRS, Material.PURPLE_CARPET),
+            Material.PURPUR_SLAB, Material.PURPUR_STAIRS, Material.PURPLE_CARPET),
 
     LIME("lime", "ライムグリーン", 0x9CE81A, NamedTextColor.GREEN, BossBar.Color.GREEN, DyeColor.LIME,
             Material.LIME_CONCRETE, Material.LIME_TERRACOTTA,
-            Material.WAXED_EXPOSED_CUT_COPPER_SLAB, Material.WAXED_EXPOSED_CUT_COPPER_STAIRS, Material.LIME_CARPET),
+            Material.WAXED_WEATHERED_CUT_COPPER_SLAB, Material.WAXED_WEATHERED_CUT_COPPER_STAIRS, Material.LIME_CARPET),
 
     GREEN("green", "グリーン", 0x24C244, NamedTextColor.DARK_GREEN, BossBar.Color.GREEN, DyeColor.GREEN,
             Material.GREEN_CONCRETE, Material.GREEN_TERRACOTTA,
-            Material.MOSSY_STONE_BRICK_SLAB, Material.MOSSY_STONE_BRICK_STAIRS, Material.GREEN_CARPET),
+            Material.MOSSY_COBBLESTONE_SLAB, Material.MOSSY_COBBLESTONE_STAIRS, Material.GREEN_CARPET),
 
     TURQUOISE("turquoise", "ターコイズ", 0x12C6C6, NamedTextColor.DARK_AQUA, BossBar.Color.BLUE, DyeColor.CYAN,
             Material.CYAN_CONCRETE, Material.CYAN_TERRACOTTA,
-            Material.WAXED_OXIDIZED_CUT_COPPER_SLAB, Material.WAXED_OXIDIZED_CUT_COPPER_STAIRS, Material.CYAN_CARPET),
+            Material.WARPED_SLAB, Material.WARPED_STAIRS, Material.CYAN_CARPET),
 
     RED("red", "レッド", 0xE82838, NamedTextColor.RED, BossBar.Color.RED, DyeColor.RED,
             Material.RED_CONCRETE, Material.RED_TERRACOTTA,
-            Material.POLISHED_GRANITE_SLAB, Material.POLISHED_GRANITE_STAIRS, Material.RED_CARPET),
+            Material.MANGROVE_SLAB, Material.MANGROVE_STAIRS, Material.RED_CARPET),
 
     WHITE("white", "ホワイト", 0xF4F6FA, NamedTextColor.WHITE, BossBar.Color.WHITE, DyeColor.WHITE,
             Material.WHITE_CONCRETE, Material.SNOW_BLOCK,
-            Material.POLISHED_DIORITE_SLAB, Material.POLISHED_DIORITE_STAIRS, Material.WHITE_CARPET);
+            Material.SMOOTH_QUARTZ_SLAB, Material.SMOOTH_QUARTZ_STAIRS, Material.WHITE_CARPET);
 
     private final String id;
     private final String displayName;
