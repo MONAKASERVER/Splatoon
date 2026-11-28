@@ -184,6 +184,15 @@ public final class Match {
                         + "」は未購入／未解放のため、「" + WeaponType.DEFAULT.displayName()
                         + "」へ切り替えました。"));
             }
+            if (plugin.economy() != null) {
+                for (GearSlot gs : GearSlot.values()) {
+                    GearItem equippedItem = plugin.economy().equippedGearItem(player, gs);
+                    if (equippedItem != null) {
+                        plugin.loadouts().setGear(player, gs, equippedItem.mainAbility());
+                    }
+                }
+                loadout = plugin.loadouts().loadout(player);
+            }
             List<GearAbility> subAbilities = plugin.economy() != null
                     ? plugin.economy().equippedSubAbilities(player) : List.of();
             PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout, subAbilities);

@@ -278,6 +278,21 @@ public final class EconomyManager {
         return item == null ? null : wallet(player).ownedGears.get(item.id());
     }
 
+    /** Returns only the gear items {@code player} actually owns in {@code slot} (in catalog order). */
+    public List<GearItem> ownedGearsInSlot(Player player, GearSlot slot) {
+        Wallet w = wallet(player);
+        List<GearItem> list = new ArrayList<>();
+        for (GearItem item : GearItem.inSlot(slot)) {
+            if (w.ownedGears.containsKey(item.id())) {
+                list.add(item);
+            }
+        }
+        if (list.isEmpty()) {
+            list.add(GearItem.starterFor(slot));
+        }
+        return list;
+    }
+
     public GearItem equippedGearItem(Player player, GearSlot slot) {
         Wallet w = wallet(player);
         String id = w.equippedGear.get(slot);

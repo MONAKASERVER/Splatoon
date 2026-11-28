@@ -285,7 +285,7 @@ public final class SplatoonUiManager {
                     }
                 }));
         buttons.add(new CrossPlatformUi.MenuButton(
-                "ギア・3セット設定", NamedTextColor.LIGHT_PURPLE, "アタマ・フク・クツの26ギアを一括編集",
+                "所持ギア・3セット着替え", NamedTextColor.LIGHT_PURPLE, "ショップで購入したアタマ・フク・クツの着替え＆セット切替",
                 CrossPlatformUi.bedrockWeaponIcon(weapon.subWeapon().modelId()),
                 p -> {
                     if (plugin.games().isPlaying(p)) {
@@ -469,33 +469,37 @@ public final class SplatoonUiManager {
 
     public void openGearForm(Player player) {
         int activeSet = plugin.loadouts().activeSet(player);
-        Loadout loadout = plugin.loadouts().loadout(player);
+        EconomyManager eco = plugin.economy();
 
         List<String> setIds = List.of("0", "1", "2");
         List<String> setLabels = List.of("セット 1", "セット 2", "セット 3");
 
-        GearAbility[] abilities = GearAbility.values();
-        List<String> abIds = new ArrayList<>();
-        List<String> abLabels = new ArrayList<>();
-        for (GearAbility a : abilities) {
-            abIds.add(a.name());
-            abLabels.add(a.displayName() + " - " + a.description());
-        }
+        List<GearItem> headOwned = eco.ownedGearsInSlot(player, GearSlot.HEAD);
+        List<GearItem> clothOwned = eco.ownedGearsInSlot(player, GearSlot.CLOTHING);
+        List<GearItem> shoesOwned = eco.ownedGearsInSlot(player, GearSlot.SHOES);
 
-        int headIdx = loadout.gear(GearSlot.HEAD).ordinal();
-        int clothIdx = loadout.gear(GearSlot.CLOTHING).ordinal();
-        int shoesIdx = loadout.gear(GearSlot.SHOES).ordinal();
+        GearItem curHead = eco.equippedGearItem(player, GearSlot.HEAD);
+        GearItem curCloth = eco.equippedGearItem(player, GearSlot.CLOTHING);
+        GearItem curShoes = eco.equippedGearItem(player, GearSlot.SHOES);
+
+        List<String> headIds = new ArrayList<>(), headLabels = new ArrayList<>();
+        int headIdx = buildOwnedGearOptions(player, headOwned, curHead, headIds, headLabels);
+        List<String> clothIds = new ArrayList<>(), clothLabels = new ArrayList<>();
+        int clothIdx = buildOwnedGearOptions(player, clothOwned, curCloth, clothIds, clothLabels);
+        List<String> shoesIds = new ArrayList<>(), shoesLabels = new ArrayList<>();
+        int shoesIdx = buildOwnedGearOptions(player, shoesOwned, curShoes, shoesIds, shoesLabels);
 
         CrossPlatformUi.FormScreen form = new CrossPlatformUi.FormScreen(
-                "ギア・装備セット編集", NamedTextColor.LIGHT_PURPLE,
-                List.of("アタマ・フク・クツのギアパワー（全26種・ギアパワー2倍対応）をまとめて変更できます。"),
+                "所持ギア着替え・セット切替", NamedTextColor.LIGHT_PURPLE,
+                List.of("アタマ屋・フク屋・クツ屋で購入した所持ギアから装備を選べます。",
+                        "新しいギアパワーが欲しいときは各ショップでコイン購入＆試合で ? ギアを解放しよう！"),
                 List.of(
                         new CrossPlatformUi.DropdownField("set", "適用する装備セット", setIds, setLabels, activeSet),
-                        new CrossPlatformUi.DropdownField("head", "アタマのギア", abIds, abLabels, headIdx),
-                        new CrossPlatformUi.DropdownField("clothing", "フクのギア", abIds, abLabels, clothIdx),
-                        new CrossPlatformUi.DropdownField("shoes", "クツのギア", abIds, abLabels, shoesIdx)
+                        new CrossPlatformUi.DropdownField("head", "アタマ（所持 " + headOwned.size() + "種）", headIds, headLabels, headIdx),
+                        new CrossPlatformUi.DropdownField("clothing", "フク（所持 " + clothOwned.size() + "種）", clothIds, clothLabels, clothIdx),
+                        new CrossPlatformUi.DropdownField("shoes", "クツ（所持 " + shoesOwned.size() + "種）", shoesIds, shoesLabels, shoesIdx)
                 ),
-                "ギアを保存", "戻る",
+                "このギアに着替える", "戻る",
                 (p, vals) -> {
                     if (plugin.games().isPlaying(p)) {
                         p.sendMessage(Text.error("試合中は装備を変更できません。"));
@@ -503,19 +507,34 @@ public final class SplatoonUiManager {
                     }
                     int chosenSet = parseInt(vals.text("set", String.valueOf(activeSet)), activeSet);
                     plugin.loadouts().setActiveSet(p, chosenSet);
-                    GearAbility h = GearAbility.byName(vals.text("head", ""));
-                    GearAbility c = GearAbility.byName(vals.text("clothing", ""));
-                    GearAbility s = GearAbility.byName(vals.text("shoes", ""));
-                    if (h != null) plugin.loadouts().setGear(p, GearSlot.HEAD, h);
-                    if (c != null) plugin.loadouts().setGear(p, GearSlot.CLOTHING, c);
-                    if (s != null) plugin.loadouts().setGear(p, GearSlot.SHOES, s);
+                    GearItem h = GearItem.byId(vals.text("head", ""));
+                    GearItem c = GearItem.byId(vals.text("clothing", ""));
+                    GearItem s = GearItem.byId(vals.text("shoes", ""));
+                    if (h != null) plugin.economy().equipGear(p, h);
+                    if (c != null) plugin.economy().equipGear(p, c);
+                    if (s != null) plugin.economy().equipGear(p, s);
                     p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.5f);
-                    p.sendMessage(Text.success("セット " + (chosenSet + 1) + " のギアを保存しました。"));
+                    p.sendMessage(Text.success("セット " + (chosenSet + 1) + " の所持ギアに着替えました！"));
                     openMainMenu(p);
                 },
                 this::openMainMenu,
                 p -> plugin.loadouts().openMain(p));
         ui.openForm(player, form);
+    }
+
+    private int buildOwnedGearOptions(Player player, List<GearItem> list, GearItem current,
+                                      List<String> ids, List<String> labels) {
+        int selectedIdx = 0;
+        for (int i = 0; i < list.size(); i++) {
+            GearItem g = list.get(i);
+            if (g == current) selectedIdx = i;
+            EconomyManager.OwnedGear og = plugin.economy().ownedGear(player, g);
+            int rarity = og != null ? og.rarity : g.baseRarity();
+            String subInfo = og != null ? plugin.economy().formatSubSlots(og, false) : "[?]";
+            ids.add(g.id());
+            labels.add(g.displayName() + " ★" + rarity + " [メイン:" + g.mainAbility().displayName() + " / サブ:" + subInfo + "]");
+        }
+        return selectedIdx;
     }
 
     // ------------------------------------------------------------------

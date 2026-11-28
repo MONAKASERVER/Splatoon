@@ -237,8 +237,11 @@ public final class LoadoutManager {
         weaponItem.setItemMeta(weaponMeta);
         inventory.setItem(10, weaponItem);
 
+        boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
         for (GearSlot slot : GearSlot.values()) {
-            inventory.setItem(slot.menuSlot(), gearIcon(slot, loadout.gear(slot)));
+            GearItem equipped = plugin.economy().equippedGearItem(player, slot);
+            EconomyManager.OwnedGear og = plugin.economy().equippedOwnedGear(player, slot);
+            inventory.setItem(slot.menuSlot(), ownedGearIcon(equipped, og, true, useFont, true));
         }
         for (int i = 0; i < SET_SLOTS.length; i++) {
             inventory.setItem(SET_SLOTS[i], setIcon(i, profile));
@@ -325,22 +328,33 @@ public final class LoadoutManager {
         player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
     }
 
+    /** Shows ONLY the gear items the player actually owns in {@code slot} (no free ability picking!). */
     public void openGearMenu(Player player, GearSlot slot) {
-        Loadout loadout = loadout(player);
         MenuHolder holder = new MenuHolder(MenuKind.GEAR, slot, null, 0);
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                Component.text(slot.displayName() + "のギア", NamedTextColor.AQUA, TextDecoration.BOLD));
+                Component.text("所持" + slot.displayName() + "ギア（着替え）", NamedTextColor.AQUA, TextDecoration.BOLD));
         holder.inventory = inventory;
         fill(inventory, 54);
 
         boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
-        GearAbility[] values = GearAbility.values();
-        GearAbility current = loadout.gear(slot);
-        for (int i = 0; i < values.length && i < ABILITY_SLOTS.length; i++) {
-            boolean selected = values[i] == current;
-            inventory.setItem(ABILITY_SLOTS[i], gearIcon(values[i], selected, useFont));
+        List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, slot);
+        GearItem equipped = plugin.economy().equippedGearItem(player, slot);
+        for (int i = 0; i < ownedList.size() && i < ABILITY_SLOTS.length; i++) {
+            GearItem g = ownedList.get(i);
+            EconomyManager.OwnedGear og = plugin.economy().ownedGear(player, g);
+            inventory.setItem(ABILITY_SLOTS[i], ownedGearIcon(g, og, g == equipped, useFont, false));
         }
-        inventory.setItem(49, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
+        ShopGuiManager.ShopKind shopKind = switch (slot) {
+            case HEAD -> ShopGuiManager.ShopKind.HEAD;
+            case CLOTHING -> ShopGuiManager.ShopKind.CLOTHING;
+            case SHOES -> ShopGuiManager.ShopKind.SHOES;
+        };
+        inventory.setItem(48, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
+        inventory.setItem(50, button(Material.GOLD_INGOT,
+                shopKind.shopType() + "で新しいギアを買う", NamedTextColor.GOLD,
+                List.of("所持数: " + ownedList.size() + "/" + GearItem.inSlot(slot).size() + " 種",
+                        "コインで購入したギアだけがここで装備できます！",
+                        "クリックで " + shopKind.shopBrand() + " へ移動")));
         player.openInventory(inventory);
         player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
     }
@@ -414,15 +428,27 @@ public final class LoadoutManager {
                 }
             }
             case GEAR -> {
-                if (slot == 49) {
+                if (slot == 48 || slot == 49) {
                     openMain(player);
                     return true;
                 }
-                GearAbility ability = abilityAt(slot);
-                if (ability != null && holder.slot != null) {
-                    setGear(player, holder.slot, ability);
-                    player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.6f);
-                    openGearMenu(player, holder.slot);
+                if (slot == 50 && holder.slot != null) {
+                    ShopGuiManager.ShopKind shopKind = switch (holder.slot) {
+                        case HEAD -> ShopGuiManager.ShopKind.HEAD;
+                        case CLOTHING -> ShopGuiManager.ShopKind.CLOTHING;
+                        case SHOES -> ShopGuiManager.ShopKind.SHOES;
+                    };
+                    plugin.warpToShop(player, shopKind);
+                    return true;
+                }
+                if (holder.slot != null) {
+                    GearItem chosen = ownedGearAt(player, holder.slot, slot);
+                    if (chosen != null) {
+                        plugin.economy().equipGear(player, chosen);
+                        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.6f);
+                        player.sendActionBar(Component.text("ギア装備: " + chosen.displayName(), NamedTextColor.GREEN));
+                        openGearMenu(player, holder.slot);
+                    }
                 }
             }
         }
@@ -450,13 +476,82 @@ public final class LoadoutManager {
         return null;
     }
 
-    private GearAbility abilityAt(int slot) {
-        for (int i = 0; i < ABILITY_SLOTS.length && i < GearAbility.values().length; i++) {
-            if (ABILITY_SLOTS[i] == slot) {
-                return GearAbility.values()[i];
+    private GearItem ownedGearAt(Player player, GearSlot gearSlot, int invSlot) {
+        List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, gearSlot);
+        for (int i = 0; i < ABILITY_SLOTS.length && i < ownedList.size(); i++) {
+            if (ABILITY_SLOTS[i] == invSlot) {
+                return ownedList.get(i);
             }
         }
         return null;
+    }
+
+    private ItemStack ownedGearIcon(GearItem gear, EconomyManager.OwnedGear og,
+                                    boolean equipped, boolean useFont, boolean isMainMenuSlot) {
+        ItemStack item = new ItemStack(gear.iconMaterial());
+        ItemMeta meta = item.getItemMeta();
+        if (meta instanceof org.bukkit.inventory.meta.LeatherArmorMeta lam) {
+            lam.setColor(gear.armorColor());
+        }
+        Weapons.applyGearModel(meta, gear);
+        int rarity = og != null ? og.rarity : gear.baseRarity();
+        int maxSubs = rarity + 1;
+        String stars = "★".repeat(rarity) + "☆".repeat(Math.max(0, 2 - rarity));
+
+        String titlePrefix = isMainMenuSlot
+                ? gear.slot().displayName() + ": "
+                : (equipped ? "▶ " : "");
+        meta.displayName(Component.text(titlePrefix + gear.displayName(),
+                        equipped ? NamedTextColor.GREEN : NamedTextColor.AQUA, TextDecoration.BOLD)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+
+        List<Component> lore = new ArrayList<>();
+        lore.add(Component.text(stars + "  " + gear.brand(), NamedTextColor.YELLOW)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("メイン: ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                .append(CustomHud.abilityBadge(gear.mainAbility(), useFont))
+                .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text("  " + gear.mainAbility().description(), NamedTextColor.DARK_GRAY)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+
+        Component subRow = Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("サブ: ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT));
+        for (int i = 0; i < 3; i++) {
+            if (i > 0) subRow = subRow.append(Component.text(" ").font(CustomHud.DEFAULT_FONT));
+            if (og != null && i < og.subAbilities.size()) {
+                subRow = subRow.append(CustomHud.abilityIcon(og.subAbilities.get(i), useFont));
+            } else if (i < maxSubs) {
+                subRow = subRow.append(CustomHud.questionSlotIcon(useFont));
+            } else {
+                subRow = subRow.append(Component.text("・", NamedTextColor.DARK_GRAY).font(CustomHud.DEFAULT_FONT));
+            }
+        }
+        lore.add(subRow.decoration(TextDecoration.ITALIC, false));
+        if (og != null) {
+            for (GearAbility sub : og.subAbilities) {
+                lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                        .append(Component.text("  ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                        .append(CustomHud.abilityBadge(sub, useFont))
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+            if (!og.isFullyUnlocked()) {
+                lore.add(Component.text("次の ? 解放まで: " + og.exp + "/" + og.expNeededForNextSlot() + " EXP",
+                        NamedTextColor.AQUA).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+            }
+        }
+        lore.add(Component.empty());
+        if (isMainMenuSlot) {
+            lore.add(Component.text("クリックで所持ギアを着替える", NamedTextColor.WHITE)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        } else {
+            lore.add(Component.text(equipped ? "★ 現在装備中" : "クリックでこのギアを装備",
+                            equipped ? NamedTextColor.GREEN : NamedTextColor.WHITE)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        }
+        meta.lore(lore);
+        item.setItemMeta(meta);
+        return item;
     }
 
     private ItemStack setIcon(int index, Profile profile) {
