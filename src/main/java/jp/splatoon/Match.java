@@ -1535,7 +1535,25 @@ public final class Match {
             jumper.player.sendMessage(Text.error("自陣スポーンが見つかりません。"));
             return false;
         }
-        return beginSuperJump(jumper, null, null, "自陣リスポーン", spawn, 0);
+        Location dest = settings.spawnLandingEnabled ? computeSpawnPerch(spawn) : spawn.clone();
+        return beginSuperJump(jumper, null, null, "自陣リスポーン", dest, 0);
+    }
+
+    private Location computeSpawnPerch(Location spawnBase) {
+        Stage st = arena.stage();
+        double desiredHover = (st != null && st.landingHoverHeight() != null)
+                ? st.landingHoverHeight() : settings.spawnLandingHoverHeight;
+        double clearTop = desiredHover <= 0.1
+                ? spawnBase.getY()
+                : arena.clearCeilingY(spawnBase.getBlockX(), spawnBase.getBlockZ(),
+                        spawnBase.getY(), spawnBase.getY() + desiredHover);
+        double actualY = Math.max(spawnBase.getY(), Math.min(spawnBase.getY() + desiredHover, clearTop));
+        Location perch = spawnBase.clone();
+        perch.setY(actualY);
+        if (desiredHover >= 2.0 && perch.getPitch() < 12f) {
+            perch.setPitch(24f);
+        }
+        return perch;
     }
 
     private boolean canStartSuperJump(PlayerSession jumper) {
@@ -1557,7 +1575,10 @@ public final class Match {
         cancelSpawnLanding(jumper);
         int windup = Math.max(6, jumper.superJumpWindupTicks() - beakonSubPower * 2);
         int flight = Math.max(10, jumper.superJumpFlightTicks() - beakonSubPower * 2);
-        Location landing = arena.safeLandingLocation(initialTarget.clone());
+        boolean returnToSpawn = targetPlayerUuid == null && targetBeakonId == null;
+        Location landing = returnToSpawn
+                ? initialTarget.clone()
+                : arena.safeLandingLocation(initialTarget.clone());
         boolean stealth = jumper.has(GearAbility.STEALTH_JUMP);
 
         jumper.resetWeaponState();
@@ -1595,19 +1616,7 @@ public final class Match {
         Stage st = arena.stage();
         double maxRadius = (st != null && st.landingRadius() != null)
                 ? st.landingRadius() : settings.spawnLandingRangeRadius;
-        double desiredHover = (st != null && st.landingHoverHeight() != null)
-                ? st.landingHoverHeight() : settings.spawnLandingHoverHeight;
-
-        double clearTop = desiredHover <= 0.1
-                ? spawnBase.getY()
-                : arena.clearCeilingY(spawnBase.getBlockX(), spawnBase.getBlockZ(),
-                        spawnBase.getY(), spawnBase.getY() + desiredHover);
-        double actualY = Math.max(spawnBase.getY(), Math.min(spawnBase.getY() + desiredHover, clearTop));
-        Location perch = spawnBase.clone();
-        perch.setY(actualY);
-        if (desiredHover >= 2.0 && perch.getPitch() < 12f) {
-            perch.setPitch(24f);
-        }
+        Location perch = computeSpawnPerch(spawnBase);
 
         session.resetWeaponState();
         session.spawnLandingChoosing = true;
