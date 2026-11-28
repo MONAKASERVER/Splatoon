@@ -1,111 +1,33 @@
 package jp.splatoon;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.bukkit.Color;
 import org.bukkit.Material;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Splatoon 3 style purchasable gear catalog across Headgear (アタマ屋), Clothing (フク屋), and Shoes (クツ屋).
+ * Complete Splatoon 3 gear catalog (870 official items across Headgear, Clothing, and Shoes),
+ * loaded from {@code /gear_catalog.json} bundled in the plugin JAR.
  *
- * <p>Each gear piece starts with 1 fixed Main Gear Ability and 1..3 '?' Sub-Gear slots depending on
- * rarity (★0 = max 1 '?' slot for starter/early gear, ★1 = 2 '?' slots, ★2 = max 3 '?' slots).
- * Players earn gear EXP in matches to unlock '?' slots into real sub-abilities, and can also upgrade
- * a gear's rarity in shops with coins.</p>
+ * <p>Includes official Japanese names, brands, brand-favored sub-abilities, main abilities,
+ * rarities (★0 = 1 '?' slot, ★1 = 2 '?' slots, ★2 = 3 '?' slots), official Coin prices,
+ * official Catalog Level requirements (Lv.1..100), Hero Mode non-purchasable flags,
+ * and dominant armor colors extracted from the official 32x32 textures.</p>
  */
-public enum GearItem {
-
-    // =========================================================================
-    // アタマ屋 (HEAD — 12 items: ★0 starter/early -> ★1 mid -> ★2 high)
-    // =========================================================================
-    WAKABA_KNIT("wakaba_knit", "わかばニット", "バトロイカ", GearSlot.HEAD,
-            GearAbility.INK_SAVER_MAIN, GearAbility.INK_RECOVERY, 0, 0, 1, Color.fromRGB(230, 232, 236)),
-    RIB_KNIT("rib_knit", "リブニット", "ホッコリー", GearSlot.HEAD,
-            GearAbility.INK_RESIST, GearAbility.INK_SAVER_SUB, 0, 300, 1, Color.fromRGB(242, 92, 148)),
-    YAKO_MESH("yako_mesh", "ヤコメッシュ", "ヤコ", GearSlot.HEAD,
-            GearAbility.RUN_SPEED, GearAbility.SWIM_SPEED, 0, 500, 1, Color.fromRGB(246, 208, 46)),
-    BORDER_BEANIE("border_beanie", "ボーダービーニー", "エゾッコ", GearSlot.HEAD,
-            GearAbility.OPENING_GAMBIT, GearAbility.SPECIAL_CHARGE, 0, 700, 2, Color.fromRGB(48, 128, 224)),
-
-    PILOT_GOGGLES("pilot_goggles", "パイロットゴーグル", "フォーリマ", GearSlot.HEAD,
-            GearAbility.SUB_POWER, GearAbility.SPECIAL_POWER, 1, 1800, 4, Color.fromRGB(168, 118, 66)),
-    STUDIO_HEADPHONES("studio_headphones", "スタジオヘッドホン", "フォーリマ", GearSlot.HEAD,
-            GearAbility.INK_RECOVERY, GearAbility.INK_SAVER_MAIN, 1, 2200, 5, Color.fromRGB(44, 48, 56)),
-    HOTA_HOOD("hota_hood", "ホタパーカーフード", "ホタックス", GearSlot.HEAD,
-            GearAbility.SWIM_SPEED, GearAbility.QUICK_RESPAWN, 1, 2500, 6, Color.fromRGB(46, 204, 152)),
-    IKA_NORDIC("ika_nordic", "イカノルディック", "アイロニック", GearSlot.HEAD,
-            GearAbility.COMEBACK, GearAbility.QUICK_SUPER_JUMP, 1, 2800, 7, Color.fromRGB(224, 62, 74)),
-
-    EMPEROR_CAP("emperor_cap", "エンペラキャップ", "エンペリー", GearSlot.HEAD,
-            GearAbility.SPECIAL_CHARGE, GearAbility.SUB_POWER, 2, 5200, 10, Color.fromRGB(245, 228, 110)),
-    OCTO_VISOR("octo_visor", "タコゾネスバイザー", "アタリメイド", GearSlot.HEAD,
-            GearAbility.LAST_DITCH, GearAbility.INK_SAVER_MAIN, 2, 6000, 12, Color.fromRGB(152, 46, 220)),
-    CROWN_GEAR("crown_gear", "クラウンギア", "エンペリー", GearSlot.HEAD,
-            GearAbility.TENACITY, GearAbility.SPECIAL_SAVER, 2, 7500, 15, Color.fromRGB(255, 214, 34)),
-    HERO_HEADSET("hero_headset", "ヒーローヘッドホン", "アタリメイド", GearSlot.HEAD,
-            GearAbility.QUICK_RESPAWN, GearAbility.SWIM_SPEED, 2, 8500, 18, Color.fromRGB(244, 246, 250)),
-
-    // =========================================================================
-    // フク屋 (CLOTHING — 12 items: ★0 starter/early -> ★1 mid -> ★2 high)
-    // =========================================================================
-    WAKABA_TEE("wakaba_tee", "わかばT", "バトロイカ", GearSlot.CLOTHING,
-            GearAbility.INK_RECOVERY, GearAbility.INK_SAVER_MAIN, 0, 0, 1, Color.fromRGB(240, 242, 246)),
-    IKA_WHITE("ika_white", "イカホワイト", "バトロイカ", GearSlot.CLOTHING,
-            GearAbility.INK_SAVER_SUB, GearAbility.INK_RESIST, 0, 300, 1, Color.fromRGB(250, 250, 252)),
-    ALOHA_SHIRT("aloha_shirt", "アロハシャツ", "アロメ", GearSlot.CLOTHING,
-            GearAbility.QUICK_SUPER_JUMP, GearAbility.INK_RECOVERY, 0, 600, 1, Color.fromRGB(246, 124, 36)),
-    BORDER_LONG_T("border_long_t", "ボーダーロングT", "ジモン", GearSlot.CLOTHING,
-            GearAbility.SUB_RESIST, GearAbility.INK_SAVER_MAIN, 0, 880, 2, Color.fromRGB(52, 168, 232)),
-
-    MOUNTAIN_PARKA("mountain_parka", "マウンテンパーカ", "シグレニ", GearSlot.CLOTHING,
-            GearAbility.NINJA_SQUID, GearAbility.SWIM_SPEED, 1, 1400, 4, Color.fromRGB(48, 168, 92)),
-    EZOKKO_PARKA("ezokko_parka", "エゾッコパーカー", "エゾッコ", GearSlot.CLOTHING,
-            GearAbility.SPECIAL_SAVER, GearAbility.SPECIAL_CHARGE, 1, 2400, 5, Color.fromRGB(142, 56, 224)),
-    ANAAKI_LONGT("anaaki_longt", "アナアキロンT", "アナアキ", GearSlot.CLOTHING,
-            GearAbility.HAUNT, GearAbility.INK_SAVER_SUB, 1, 2800, 6, Color.fromRGB(58, 52, 64)),
-    HOKKORI_VEST("hokkori_vest", "ホッコリーベスト", "ホッコリー", GearSlot.CLOTHING,
-            GearAbility.THERMAL_INK, GearAbility.INK_RESIST, 1, 3200, 8, Color.fromRGB(196, 134, 62)),
-
-    OCTO_JERSEY("octo_jersey", "タコジャージ", "タタキケンサキ", GearSlot.CLOTHING,
-            GearAbility.SPECIAL_POWER, GearAbility.INK_SAVER_MAIN, 2, 5400, 10, Color.fromRGB(32, 34, 40)),
-    ROYAL_COAT("royal_coat", "ロイヤルコート", "タタキケンサキ", GearSlot.CLOTHING,
-            GearAbility.RESPAWN_PUNISHER, GearAbility.RUN_SPEED, 2, 6800, 13, Color.fromRGB(186, 28, 52)),
-    SPLATFEST_REPLICA("splatfest_replica", "フェスT レプリカ", "バトロイカ", GearSlot.CLOTHING,
-            GearAbility.ABILITY_DOUBLER, GearAbility.SWIM_SPEED, 2, 7800, 15, Color.fromRGB(246, 208, 32)),
-    HERO_JACKET("hero_jacket", "ヒーローウェア", "アタリメイド", GearSlot.CLOTHING,
-            GearAbility.INTENSIFY_ACTION, GearAbility.SPECIAL_CHARGE, 2, 8800, 18, Color.fromRGB(244, 156, 28)),
-
-    // =========================================================================
-    // クツ屋 (SHOES — 12 items: ★0 starter/early -> ★1 mid -> ★2 high)
-    // =========================================================================
-    CANVAS_HI("canvas_hi", "キャンバスHi", "クラーゲス", GearSlot.SHOES,
-            GearAbility.RUN_SPEED, GearAbility.SWIM_SPEED, 0, 0, 1, Color.fromRGB(234, 236, 240)),
-    SEAHORSE_HI("seahorse_hi", "シーホースHi", "アイロニック", GearSlot.SHOES,
-            GearAbility.SWIM_SPEED, GearAbility.QUICK_SUPER_JUMP, 0, 400, 1, Color.fromRGB(56, 184, 242)),
-    ORANGE_ARROWS("orange_arrows", "オレンジアローズ", "ヤコ", GearSlot.SHOES,
-            GearAbility.INK_SAVER_MAIN, GearAbility.RUN_SPEED, 0, 700, 1, Color.fromRGB(244, 118, 24)),
-    SLIP_ON("slip_on", "スリッポン", "クラーゲス", GearSlot.SHOES,
-            GearAbility.QUICK_RESPAWN, GearAbility.INK_RECOVERY, 0, 900, 2, Color.fromRGB(238, 66, 122)),
-
-    CRAZY_ARROWS("crazy_arrows", "クレイジーアローズ", "ヤコ", GearSlot.SHOES,
-            GearAbility.STEALTH_JUMP, GearAbility.QUICK_SUPER_JUMP, 1, 1800, 4, Color.fromRGB(154, 226, 36)),
-    MOTOCROSS_BOOTS("motocross_boots", "モトクロスブーツ", "ロッケンベルグ", GearSlot.SHOES,
-            GearAbility.DROP_ROLLER, GearAbility.RUN_SPEED, 1, 2400, 5, Color.fromRGB(64, 70, 82)),
-    NUBUCK_BOOTS("nubuck_boots", "ヌバックブーツ", "ロッケンベルグ", GearSlot.SHOES,
-            GearAbility.INK_RESIST, GearAbility.SUB_RESIST, 1, 2900, 7, Color.fromRGB(186, 134, 72)),
-    ROCKIN_CHERRY("rockin_cherry", "ロッキンチェリー", "アナアキ", GearSlot.SHOES,
-            GearAbility.OBJECT_SHREDDER, GearAbility.SUB_POWER, 1, 3400, 8, Color.fromRGB(198, 28, 62)),
-
-    EMPEROR_BOOTS("emperor_boots", "エンペラブーツ", "エンペリー", GearSlot.SHOES,
-            GearAbility.SPECIAL_CHARGE, GearAbility.SWIM_SPEED, 2, 5500, 10, Color.fromRGB(248, 246, 236)),
-    OCTO_BOOTS("octo_boots", "タコゾネスブーツ", "アタリメイド", GearSlot.SHOES,
-            GearAbility.INK_SAVER_SUB, GearAbility.INTENSIFY_ACTION, 2, 6400, 12, Color.fromRGB(48, 34, 62)),
-    GOLD_HI_CUT("gold_hi_cut", "ゴールドハイカット", "エンペリー", GearSlot.SHOES,
-            GearAbility.SPECIAL_POWER, GearAbility.SPECIAL_SAVER, 2, 7600, 15, Color.fromRGB(255, 206, 28)),
-    HERO_BOOTS("hero_boots", "ヒーローブーツ", "アタリメイド", GearSlot.SHOES,
-            GearAbility.QUICK_SUPER_JUMP, GearAbility.INK_RECOVERY, 2, 8600, 18, Color.fromRGB(42, 168, 244));
+public final class GearItem {
 
     private final String id;
     private final String displayName;
@@ -115,12 +37,135 @@ public enum GearItem {
     private final GearAbility favoredSub;
     private final int baseRarity; // 0 = 1 '?' slot, 1 = 2 '?' slots, 2 = 3 '?' slots
     private final int price;
-    private final int requiredRank;
+    private final int requiredCatalogLevel; // 0 = no catalog level requirement; 1..100 = catalog gated
+    private final String source; // SHOP, CATALOG, SALMON, AMIIBO, EVENT, SIDE_ORDER, HERO
+    private final boolean purchasable;
+    private final boolean hero;
+    private final boolean starter;
     private final Color armorColor;
 
-    GearItem(String id, String displayName, String brand, GearSlot slot,
-             GearAbility mainAbility, GearAbility favoredSub,
-             int baseRarity, int price, int requiredRank, Color armorColor) {
+    private static final GearItem[] ALL;
+    private static final List<GearItem> PURCHASABLE_ALL;
+    private static final Map<String, GearItem> BY_ID = new HashMap<>();
+    private static final EnumMap<GearSlot, List<GearItem>> BY_SLOT = new EnumMap<>(GearSlot.class);
+    private static final EnumMap<GearSlot, List<GearItem>> PURCHASABLE_BY_SLOT = new EnumMap<>(GearSlot.class);
+    private static final EnumMap<GearSlot, GearItem> STARTERS = new EnumMap<>(GearSlot.class);
+
+    static {
+        for (GearSlot gs : GearSlot.values()) {
+            BY_SLOT.put(gs, new ArrayList<>());
+            PURCHASABLE_BY_SLOT.put(gs, new ArrayList<>());
+        }
+        List<GearItem> loaded = new ArrayList<>(900);
+        List<GearItem> purchasable = new ArrayList<>(900);
+
+        try (InputStream in = GearItem.class.getResourceAsStream("/gear_catalog.json")) {
+            if (in == null) {
+                throw new IllegalStateException("Missing bundled resource /gear_catalog.json");
+            }
+            JsonArray arr = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonArray();
+            for (JsonElement el : arr) {
+                JsonObject obj = el.getAsJsonObject();
+                String id = obj.get("id").getAsString().toLowerCase(Locale.ROOT);
+                String name = obj.get("name").getAsString();
+                String brand = obj.get("brand").getAsString();
+                GearSlot slot = GearSlot.valueOf(obj.get("slot").getAsString());
+                GearAbility main = GearAbility.byName(obj.get("main").getAsString());
+                if (main == null) main = GearAbility.INK_SAVER_MAIN;
+                GearAbility favored = GearAbility.byName(obj.get("favored").getAsString());
+                if (favored == null) favored = GearAbility.INK_RECOVERY;
+                int rarity = Math.max(0, Math.min(2, obj.get("rarity").getAsInt()));
+                int price = Math.max(0, obj.get("price").getAsInt());
+                int catalogLevel = Math.max(0, obj.get("catalogLevel").getAsInt());
+                String source = obj.get("source").getAsString();
+                boolean isPurchasable = obj.get("purchasable").getAsBoolean();
+                boolean isHero = obj.get("hero").getAsBoolean();
+                boolean isStarter = obj.get("starter").getAsBoolean();
+                JsonArray rgb = obj.getAsJsonArray("rgb");
+                Color color = Color.fromRGB(
+                        Math.max(0, Math.min(255, rgb.get(0).getAsInt())),
+                        Math.max(0, Math.min(255, rgb.get(1).getAsInt())),
+                        Math.max(0, Math.min(255, rgb.get(2).getAsInt())));
+
+                GearItem item = new GearItem(id, name, brand, slot, main, favored,
+                        rarity, price, catalogLevel, source, isPurchasable, isHero, isStarter, color);
+                loaded.add(item);
+                BY_ID.put(id, item);
+                BY_SLOT.get(slot).add(item);
+                if (isPurchasable) {
+                    purchasable.add(item);
+                    PURCHASABLE_BY_SLOT.get(slot).add(item);
+                }
+                if (isStarter) {
+                    STARTERS.put(slot, item);
+                }
+            }
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to load /gear_catalog.json", ex);
+        }
+
+        for (GearSlot gs : GearSlot.values()) {
+            BY_SLOT.put(gs, Collections.unmodifiableList(BY_SLOT.get(gs)));
+            PURCHASABLE_BY_SLOT.put(gs, Collections.unmodifiableList(PURCHASABLE_BY_SLOT.get(gs)));
+            if (!STARTERS.containsKey(gs) && !BY_SLOT.get(gs).isEmpty()) {
+                STARTERS.put(gs, BY_SLOT.get(gs).getFirst());
+            }
+        }
+        ALL = loaded.toArray(new GearItem[0]);
+        PURCHASABLE_ALL = Collections.unmodifiableList(purchasable);
+
+        // Seamless migration aliases for legacy 36 synthetic IDs -> authentic Splatoon 3 gear IDs
+        alias("wakaba_knit", "hed_fst000");
+        alias("rib_knit", "hed_knt002");
+        alias("yako_mesh", "hed_cap000");
+        alias("border_beanie", "hed_knt001");
+        alias("pilot_goggles", "hed_eye000");
+        alias("studio_headphones", "hed_hdp000");
+        alias("hota_hood", "hed_hat000");
+        alias("ika_nordic", "hed_knt006");
+        alias("emperor_cap", "hed_cap005");
+        alias("octo_visor", "hed_eye004");
+        alias("crown_gear", "hed_acc003");
+        alias("hero_headset", "hed_msn000");
+
+        alias("wakaba_tee", "clt_fst001");
+        alias("ika_white", "clt_tes000");
+        alias("aloha_shirt", "clt_sht004");
+        alias("border_long_t", "clt_tel000");
+        alias("mountain_parka", "clt_jkt000");
+        alias("ezokko_parka", "clt_prk000");
+        alias("anaaki_longt", "clt_tel003");
+        alias("hokkori_vest", "clt_vst000");
+        alias("octo_jersey", "clt_jkt005");
+        alias("royal_coat", "clt_jkt010");
+        alias("splatfest_replica", "clt_hap001");
+        alias("hero_jacket", "clt_msn000");
+
+        alias("canvas_hi", "shs_fst000");
+        alias("seahorse_hi", "shs_shi003");
+        alias("orange_arrows", "shs_shi000");
+        alias("slip_on", "shs_slo000");
+        alias("crazy_arrows", "shs_shi002");
+        alias("motocross_boots", "shs_bot000");
+        alias("nubuck_boots", "shs_bot001");
+        alias("rockin_cherry", "shs_bot002");
+        alias("emperor_boots", "shs_bot005");
+        alias("octo_boots", "shs_bot004");
+        alias("gold_hi_cut", "shs_shi006");
+        alias("hero_boots", "shs_msn000");
+    }
+
+    private static void alias(String legacyId, String targetId) {
+        GearItem target = BY_ID.get(targetId);
+        if (target != null) {
+            BY_ID.putIfAbsent(legacyId.toLowerCase(Locale.ROOT), target);
+        }
+    }
+
+    private GearItem(String id, String displayName, String brand, GearSlot slot,
+                     GearAbility mainAbility, GearAbility favoredSub,
+                     int baseRarity, int price, int requiredCatalogLevel,
+                     String source, boolean purchasable, boolean hero, boolean starter, Color armorColor) {
         this.id = id;
         this.displayName = displayName;
         this.brand = brand;
@@ -129,11 +174,16 @@ public enum GearItem {
         this.favoredSub = favoredSub;
         this.baseRarity = baseRarity;
         this.price = price;
-        this.requiredRank = requiredRank;
+        this.requiredCatalogLevel = requiredCatalogLevel;
+        this.source = source;
+        this.purchasable = purchasable;
+        this.hero = hero;
+        this.starter = starter;
         this.armorColor = armorColor;
     }
 
     public String id() { return id; }
+    public String name() { return id; }
     public String displayName() { return displayName; }
     public String brand() { return brand; }
     public GearSlot slot() { return slot; }
@@ -141,8 +191,25 @@ public enum GearItem {
     public GearAbility favoredSub() { return favoredSub; }
     public int baseRarity() { return baseRarity; }
     public int price() { return price; }
-    public int requiredRank() { return requiredRank; }
+    public int requiredCatalogLevel() { return requiredCatalogLevel; }
+    public boolean isCatalogGear() { return requiredCatalogLevel > 0; }
+    public String source() { return source; }
+    public boolean isPurchasable() { return purchasable; }
+    public boolean isHeroGear() { return hero; }
+    public boolean isStarter() { return starter; }
     public Color armorColor() { return armorColor; }
+
+    public String sourceLabel() {
+        return switch (source) {
+            case "CATALOG" -> "カタログ Lv." + requiredCatalogLevel;
+            case "HERO" -> "ヒーロー装備 (非売品)";
+            case "SALMON" -> "サーモンラン報酬";
+            case "AMIIBO" -> "amiibo限定ギア";
+            case "SIDE_ORDER" -> "サイド・オーダー";
+            case "EVENT" -> "限定イベントギア";
+            default -> "ショップ";
+        };
+    }
 
     public Material iconMaterial() {
         return switch (slot) {
@@ -152,34 +219,46 @@ public enum GearItem {
         };
     }
 
+    public static GearItem[] values() {
+        return ALL;
+    }
+
+    public static int purchasableCount() {
+        return PURCHASABLE_ALL.size();
+    }
+
     public static GearItem starterFor(GearSlot slot) {
-        return switch (slot) {
-            case HEAD -> WAKABA_KNIT;
-            case CLOTHING -> WAKABA_TEE;
-            case SHOES -> CANVAS_HI;
-        };
+        return STARTERS.get(slot);
     }
 
     public static List<GearItem> inSlot(GearSlot slot) {
-        List<GearItem> list = new ArrayList<>();
-        for (GearItem item : values()) {
-            if (item.slot == slot) {
-                list.add(item);
+        return BY_SLOT.getOrDefault(slot, List.of());
+    }
+
+    /** Returns only shop-purchasable gear in {@code slot} (excludes non-purchasable Hero gear). */
+    public static List<GearItem> purchasableInSlot(GearSlot slot) {
+        return PURCHASABLE_BY_SLOT.getOrDefault(slot, List.of());
+    }
+
+    /** Returns all Catalog gear unlocked when advancing from {@code oldLv} to {@code newLv}. */
+    public static List<GearItem> newlyUnlockedByCatalog(int oldLv, int newLv) {
+        if (newLv <= oldLv) {
+            return List.of();
+        }
+        List<GearItem> unlocked = new ArrayList<>();
+        for (GearItem item : PURCHASABLE_ALL) {
+            int req = item.requiredCatalogLevel;
+            if (req > oldLv && req <= newLv) {
+                unlocked.add(item);
             }
         }
-        return list;
+        return unlocked;
     }
 
     public static GearItem byId(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String norm = raw.trim().toLowerCase(Locale.ROOT);
-        for (GearItem item : values()) {
-            if (item.id.equalsIgnoreCase(norm) || item.name().equalsIgnoreCase(norm)) {
-                return item;
-            }
-        }
-        return null;
+        return BY_ID.get(raw.trim().toLowerCase(Locale.ROOT));
     }
 }

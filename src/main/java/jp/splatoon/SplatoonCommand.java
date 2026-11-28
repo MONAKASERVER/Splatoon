@@ -1048,10 +1048,13 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 .append(Component.text(w.weaponTickets + "枚", NamedTextColor.AQUA))
                 .append(Component.text("  /  ランク: ", NamedTextColor.GRAY))
                 .append(Component.text(rec.rankLabel(), NamedTextColor.GREEN)));
-        sender.sendMessage(Component.text("所持ブキ: ", NamedTextColor.GRAY)
-                .append(Component.text(w.ownedWeapons.size() + "/" + WeaponType.values().length, NamedTextColor.WHITE))
+        sender.sendMessage(Component.text("カタログレベル: ", NamedTextColor.GRAY)
+                .append(Component.text("Lv." + w.catalogLevel, NamedTextColor.LIGHT_PURPLE))
+                .append(Component.text(" (" + w.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)", NamedTextColor.GRAY))
+                .append(Component.text("  /  所持ブキ: ", NamedTextColor.GRAY))
+                .append(Component.text(w.ownedWeapons.size() + "/" + WeaponType.shopPurchasableCount(), NamedTextColor.WHITE))
                 .append(Component.text("  /  所持ギア: ", NamedTextColor.GRAY))
-                .append(Component.text(w.ownedGears.size() + "/" + GearItem.values().length, NamedTextColor.WHITE)));
+                .append(Component.text(w.ownedGears.size() + "/" + GearItem.purchasableCount(), NamedTextColor.WHITE)));
         for (GearSlot slot : GearSlot.values()) {
             GearItem item = plugin.economy().equippedGearItem(target, slot);
             EconomyManager.OwnedGear og = plugin.economy().equippedOwnedGear(target, slot);
@@ -1103,6 +1106,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(Text.info("/splatoon eco giveticket <プレイヤー> <枚数>"));
             sender.sendMessage(Text.info("/splatoon eco setticket <プレイヤー> <枚数>"));
             sender.sendMessage(Text.info("/splatoon eco givegearexp <プレイヤー> <経験値>"));
+            sender.sendMessage(Text.info("/splatoon eco setcatalog <プレイヤー> <カタログLv>"));
+            sender.sendMessage(Text.info("/splatoon eco addcatalogexp <プレイヤー> <ポイント>"));
             return;
         }
         String op = args[1].toLowerCase(Locale.ROOT);
@@ -1147,6 +1152,19 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 for (String u : unlocked) {
                     sender.sendMessage(Text.info("  解放: " + u));
                 }
+            }
+            case "setcatalog", "catalog" -> {
+                plugin.economy().setCatalogLevel(tw, Math.max(1, amount));
+                sender.sendMessage(Text.success(target.getName() + " のカタログレベルを Lv."
+                        + tw.catalogLevel + " に設定しました。"));
+            }
+            case "addcatalogexp", "givecatalogexp", "catalogexp" -> {
+                int oldLv = tw.catalogLevel;
+                int ups = plugin.economy().addCatalogExp(tw, Math.max(0, amount));
+                sender.sendMessage(Text.success(target.getName() + " にカタログポイント +" + amount
+                        + " pt を付与しました → 現在: カタログ Lv." + tw.catalogLevel
+                        + " (" + tw.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)"
+                        + (ups > 0 ? " [Lv." + oldLv + " → Lv." + tw.catalogLevel + "]" : "")));
             }
             default -> sender.sendMessage(Text.error("不明な操作です: " + op));
         }
@@ -2647,7 +2665,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         }
         if (args[0].equalsIgnoreCase("eco") || args[0].equalsIgnoreCase("economy")) {
             if (args.length == 2) {
-                return filter(List.of("givecoin", "setcoin", "giveticket", "setticket", "givegearexp"), args[1]);
+                return filter(List.of("givecoin", "setcoin", "giveticket", "setticket",
+                        "givegearexp", "setcatalog", "addcatalogexp"), args[1]);
             }
             if (args.length == 3) {
                 List<String> names = new ArrayList<>();

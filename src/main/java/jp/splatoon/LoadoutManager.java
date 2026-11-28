@@ -330,17 +330,27 @@ public final class LoadoutManager {
 
     /** Shows ONLY the gear items the player actually owns in {@code slot} (no free ability picking!). */
     public void openGearMenu(Player player, GearSlot slot) {
-        MenuHolder holder = new MenuHolder(MenuKind.GEAR, slot, null, 0);
+        openGearMenu(player, slot, 0);
+    }
+
+    public void openGearMenu(Player player, GearSlot slot, int page) {
+        List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, slot);
+        int perPage = ABILITY_SLOTS.length;
+        int totalPages = Math.max(1, (ownedList.size() + perPage - 1) / perPage);
+        int safePage = Math.max(0, Math.min(totalPages - 1, page));
+
+        MenuHolder holder = new MenuHolder(MenuKind.GEAR, slot, null, safePage);
         Inventory inventory = Bukkit.createInventory(holder, 54,
-                Component.text("所持" + slot.displayName() + "ギア（着替え）", NamedTextColor.AQUA, TextDecoration.BOLD));
+                Component.text("所持" + slot.displayName() + "ギア（着替え " + (safePage + 1) + "/" + totalPages + "）",
+                        NamedTextColor.AQUA, TextDecoration.BOLD));
         holder.inventory = inventory;
         fill(inventory, 54);
 
         boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
-        List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, slot);
         GearItem equipped = plugin.economy().equippedGearItem(player, slot);
-        for (int i = 0; i < ownedList.size() && i < ABILITY_SLOTS.length; i++) {
-            GearItem g = ownedList.get(i);
+        int start = safePage * perPage;
+        for (int i = 0; i < perPage && start + i < ownedList.size(); i++) {
+            GearItem g = ownedList.get(start + i);
             EconomyManager.OwnedGear og = plugin.economy().ownedGear(player, g);
             inventory.setItem(ABILITY_SLOTS[i], ownedGearIcon(g, og, g == equipped, useFont, false));
         }
@@ -349,12 +359,20 @@ public final class LoadoutManager {
             case CLOTHING -> ShopGuiManager.ShopKind.CLOTHING;
             case SHOES -> ShopGuiManager.ShopKind.SHOES;
         };
+        if (safePage > 0) {
+            inventory.setItem(45, button(Material.ARROW, "前のページ", NamedTextColor.YELLOW,
+                    List.of("ページ " + safePage + "/" + totalPages)));
+        }
         inventory.setItem(48, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
         inventory.setItem(50, button(Material.GOLD_INGOT,
                 shopKind.shopType() + "で新しいギアを買う", NamedTextColor.GOLD,
-                List.of("所持数: " + ownedList.size() + "/" + GearItem.inSlot(slot).size() + " 種",
+                List.of("所持数: " + ownedList.size() + "/" + GearItem.purchasableInSlot(slot).size() + " 種",
                         "コインで購入したギアだけがここで装備できます！",
                         "クリックで " + shopKind.shopBrand() + " へ移動")));
+        if (safePage + 1 < totalPages) {
+            inventory.setItem(53, button(Material.ARROW, "次のページ", NamedTextColor.YELLOW,
+                    List.of("ページ " + (safePage + 2) + "/" + totalPages)));
+        }
         player.openInventory(inventory);
         player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.4f);
     }
@@ -428,6 +446,18 @@ public final class LoadoutManager {
                 }
             }
             case GEAR -> {
+                if (slot == 45 && holder.slot != null && holder.page > 0) {
+                    openGearMenu(player, holder.slot, holder.page - 1);
+                    return true;
+                }
+                if (slot == 53 && holder.slot != null) {
+                    List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, holder.slot);
+                    int totalPages = Math.max(1, (ownedList.size() + ABILITY_SLOTS.length - 1) / ABILITY_SLOTS.length);
+                    if (holder.page + 1 < totalPages) {
+                        openGearMenu(player, holder.slot, holder.page + 1);
+                    }
+                    return true;
+                }
                 if (slot == 48 || slot == 49) {
                     openMain(player);
                     return true;
@@ -442,12 +472,12 @@ public final class LoadoutManager {
                     return true;
                 }
                 if (holder.slot != null) {
-                    GearItem chosen = ownedGearAt(player, holder.slot, slot);
+                    GearItem chosen = ownedGearAt(player, holder.slot, holder.page, slot);
                     if (chosen != null) {
                         plugin.economy().equipGear(player, chosen);
                         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.6f);
                         player.sendActionBar(Component.text("ギア装備: " + chosen.displayName(), NamedTextColor.GREEN));
-                        openGearMenu(player, holder.slot);
+                        openGearMenu(player, holder.slot, holder.page);
                     }
                 }
             }
@@ -476,11 +506,12 @@ public final class LoadoutManager {
         return null;
     }
 
-    private GearItem ownedGearAt(Player player, GearSlot gearSlot, int invSlot) {
+    private GearItem ownedGearAt(Player player, GearSlot gearSlot, int page, int invSlot) {
         List<GearItem> ownedList = plugin.economy().ownedGearsInSlot(player, gearSlot);
-        for (int i = 0; i < ABILITY_SLOTS.length && i < ownedList.size(); i++) {
+        int start = Math.max(0, page) * ABILITY_SLOTS.length;
+        for (int i = 0; i < ABILITY_SLOTS.length && start + i < ownedList.size(); i++) {
             if (ABILITY_SLOTS[i] == invSlot) {
-                return ownedList.get(i);
+                return ownedList.get(start + i);
             }
         }
         return null;

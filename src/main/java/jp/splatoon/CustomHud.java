@@ -87,7 +87,7 @@ public final class CustomHud {
                 .append(Component.text(" " + ability.displayName(), ability.color()).font(DEFAULT_FONT));
     }
 
-    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, and Rank. */
+    /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, Rank, and Catalog Level. */
     public static Component hubWalletBar(EconomyManager.Wallet wallet, RankManager.Record rec, boolean useCustomFont) {
         String coinsFmt = String.format(java.util.Locale.ROOT, "%07d", Math.min(9_999_999L, Math.max(0L, wallet.coins)));
         String ticketsFmt = String.format(java.util.Locale.ROOT, "%03d", Math.min(999, Math.max(0, wallet.weaponTickets)));
@@ -100,6 +100,8 @@ public final class CustomHud {
             bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
                     .append(Component.text("ランク " + rec.rankLabel(), NamedTextColor.GREEN).font(DEFAULT_FONT));
         }
+        bar = bar.append(Component.text("  |  ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                .append(Component.text("カタログ Lv." + wallet.catalogLevel, NamedTextColor.LIGHT_PURPLE).font(DEFAULT_FONT));
         return bar;
     }
 

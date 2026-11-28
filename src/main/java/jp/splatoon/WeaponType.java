@@ -440,6 +440,34 @@ public enum WeaponType {
     /** Minimum player rank (Lv.1..50) required to equip this weapon. */
     public int requiredRank() { return REQUIRED_RANK.getOrDefault(this, 1); }
 
+    /**
+     * Grizzco (クマサン印) weapons and Hero Shooter Replica (ヒーローシューター レプリカ)
+     * cannot be purchased at the Weapon Shop (ブキ屋).
+     */
+    public boolean isShopPurchasable() {
+        return weaponCategory != WeaponCategory.GRIZZCO && this != HERO_SHOT_REPLICA;
+    }
+
+    public static int shopPurchasableCount() {
+        int count = 0;
+        for (WeaponType w : values()) {
+            if (w.isShopPurchasable()) count++;
+        }
+        return count;
+    }
+
+    /** Returns only Weapon-Shop purchasable weapons in {@code category} (excludes Grizzco & Hero Shooter). */
+    public static List<WeaponType> shopInCategory(WeaponCategory category) {
+        List<WeaponType> raw = inCategory(category);
+        List<WeaponType> out = new ArrayList<>(raw.size());
+        for (WeaponType w : raw) {
+            if (w.isShopPurchasable()) {
+                out.add(w);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
     /** Returns every weapon explicitly assigned in REQUIRED_RANK (for verification). */
     public static boolean hasExplicitRequiredRank(WeaponType weapon) {
         return REQUIRED_RANK.containsKey(weapon);

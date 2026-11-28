@@ -232,8 +232,9 @@ public final class SplatoonUiManager {
                 + "  /  解放ブキ: " + unlockedTotal + "/" + WeaponType.values().length;
         String walletLine = "所持コイン: " + String.format("%,dG", wallet.coins)
                 + "  /  ブキチケット: " + wallet.weaponTickets + "枚"
-                + "  /  所持ブキ: " + wallet.ownedWeapons.size()
-                + "  /  所持ギア: " + wallet.ownedGears.size() + "/" + GearItem.values().length;
+                + "  /  カタログ Lv." + wallet.catalogLevel
+                + "  /  所持ブキ: " + wallet.ownedWeapons.size() + "/" + WeaponType.shopPurchasableCount()
+                + "  /  所持ギア: " + wallet.ownedGears.size() + "/" + GearItem.purchasableCount();
 
         String previewDesc = "装備中 (セット" + (plugin.loadouts().activeSet(player) + 1) + "): "
                 + weapon.displayName() + " [" + weapon.kitSummary() + "]";

@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 00:18
+- 最終更新日時（JST）: 2026-11-29 00:34
 - 使用していた AI / モデル: Gemini 4 Neon (High)
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -66,14 +66,20 @@ Paper 26.1.2 / Java 25 で動作する、ハブサーバー向けのスプラト
       - WorldGuard リージョンをロビーとして登録（`/splatoon lobby set [リージョン名]`、省略時は現在地のリージョン自動検出、`config.yml` の `lobby.enabled` / `lobby.world` / `lobby.region` に保存）。
       - **ロビー専用 塗り設定ワンド**（`Material.BREEZE_ROD`、`/splatoon lobby wand [on|off|toggle|paintable|unpaintable|view|list|only-selected|clear]`・別名 `/splatoon lobbywand`）を追加し、ロビー内の「🟢塗れる」「🔴塗れない」をブロック単位で指定・`lobby.yml` 永続化・緑/赤パーティクル可視化・ホワイトリスト切替（`only-selected`）に対応（`BARRIER` / `LIGHT` / `STRUCTURE_VOID` / `BEDROCK` は常に塗り禁止）。
       - ロビー内での 3D イカ化（`PlazaManager` 拡張）および試し打ち武器（`/splatoon lobby test`：ロビー内の塗れるルールに従って塗装・`/splatoon lobby reset` やプラグイン停止時に自動復元）を実装。
+    - **スプラトゥーン3 全 870 装備＋公式テクスチャ＆金額＋カタログレベル制＋ヒーロー装備／クマサン印／ヒーローシューター購入禁止**:
+      - 本家スプラトゥーン3（v12.0 準拠）の全 870 装備（アタマ 266 / フク 357 / クツ 247）を [gear_catalog.json](file:///C:/Users/tokyo/Documents/デフォルトプロジェクト/src/main/resources/gear_catalog.json) へ収録し、`GearItem` をデータ駆動化（旧 36 ID の自動移行エイリアス保持）。
+      - 公式 128×128 ギアアイコン全 870 種を 2 段階バイキュービック縮小で 32×32 PNG 化し、`Splatoon-Java-Pack.zip`（4,775 ファイル・6,808,051 bytes・SHA-1 `8f4e729ae42376c8de563914624b8060f599eca1`・バニラブロック上書き 0 件）へ全モデル・全テクスチャを組み込み済み。価格・ブランド・付きやすいサブ・メインギア・レア度（★0〜★2）もすべて本家準拠。
+      - **カタログレベル制（本家準拠）**: 1 レベルあたり 9,500 pt、試合 EXP（勝利 1,400 / 敗北 800 + 塗り最大 500）＋**1日1勝ボーナス +7,500 pt（JST 09:00 リセット）**。全 164 種のカタログ限定ギアに公式必要カタログレベル（Lv.1〜100）を設定し、未到達時はショップ購入をロック（HUD・ステータス・`/splatoon balance`・`/splatoon eco setcatalog|addcatalogexp` 対応）。
+      - **非売品ロック**: ヒーロー装備 16 種（`*_MSN*`）はショップ棚から除外＆`EconomyManager.buyGear()` で購入拒否。ブキ屋ではクマサン印 8 種（`WeaponCategory.GRIZZCO`）およびヒーローシューター レプリカ（`HERO_SHOT_REPLICA`）をショップ棚・カテゴリ切替から除外＆`EconomyManager.buyWeapon()` で購入拒否。
+      - ショップ棚に Shift+クリック（±10 ページ）高速ページ送りおよび ZL 5 段階絞り込み（すべて / 今買える / 未所持 / カタログ限定 / 所持済み）、所持ギア着替え画面にページ送りを追加。
 9. 終了時に本 `HANDOVER.md` を指定項目で更新すること。
 
 ---
 
 ## 現在の開発進捗
 
-**すべての要求および WorldGuard ロビー設定・ロビー専用塗りワンドまで実装・ビルド・検証・GitHub プッシュ済み。**
-最終ビルド成功（`target/Splatoon-1.0.0.jar`, 4,067,744 bytes、全 45 ソースファイル）。分離パック＆32×32 ギア＆HUD＆`LobbyManager` 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（2,237 ファイル・4,770,324 bytes・SHA-1 `fd49f249c8dd3663af3bdea24b184adff9387ead`・バニラブロック上書き 0 件・78 HUD プロバイダ・36 ギア＋26 ギアパワー 32×32 ドット絵・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
+**すべての要求および全 870 装備＋カタログレベル＋非売品購入制限まで実装・ビルド・検証・GitHub プッシュ＆Release 更新済み。**
+最終ビルド成功（`target/Splatoon-1.0.0.jar`, 5,633,021 bytes、全 45 ソースファイル）。分離パック＆全 870 ギア 32×32 テクスチャ＆カタログ 164 種＆ヒーロー 16 種非売品＆HUD＆`LobbyManager` 整合性・禁止語チェック全合格（`FORBIDDEN_TERM_CHECK=PASS`, `ALL_SPLIT_PACK_CHECKS=PASS`）：Java 基本パック（4,775 ファイル・6,808,051 bytes・SHA-1 `8f4e729ae42376c8de563914624b8060f599eca1`・バニラブロック上書き 0 件・78 HUD プロバイダ・870 ギア＋26 ギアパワー 32×32 テクスチャ・12 色 3D イカモデル）、Java 試合中限定インクパック（109 ファイル・35,119 bytes・SHA-1 `0dc61e84a5b2f8cd512555ee4b36458d9aa219a9`）、Bedrock 基本パック（700 ファイル・589,615 bytes・SHA-1 `2dc7b3fd5c75cf73d569f3cd90c7e2e24bb26f62`・バニラブロック上書き 0 件・12 色 3D イカモデル）、Geyser v2 マッピング（226 アイテム）。直前の 17 スイートまでは Paper 26.1.2 + Geyser-Spigot 2.12.1 + Floodgate 2.2.5 実サーバーで全合格（`passed=17 failed=0`）。広場イカ化以降の追加・修正機能についての再起動実サーバーテストは一時テストサーバーフォルダ（`Temp\opencode\servertest2`）が OS 側で消去済みだったため未実施。
 
 ### 実装済みの機能
 

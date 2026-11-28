@@ -88,22 +88,41 @@ public final class ShopGuiManager {
         }
     }
 
+    public enum GearFilter {
+        ALL("すべて表示"),
+        BUYABLE_NOW("今買えるギアのみ"),
+        UNOWNED("未所持のみ"),
+        CATALOG_ONLY("カタログ限定ギア"),
+        OWNED("所持済みのみ");
+
+        private final String label;
+        GearFilter(String label) { this.label = label; }
+        public String label() { return label; }
+        public GearFilter next() {
+            GearFilter[] vals = values();
+            return vals[(ordinal() + 1) % vals.length];
+        }
+    }
+
     public static final class ShopHolder implements InventoryHolder {
         final ShopKind kind;
         final int page;
         final int selectedIndex; // index in filtered item list
         final boolean onlyUnowned;
+        final GearFilter gearFilter;
         final WeaponCategory weaponCategory; // null = ALL
         final List<WeaponType> weapons;
         final List<GearItem> gears;
         Inventory inventory;
 
         ShopHolder(ShopKind kind, int page, int selectedIndex, boolean onlyUnowned,
-                   WeaponCategory weaponCategory, List<WeaponType> weapons, List<GearItem> gears) {
+                   GearFilter gearFilter, WeaponCategory weaponCategory,
+                   List<WeaponType> weapons, List<GearItem> gears) {
             this.kind = kind;
             this.page = page;
             this.selectedIndex = selectedIndex;
             this.onlyUnowned = onlyUnowned;
+            this.gearFilter = gearFilter == null ? GearFilter.ALL : gearFilter;
             this.weaponCategory = weaponCategory;
             this.weapons = weapons;
             this.gears = gears;
@@ -126,18 +145,26 @@ public final class ShopGuiManager {
     }
 
     public void open(Player player, ShopKind kind) {
-        open(player, kind == null ? ShopKind.WEAPON : kind, 0, 0, false, null);
+        open(player, kind == null ? ShopKind.WEAPON : kind, 0, 0, false, GearFilter.ALL, null);
     }
 
     public void open(Player player, ShopKind kind, int page, int selectedIndex,
                      boolean onlyUnowned, WeaponCategory weaponCat) {
+        open(player, kind, page, selectedIndex, onlyUnowned,
+                onlyUnowned ? GearFilter.UNOWNED : GearFilter.ALL, weaponCat);
+    }
+
+    public void open(Player player, ShopKind kind, int page, int selectedIndex,
+                     boolean onlyUnowned, GearFilter gearFilter, WeaponCategory weaponCat) {
         if (plugin.games().isPlaying(player)) {
             player.sendMessage(Text.error("試合中はショップを利用できません。"));
             return;
         }
+        GearFilter filter = gearFilter == null ? GearFilter.ALL : gearFilter;
         boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
         EconomyManager eco = plugin.economy();
         EconomyManager.Wallet wallet = eco.wallet(player);
+        boolean unlockAll = player.hasPermission("splatoon.unlockall");
         RankManager.Record rec = plugin.ranks() != null ? plugin.ranks().record(player) : null;
         int playerRank = rec != null ? rec.effectiveRank() : 1;
 
@@ -146,20 +173,39 @@ public final class ShopGuiManager {
         int totalItems;
 
         if (kind == ShopKind.WEAPON) {
-            List<WeaponType> raw = WeaponType.inCategory(weaponCat);
+            // Grizzco (クマサン印) and Hero Shooter Replica are excluded from the Weapon Shop!
+            WeaponCategory safeCat = weaponCat == WeaponCategory.GRIZZCO ? null : weaponCat;
+            List<WeaponType> raw = WeaponType.shopInCategory(safeCat);
             List<WeaponType> filtered = new ArrayList<>();
             for (WeaponType w : raw) {
                 if (onlyUnowned && eco.ownsWeapon(player, w)) continue;
                 filtered.add(w);
             }
             weaponList = filtered;
+            weaponCat = safeCat;
             totalItems = weaponList.size();
         } else {
-            List<GearItem> raw = GearItem.inSlot(kind.gearSlot());
+            // Hero gear (ヒーロー装備) is excluded from Gear Shops!
+            List<GearItem> raw = GearItem.purchasableInSlot(kind.gearSlot());
             List<GearItem> filtered = new ArrayList<>();
             for (GearItem g : raw) {
-                if (onlyUnowned && eco.ownsGear(player, g)) continue;
-                filtered.add(g);
+                boolean isOwned = eco.ownsGear(player, g);
+                boolean catalogLocked = g.isCatalogGear() && wallet.catalogLevel < g.requiredCatalogLevel() && !unlockAll;
+                switch (filter) {
+                    case ALL -> filtered.add(g);
+                    case BUYABLE_NOW -> {
+                        if (!isOwned && !catalogLocked) filtered.add(g);
+                    }
+                    case UNOWNED -> {
+                        if (!isOwned) filtered.add(g);
+                    }
+                    case CATALOG_ONLY -> {
+                        if (g.isCatalogGear()) filtered.add(g);
+                    }
+                    case OWNED -> {
+                        if (isOwned) filtered.add(g);
+                    }
+                }
             }
             gearList = filtered;
             totalItems = gearList.size();
@@ -187,7 +233,7 @@ public final class ShopGuiManager {
                             NamedTextColor.GOLD, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT));
         }
 
-        ShopHolder holder = new ShopHolder(kind, safePage, safeSelected, onlyUnowned, weaponCat, weaponList, gearList);
+        ShopHolder holder = new ShopHolder(kind, safePage, safeSelected, onlyUnowned, filter, weaponCat, weaponList, gearList);
         Inventory inv = Bukkit.createInventory(holder, 54, title);
         holder.inventory = inv;
 
@@ -205,9 +251,9 @@ public final class ShopGuiManager {
                 kind.accent(), List.of(
                         "店主: " + kind.keeper(),
                         kind == ShopKind.WEAPON
-                                ? "ブキチケットで全 " + WeaponType.values().length + " 種のブキを交換！"
-                                : "コインでギアを購入＆試合で ? ギアを解放！",
-                        "ページ: " + (safePage + 1) + " / " + totalPages)));
+                                ? "ブキチケットで全 " + WeaponType.shopPurchasableCount() + " 種のブキを交換！（クマサン印・ヒーロー非売品）"
+                                : "全 " + GearItem.purchasableInSlot(kind.gearSlot()).size() + " 種 / カタログ Lv." + wallet.catalogLevel,
+                        "ページ: " + (safePage + 1) + " / " + totalPages + " (" + totalItems + " 件)")));
         inv.setItem(7, buildWalletCard(wallet, rec, kind, useFont));
         inv.setItem(8, button(Material.ARROW, "R: " + kind.next().shopType() + " へ ▶",
                 kind.next().accent(), List.of(kind.next().shopBrand() + " へ移動")));
@@ -224,8 +270,10 @@ public final class ShopGuiManager {
         } else {
             GearItem sel = safeSelected >= 0 ? gearList.get(safeSelected) : null;
             renderGearShowcase(inv, player, kind, sel, wallet, useFont);
-            inv.setItem(24, button(Material.HOPPER, "ZL: 表示切替 (" + (onlyUnowned ? "未所持のみ" : "すべて表示") + ")",
-                    NamedTextColor.AQUA, List.of("クリックで全表示 / 未所持のみ を切替")));
+            inv.setItem(24, button(Material.HOPPER, "ZL: 絞り込み (" + filter.label() + ")",
+                    NamedTextColor.AQUA, List.of(
+                            "クリックで切替: すべて → 今買える → 未所持 → カタログ限定 → 所持済み",
+                            "現在表示中: " + totalItems + " 件")));
         }
 
         // Row 4: Red selection highlight bar directly above selected shelf item
@@ -237,10 +285,10 @@ public final class ShopGuiManager {
                     isSel ? "▼ 選択中 ▼" : " "));
         }
 
-        // Row 5: 6-Item Showcase Carousel Shelf + Prev / Next / Back to Plaza
+        // Row 5: 6-Item Showcase Carousel Shelf + Prev / Next (Shift = ±10 pages) / Back to Plaza
         inv.setItem(45, safePage > 0
                 ? button(Material.YELLOW_STAINED_GLASS_PANE, "◀ 前の 6 件", NamedTextColor.YELLOW,
-                List.of("ページ " + safePage + " / " + totalPages))
+                List.of("ページ " + safePage + " / " + totalPages, "Shift+クリックで 10 ページ戻る"))
                 : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
 
         for (int i = 0; i < SHELF_SIZE; i++) {
@@ -259,7 +307,7 @@ public final class ShopGuiManager {
 
         inv.setItem(52, safePage + 1 < totalPages
                 ? button(Material.YELLOW_STAINED_GLASS_PANE, "次の 6 件 ▶", NamedTextColor.YELLOW,
-                List.of("ページ " + (safePage + 2) + " / " + totalPages))
+                List.of("ページ " + (safePage + 2) + " / " + totalPages, "Shift+クリックで 10 ページ進む"))
                 : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
         inv.setItem(53, button(Material.BARRIER, "B: 広場へ戻る", NamedTextColor.RED, List.of("ショップを閉じます")));
 
@@ -391,6 +439,9 @@ public final class ShopGuiManager {
         EconomyManager.OwnedGear owned = eco.ownedGear(player, gear);
         boolean isOwned = owned != null;
         boolean equipped = eco.equippedGearItem(player, gear.slot()) == gear;
+        boolean catalogLocked = !isOwned && gear.isCatalogGear()
+                && wallet.catalogLevel < gear.requiredCatalogLevel()
+                && !player.hasPermission("splatoon.unlockall");
         int rarity = isOwned ? owned.rarity : gear.baseRarity();
         int maxSubs = rarity + 1;
 
@@ -398,12 +449,21 @@ public final class ShopGuiManager {
         List<String> speech = switch (kind) {
             case HEAD -> isOwned
                     ? List.of("「そのアタマ、もう持ってるっしょ！", "　コインで ★ レア度アップすると ? ギアが増えるよ！」")
+                    : catalogLocked
+                    ? List.of("「『" + gear.displayName() + "』はカタログ限定だよ！",
+                            "　カタログ Lv." + gear.requiredCatalogLevel() + " になったら買えるっしょ！（現在 Lv." + wallet.catalogLevel + "）」")
                     : List.of("「『" + gear.displayName() + "』ちょーイケてるっしょ！", "　" + gear.price() + " コインでどう？」");
             case CLOTHING -> isOwned
                     ? List.of("「…ソノ フク、モウ モッテルネ。", "　★ アップ デ ? ギア 増ヤセルヨ…」")
+                    : catalogLocked
+                    ? List.of("「…ソノ フク ハ カタログ Lv." + gear.requiredCatalogLevel() + " 限定ダヨ。",
+                            "　セメテ カタログ Lv." + gear.requiredCatalogLevel() + " メザセナイ？（現在 Lv." + wallet.catalogLevel + "）」")
                     : List.of("「…『" + gear.displayName() + "』、イカシテルネ。", "　" + gear.price() + " コイン ダヨ…」");
             case SHOES -> isOwned
                     ? List.of("「そいつはもう相棒だな！", "　試合で経験値を貯めて ? ギアを解放するんだぜ！」")
+                    : catalogLocked
+                    ? List.of("「『" + gear.displayName() + "』はカタログ Lv." + gear.requiredCatalogLevel() + " の品だ！",
+                            "　試合でカタログを上げてからまた来な！（現在 Lv." + wallet.catalogLevel + "）」")
                     : List.of("「『" + gear.displayName() + "』で足元キメてこーぜ！", "　" + gear.price() + " コインだ！」");
             default -> List.of("");
         };
@@ -416,7 +476,7 @@ public final class ShopGuiManager {
         inv.setItem(10, button(keeperIcon, kind.keeper(), kind.accent(), speech));
 
         // Slot 13: 32x32 Custom Pixel-Art Gear Item Preview
-        inv.setItem(13, createGearDisplayIcon(gear, owned, equipped, true, useFont));
+        inv.setItem(13, createGearDisplayIcon(gear, owned, equipped, true, useFont, wallet.catalogLevel, catalogLocked));
 
         // Slot 15: Main Gear + '?' Sub-Gear Slots & EXP Progress Card with 32x32 Ability Icons!
         ItemStack detailCard = new ItemStack(gear.mainAbility().icon());
@@ -433,8 +493,15 @@ public final class ShopGuiManager {
                 .append(CustomHud.abilityBadge(gear.favoredSub(), useFont))
                 .append(Component.text("）", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
-        statLore.add(Component.text("レア度: " + stars(rarity) + "  (? ギア最大 " + maxSubs + " 枠)", NamedTextColor.YELLOW)
-                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.text("レア度: " + stars(rarity) + "  (? ギア最大 " + maxSubs + " 枠)  /  入手: " + gear.sourceLabel(),
+                NamedTextColor.YELLOW).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        if (gear.isCatalogGear()) {
+            statLore.add(Component.text(catalogLocked
+                            ? "🔒 カタログ Lv." + gear.requiredCatalogLevel() + " で購入解放（現在 Lv." + wallet.catalogLevel + "）"
+                            : "✔ カタログ Lv." + gear.requiredCatalogLevel() + " 条件クリア！",
+                    catalogLocked ? NamedTextColor.RED : NamedTextColor.GREEN)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        }
         statLore.add(Component.empty());
         statLore.add(Component.text("【メインギア (1枠)】", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
@@ -482,16 +549,27 @@ public final class ShopGuiManager {
         detailCard.setItemMeta(detailMeta);
         inv.setItem(15, detailCard);
 
-        // Slot 22: Buy / Equip / Upgrade Rarity Button
-        if (!isOwned) {
+        // Slot 22: Buy / Catalog Locked / Equip / Upgrade Rarity Button
+        if (!isOwned && catalogLocked) {
+            inv.setItem(22, button(
+                    Material.RED_CONCRETE,
+                    "🔒 カタログ Lv." + gear.requiredCatalogLevel() + " で解放（購入不可）",
+                    NamedTextColor.RED,
+                    List.of(
+                            "現在のカタログレベル: Lv." + wallet.catalogLevel
+                                    + " (" + wallet.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)",
+                            "必要カタログレベル: Lv." + gear.requiredCatalogLevel(),
+                            "試合に勝利・参加してカタログレベルを上げよう！（1日1勝 +7,500pt）",
+                            "解放後の価格: " + String.format(Locale.ROOT, "%,d", gear.price()) + " G")));
+        } else if (!isOwned) {
             boolean canAfford = wallet.coins >= gear.price();
             inv.setItem(22, button(
                     canAfford ? Material.GOLD_BLOCK : Material.RED_CONCRETE,
-                    "コイン " + gear.price() + " G で購入する",
+                    "コイン " + String.format(Locale.ROOT, "%,d", gear.price()) + " G で購入する",
                     canAfford ? NamedTextColor.GOLD : NamedTextColor.RED,
                     List.of(
                             "購入すると即座に装備されます！",
-                            "所持コイン: " + wallet.coins + " G",
+                            "所持コイン: " + String.format(Locale.ROOT, "%,d", wallet.coins) + " G",
                             canAfford ? "クリックで購入！" : "コインが不足しています（試合で獲得）")));
         } else if (!equipped) {
             inv.setItem(22, button(Material.EMERALD_BLOCK, "このギアを装備する", NamedTextColor.GREEN,
@@ -519,14 +597,19 @@ public final class ShopGuiManager {
 
     private ItemStack buildGearShelfItem(Player player, GearItem g, boolean selected) {
         EconomyManager eco = plugin.economy();
+        EconomyManager.Wallet wallet = eco.wallet(player);
         EconomyManager.OwnedGear owned = eco.ownedGear(player, g);
         boolean equipped = eco.equippedGearItem(player, g.slot()) == g;
         boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
-        return createGearDisplayIcon(g, owned, equipped, selected, useFont);
+        boolean locked = owned == null && g.isCatalogGear()
+                && wallet.catalogLevel < g.requiredCatalogLevel()
+                && !player.hasPermission("splatoon.unlockall");
+        return createGearDisplayIcon(g, owned, equipped, selected, useFont, wallet.catalogLevel, locked);
     }
 
     private ItemStack createGearDisplayIcon(GearItem g, EconomyManager.OwnedGear owned,
-                                            boolean equipped, boolean selected, boolean useFont) {
+                                            boolean equipped, boolean selected, boolean useFont,
+                                            int catalogLevel, boolean catalogLocked) {
         ItemStack item = new ItemStack(g.iconMaterial());
         ItemMeta meta = item.getItemMeta();
         if (meta instanceof LeatherArmorMeta lam) {
@@ -535,8 +618,11 @@ public final class ShopGuiManager {
         Weapons.applyGearModel(meta, g);
         int rarity = owned != null ? owned.rarity : g.baseRarity();
         int maxSubs = rarity + 1;
-        NamedTextColor col = equipped ? NamedTextColor.GREEN : (owned != null ? NamedTextColor.AQUA : NamedTextColor.GOLD);
-        meta.displayName(Component.text((selected ? "▶ " : "") + g.displayName(), col, TextDecoration.BOLD)
+        NamedTextColor col = equipped ? NamedTextColor.GREEN
+                : (owned != null ? NamedTextColor.AQUA
+                : (catalogLocked ? NamedTextColor.RED : NamedTextColor.GOLD));
+        meta.displayName(Component.text((selected ? "▶ " : "") + (catalogLocked ? "🔒 " : "") + g.displayName(),
+                        col, TextDecoration.BOLD)
                 .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text(stars(rarity) + "  " + g.brand(), NamedTextColor.YELLOW)
@@ -568,10 +654,24 @@ public final class ShopGuiManager {
         } else if (owned != null) {
             lore.add(Component.text("売り切れ (所持済み)", NamedTextColor.AQUA)
                     .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
-        } else {
+        } else if (catalogLocked) {
+            lore.add(Component.text("🔒 カタログ Lv." + g.requiredCatalogLevel() + " で解放 (現在 Lv." + catalogLevel + ")",
+                            NamedTextColor.RED, TextDecoration.BOLD)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
                     .append(CustomHud.coinIcon(useFont))
-                    .append(Component.text(" " + g.price() + " G", NamedTextColor.GOLD, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
+                    .append(Component.text(" " + String.format(Locale.ROOT, "%,d", g.price()) + " G", NamedTextColor.GRAY)
+                            .font(CustomHud.DEFAULT_FONT))
+                    .decoration(TextDecoration.ITALIC, false));
+        } else {
+            if (g.isCatalogGear()) {
+                lore.add(Component.text("✔ カタログ Lv." + g.requiredCatalogLevel() + " 解放済み", NamedTextColor.LIGHT_PURPLE)
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+            }
+            lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                    .append(CustomHud.coinIcon(useFont))
+                    .append(Component.text(" " + String.format(Locale.ROOT, "%,d", g.price()) + " G", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            .font(CustomHud.DEFAULT_FONT))
                     .decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lore);
@@ -584,7 +684,7 @@ public final class ShopGuiManager {
                                       ShopKind kind, boolean useFont) {
         ItemStack item = new ItemStack(kind == ShopKind.WEAPON ? Material.PAPER : Material.SUNFLOWER);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text("所持通貨・ステータス", NamedTextColor.GOLD, TextDecoration.BOLD)
+        meta.displayName(Component.text("所持通貨・カタログ・ステータス", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
         lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
@@ -597,12 +697,15 @@ public final class ShopGuiManager {
                 .append(Component.text(" ブキチケット: " + String.format(Locale.ROOT, "%03d", w.weaponTickets) + " 枚", NamedTextColor.AQUA)
                         .font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text("カタログ: Lv." + w.catalogLevel
+                        + "  (" + w.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)",
+                NamedTextColor.LIGHT_PURPLE).decoration(TextDecoration.ITALIC, false));
         if (rec != null) {
             lore.add(Component.text("ランク: " + rec.rankLabel() + " / ガチウデマエ: " + rec.udemae.displayName(),
                     NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
         }
-        lore.add(Component.text("所持ブキ: " + w.ownedWeapons.size() + "/" + WeaponType.values().length
-                + " / 所持ギア: " + w.ownedGears.size() + "/" + GearItem.values().length, NamedTextColor.GRAY)
+        lore.add(Component.text("所持ブキ: " + w.ownedWeapons.size() + "/" + WeaponType.shopPurchasableCount()
+                + " / 所持ギア: " + w.ownedGears.size() + "/" + GearItem.purchasableCount(), NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
@@ -620,11 +723,11 @@ public final class ShopGuiManager {
             return;
         }
         if (slot == 0) {
-            open(player, holder.kind.prev(), 0, 0, false, null);
+            open(player, holder.kind.prev(), 0, 0, false, GearFilter.ALL, null);
             return;
         }
         if (slot == 8) {
-            open(player, holder.kind.next(), 0, 0, false, null);
+            open(player, holder.kind.next(), 0, 0, false, GearFilter.ALL, null);
             return;
         }
         if (slot == 53) {
@@ -632,33 +735,40 @@ public final class ShopGuiManager {
             return;
         }
         if (slot == 45 && holder.page > 0) {
-            int newPage = holder.page - 1;
-            open(player, holder.kind, newPage, newPage * SHELF_SIZE, holder.onlyUnowned, holder.weaponCategory);
+            int step = event.isShiftClick() ? 10 : 1;
+            int newPage = Math.max(0, holder.page - step);
+            open(player, holder.kind, newPage, newPage * SHELF_SIZE, holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
             return;
         }
         if (slot == 52) {
             int total = holder.kind == ShopKind.WEAPON ? holder.weapons.size() : holder.gears.size();
             int totalPages = Math.max(1, (total + SHELF_SIZE - 1) / SHELF_SIZE);
             if (holder.page + 1 < totalPages) {
-                int newPage = holder.page + 1;
-                open(player, holder.kind, newPage, newPage * SHELF_SIZE, holder.onlyUnowned, holder.weaponCategory);
+                int step = event.isShiftClick() ? 10 : 1;
+                int newPage = Math.min(totalPages - 1, holder.page + step);
+                open(player, holder.kind, newPage, newPage * SHELF_SIZE, holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
             }
             return;
         }
         if (slot == 24) {
             if (holder.kind == ShopKind.WEAPON) {
                 if (event.isRightClick()) {
-                    open(player, holder.kind, 0, 0, !holder.onlyUnowned, holder.weaponCategory);
+                    open(player, holder.kind, 0, 0, !holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
                 } else {
                     WeaponCategory[] cats = WeaponCategory.values();
-                    WeaponCategory nextCat = holder.weaponCategory == null
-                            ? cats[0]
-                            : (holder.weaponCategory.ordinal() + 1 < cats.length
-                            ? cats[holder.weaponCategory.ordinal() + 1] : null);
-                    open(player, holder.kind, 0, 0, holder.onlyUnowned, nextCat);
+                    WeaponCategory nextCat = holder.weaponCategory;
+                    for (int tries = 0; tries <= cats.length; tries++) {
+                        nextCat = nextCat == null
+                                ? cats[0]
+                                : (nextCat.ordinal() + 1 < cats.length ? cats[nextCat.ordinal() + 1] : null);
+                        if (nextCat != WeaponCategory.GRIZZCO) {
+                            break;
+                        }
+                    }
+                    open(player, holder.kind, 0, 0, holder.onlyUnowned, holder.gearFilter, nextCat);
                 }
             } else {
-                open(player, holder.kind, 0, 0, !holder.onlyUnowned, null);
+                open(player, holder.kind, 0, 0, holder.onlyUnowned, holder.gearFilter.next(), null);
             }
             return;
         }
@@ -674,7 +784,7 @@ public final class ShopGuiManager {
                 if (idx == holder.selectedIndex) {
                     executePrimaryAction(player, holder, event.isRightClick());
                 } else {
-                    open(player, holder.kind, holder.page, idx, holder.onlyUnowned, holder.weaponCategory);
+                    open(player, holder.kind, holder.page, idx, holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
                 }
                 return;
             }
@@ -701,7 +811,7 @@ public final class ShopGuiManager {
             } else {
                 eco.buyWeapon(player, w);
             }
-            open(player, holder.kind, holder.page, holder.selectedIndex, holder.onlyUnowned, holder.weaponCategory);
+            open(player, holder.kind, holder.page, holder.selectedIndex, holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
             return;
         }
 
@@ -720,7 +830,7 @@ public final class ShopGuiManager {
         } else {
             player.sendMessage(Text.info("「" + g.displayName() + "」は装備中・最大レア度 (★2) です。"));
         }
-        open(player, holder.kind, holder.page, holder.selectedIndex, holder.onlyUnowned, holder.weaponCategory);
+        open(player, holder.kind, holder.page, holder.selectedIndex, holder.onlyUnowned, holder.gearFilter, holder.weaponCategory);
     }
 
     // ------------------------------------------------------------------

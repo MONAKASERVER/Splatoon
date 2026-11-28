@@ -51,6 +51,10 @@ public final class EconomyManager {
 
     private static final int[] SLOT_EXP_THRESHOLDS = {400, 800, 1400};
     private static final int[] UPGRADE_COSTS = {3000, 10000}; // ★0->★1, ★1->★2
+    /** Official Splatoon 3 Catalog progression: 9,500 pt per level, +7,500 pt First Win of the Day (JST 09:00 reset). */
+    public static final int CATALOG_EXP_PER_LEVEL = 9500;
+    public static final int CATALOG_DAILY_WIN_BONUS = 7500;
+    public static final int MAX_CATALOG_LEVEL = 100;
 
     public static final class OwnedGear {
         public final String gearId;
@@ -139,6 +143,9 @@ public final class EconomyManager {
         public String lastName;
         public long coins;
         public int weaponTickets;
+        public int catalogLevel = 1;
+        public int catalogExp = 0;
+        public String lastDailyWinDay = "";
         public boolean hubHud = true;
         public final Set<String> ownedWeapons = new LinkedHashSet<>();
         public final Map<String, OwnedGear> ownedGears = new LinkedHashMap<>();
@@ -244,6 +251,12 @@ public final class EconomyManager {
         if (player == null || weapon == null) {
             return false;
         }
+        if (!weapon.isShopPurchasable()) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 0.9f);
+            player.sendMessage(Text.error("「" + weapon.displayName()
+                    + "」は非売品（クマサン印／ヒーローブキ）のためブキ屋では購入できません。"));
+            return false;
+        }
         Wallet w = wallet(player);
         if (w.ownedWeapons.contains(weapon.id())) {
             player.sendMessage(Text.info("「" + weapon.displayName() + "」はすでに所持しています。"));
@@ -311,9 +324,23 @@ public final class EconomyManager {
         if (player == null || item == null) {
             return false;
         }
+        if (!item.isPurchasable() || item.isHeroGear()) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 0.9f);
+            player.sendMessage(Text.error("「" + item.displayName()
+                    + "」はヒーロー装備（非売品）のためショップでは購入できません。"));
+            return false;
+        }
         Wallet w = wallet(player);
         if (w.ownedGears.containsKey(item.id())) {
             return upgradeGear(player, item);
+        }
+        if (item.requiredCatalogLevel() > 0 && w.catalogLevel < item.requiredCatalogLevel()
+                && !player.hasPermission("splatoon.unlockall")) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 0.9f);
+            player.sendMessage(Text.error("カタログレベルが足りません！（「" + item.displayName()
+                    + "」は カタログ Lv." + item.requiredCatalogLevel()
+                    + " で解放 / 現在: カタログ Lv." + w.catalogLevel + "）"));
+            return false;
         }
         if (w.coins < item.price()) {
             player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.8f, 1.0f);
@@ -439,6 +466,23 @@ public final class EconomyManager {
         };
         int gainedGearExp = baseGearExp + Math.min(300, session.paintedBlocks);
 
+        // Official Splatoon 3 Catalog EXP: Turf War match EXP + First Win of the Day (+7,500 pt, JST 09:00 reset)
+        int baseCatalogExp = switch (outcome) {
+            case WIN -> 1400;
+            case DRAW -> 1100;
+            case LOSS -> 800;
+        };
+        int paintCatalogExp = Math.min(500, session.paintedBlocks);
+        boolean dailyBonus = false;
+        String todayKey = currentCatalogDayKey();
+        if (outcome == RankManager.MatchOutcome.WIN && !todayKey.equals(w.lastDailyWinDay)) {
+            w.lastDailyWinDay = todayKey;
+            dailyBonus = true;
+        }
+        int gainedCatalogExp = baseCatalogExp + paintCatalogExp + (dailyBonus ? CATALOG_DAILY_WIN_BONUS : 0);
+        int oldCatalogLv = w.catalogLevel;
+        int catalogLevelUps = addCatalogExpInternal(w, gainedCatalogExp);
+
         List<String> unlockLogs = new ArrayList<>();
         for (GearSlot slot : GearSlot.values()) {
             GearItem def = equippedGearItem(player, slot);
@@ -455,7 +499,28 @@ public final class EconomyManager {
         }
         player.sendMessage(Text.success("報酬: +" + earnedCoins + " G (所持 " + w.coins + " G)"
                 + (earnedTickets > 0 ? " / ブキチケット +" + earnedTickets + " 枚 (所持 " + w.weaponTickets + " 枚)" : "")
-                + " / ギアEXP +" + gainedGearExp));
+                + " / ギアEXP +" + gainedGearExp
+                + " / カタログ +" + gainedCatalogExp + "pt"
+                + (dailyBonus ? " (★1日1勝ボーナス +" + CATALOG_DAILY_WIN_BONUS + "pt!)" : "")));
+        if (catalogLevelUps > 0) {
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.35f);
+            List<GearItem> newlyUnlockedGear = GearItem.newlyUnlockedByCatalog(oldCatalogLv, w.catalogLevel);
+            StringBuilder gearHint = new StringBuilder();
+            if (!newlyUnlockedGear.isEmpty()) {
+                gearHint.append(" — 新カタログギア解放: ");
+                int show = Math.min(4, newlyUnlockedGear.size());
+                for (int i = 0; i < show; i++) {
+                    if (i > 0) gearHint.append(" / ");
+                    gearHint.append(newlyUnlockedGear.get(i).displayName());
+                }
+                if (newlyUnlockedGear.size() > show) {
+                    gearHint.append(" 他").append(newlyUnlockedGear.size() - show).append("種");
+                }
+            }
+            player.sendMessage(Component.text("★ [カタログレベルアップ!] ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+                    .append(Component.text("カタログ Lv." + oldCatalogLv + " → Lv." + w.catalogLevel + gearHint,
+                            NamedTextColor.YELLOW)));
+        }
         if (!unlockLogs.isEmpty()) {
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.6f);
             for (String line : unlockLogs) {
@@ -463,6 +528,38 @@ public final class EconomyManager {
                         .append(Component.text(line, NamedTextColor.AQUA)));
             }
         }
+    }
+
+    /** Returns the official Splatoon 3 daily bonus day key (resets at 09:00 JST). */
+    public static String currentCatalogDayKey() {
+        return java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Tokyo"))
+                .minusHours(9)
+                .toLocalDate()
+                .toString();
+    }
+
+    private static int addCatalogExpInternal(Wallet w, int gained) {
+        if (gained <= 0) return 0;
+        int ups = 0;
+        w.catalogExp += gained;
+        while (w.catalogExp >= CATALOG_EXP_PER_LEVEL) {
+            w.catalogExp -= CATALOG_EXP_PER_LEVEL;
+            w.catalogLevel++;
+            ups++;
+        }
+        return ups;
+    }
+
+    public int addCatalogExp(Wallet w, int amount) {
+        int ups = addCatalogExpInternal(w, Math.max(0, amount));
+        save();
+        return ups;
+    }
+
+    public void setCatalogLevel(Wallet w, int level) {
+        w.catalogLevel = Math.max(1, level);
+        w.catalogExp = 0;
+        save();
     }
 
     public void addCoins(Wallet w, long delta) {
@@ -566,6 +663,9 @@ public final class EconomyManager {
             Wallet w = new Wallet(uuid, sec.getString("name", null),
                     sec.getLong("coins", settings.economyStarterCoins),
                     sec.getInt("weapon-tickets", settings.economyStarterTickets));
+            w.catalogLevel = Math.max(1, sec.getInt("catalog-level", 1));
+            w.catalogExp = Math.max(0, sec.getInt("catalog-exp", 0));
+            w.lastDailyWinDay = sec.getString("last-daily-win-day", "");
             w.hubHud = sec.getBoolean("hub-hud", true);
             w.ownedWeapons.addAll(sec.getStringList("owned-weapons"));
             ConfigurationSection gearsSec = sec.getConfigurationSection("owned-gears");
@@ -605,6 +705,9 @@ public final class EconomyManager {
             out.set(base + "name", w.lastName);
             out.set(base + "coins", w.coins);
             out.set(base + "weapon-tickets", w.weaponTickets);
+            out.set(base + "catalog-level", w.catalogLevel);
+            out.set(base + "catalog-exp", w.catalogExp);
+            out.set(base + "last-daily-win-day", w.lastDailyWinDay);
             out.set(base + "hub-hud", w.hubHud);
             out.set(base + "owned-weapons", new ArrayList<>(w.ownedWeapons));
             for (OwnedGear og : w.ownedGears.values()) {
