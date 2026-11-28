@@ -339,8 +339,12 @@ public final class PaintWandManager {
         if (rightClick) {
             // Right-click: Select block under active mode
             if (st.mode == WandMode.PAINTABLE) {
-                if (!block.getType().isSolid()) {
-                    player.sendActionBar(Component.text("固体ブロックのみ指定できます。", NamedTextColor.RED));
+                if (!block.getType().isSolid() || Arena.isNeverPaintable(block.getType())) {
+                    player.sendActionBar(Component.text(
+                            Arena.isNeverPaintable(block.getType())
+                                    ? "バリアブロック等は既定で塗れないブロックです。"
+                                    : "固体ブロックのみ指定できます。",
+                            NamedTextColor.RED));
                     return;
                 }
                 stage.markPaintable(x, y, z);

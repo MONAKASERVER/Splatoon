@@ -280,7 +280,7 @@ public final class Arena {
                     continue;
                 }
                 Block block = world.getBlockAt(bp.x(), bp.y(), bp.z());
-                if (!block.getType().isSolid()) {
+                if (!block.getType().isSolid() || isNeverPaintable(block.getType())) {
                     continue;
                 }
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
@@ -315,6 +315,9 @@ public final class Arena {
                         if (target.isUnpaintableBlock(x, y, z)) {
                             break;
                         }
+                        if (isNeverPaintable(type)) {
+                            continue;
+                        }
                         boolean forced = target.isPaintableBlock(x, y, z);
                         if (!forced && !isPaintable(type, filter)) {
                             continue;
@@ -336,7 +339,7 @@ public final class Arena {
                     continue;
                 }
                 Block block = world.getBlockAt(bp.x(), bp.y(), bp.z());
-                if (!block.getType().isSolid()) {
+                if (!block.getType().isSolid() || isNeverPaintable(block.getType())) {
                     continue;
                 }
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
@@ -362,12 +365,17 @@ public final class Arena {
         return bestY;
     }
 
+    /** Blocks that are never paintable by default (invisible boundaries, light blocks, bedrock). */
+    public static boolean isNeverPaintable(Material type) {
+        return type == null
+                || type == Material.BARRIER
+                || type == Material.LIGHT
+                || type == Material.STRUCTURE_VOID
+                || type == Material.BEDROCK;
+    }
+
     private static boolean isPaintable(Material type, Set<Material> filter) {
-        if (!type.isSolid()) {
-            return false;
-        }
-        if (type == Material.BARRIER || type == Material.LIGHT
-                || type == Material.STRUCTURE_VOID || type == Material.BEDROCK) {
+        if (!type.isSolid() || isNeverPaintable(type)) {
             return false;
         }
         return filter.isEmpty() || filter.contains(type);
@@ -737,7 +745,11 @@ public final class Arena {
                 for (int z = bz - box; z <= bz + box; z++) {
                     Pos pos = new Pos(x, y, z);
                     BlockData originalData = original.get(pos);
-                    if (originalData == null) {
+                    if (originalData == null || isNeverPaintable(originalData.getMaterial())) {
+                        continue;
+                    }
+                    Block liveBlock = world.getBlockAt(x, y, z);
+                    if (isNeverPaintable(liveBlock.getType())) {
                         continue;
                     }
                     double dx = x + 0.5 - center.getX();
@@ -755,7 +767,7 @@ public final class Arena {
                     }
                     counts.merge(team, 1, Integer::sum);
                     ink.put(pos, team);
-                    world.getBlockAt(x, y, z).setBlockData(team.inkBlockFor(originalData), false);
+                    liveBlock.setBlockData(team.inkBlockFor(originalData), false);
                     changed++;
                 }
             }
@@ -771,13 +783,18 @@ public final class Arena {
                 int z = bz + (int) Math.round(Math.sin(angle) * dist);
                 Pos pos = new Pos(x, by, z);
                 BlockData strayOrig = original.get(pos);
-                if (strayOrig != null && ink.get(pos) != team) {
+                if (strayOrig != null && !isNeverPaintable(strayOrig.getMaterial())
+                        && ink.get(pos) != team) {
+                    Block strayBlock = world.getBlockAt(x, by, z);
+                    if (isNeverPaintable(strayBlock.getType())) {
+                        continue;
+                    }
                     GameTeam previous = ink.put(pos, team);
                     if (previous != null) {
                         counts.merge(previous, -1, Integer::sum);
                     }
                     counts.merge(team, 1, Integer::sum);
-                    world.getBlockAt(x, by, z).setBlockData(team.inkBlockFor(strayOrig), false);
+                    strayBlock.setBlockData(team.inkBlockFor(strayOrig), false);
                     changed++;
                 }
             }
@@ -992,7 +1009,7 @@ public final class Arena {
         if (region.contains(x, y, z)) {
             Block block = world.getBlockAt(x, y, z);
             Material type = block.getType();
-            if (type.isSolid() && !editedStage.isUnpaintableBlock(x, y, z)) {
+            if (type.isSolid() && !isNeverPaintable(type) && !editedStage.isUnpaintableBlock(x, y, z)) {
                 if (editedStage.onlySelectedPaintable()) {
                     shouldPaint = editedStage.isPaintableBlock(x, y, z);
                 } else if (editedStage.isPaintableBlock(x, y, z)) {
