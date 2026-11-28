@@ -84,8 +84,14 @@ public final class GameListener implements Listener {
                         return;
                     }
                     if (subWeapon) {
-                        event.setCancelled(true);
-                        plugin.combat().throwBomb(player, session);
+                        SubWeapon sw = session.weapon.subWeapon();
+                        if (sw == SubWeapon.CURLING_BOMB || sw == SubWeapon.FIZZY_BOMB) {
+                            // Leave uncancelled so CONSUMABLE starts handRaised for hold-to-charge!
+                            plugin.combat().onSubWeaponPress(player, session, false);
+                        } else {
+                            event.setCancelled(true);
+                            plugin.combat().throwBomb(player, session);
+                        }
                         return;
                     }
                     if (specialWeapon) {
@@ -114,8 +120,15 @@ public final class GameListener implements Listener {
                         return;
                     }
                     if (subWeapon) {
-                        event.setCancelled(true);
-                        plugin.combat().throwBomb(player, session);
+                        SubWeapon sw = session.weapon.subWeapon();
+                        if (sw == SubWeapon.CURLING_BOMB || sw == SubWeapon.FIZZY_BOMB) {
+                            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+                            plugin.combat().onSubWeaponPress(player, session, false);
+                        } else {
+                            event.setCancelled(true);
+                            plugin.combat().throwBomb(player, session);
+                        }
                         return;
                     }
                     if (specialWeapon) {

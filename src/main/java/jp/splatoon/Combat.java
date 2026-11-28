@@ -18,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -42,8 +43,21 @@ public final class Combat {
     private final SplatoonPlugin plugin;
     /** Tracks active Ink Mines per player (max 2, oldest auto-detonates). */
     private final Map<UUID, List<Location>> activeMines = new HashMap<>();
-    /** Tracks active Sprinkler task per player (max 1). */
-    private final Map<UUID, Integer> activeSprinklers = new HashMap<>();
+    /** Tracks active Sprinkler (task + visual stand) per player (max 1). */
+    private final Map<UUID, ActiveSprinkler> activeSprinklers = new HashMap<>();
+    /** Tracks active Torpedo per player (max 1 in flight at a time, authentic Splatoon 3 rule). */
+    private final Map<UUID, Boolean> activeTorpedoes = new HashMap<>();
+    /** Stores Fizzy Bomb charge stage (0/1/2) per thrown projectile UUID. */
+    private final Map<UUID, Integer> fizzyStages = new HashMap<>();
+
+    private record ActiveSprinkler(int taskId, ArmorStand visual) {
+        void cancel() {
+            Bukkit.getScheduler().cancelTask(taskId);
+            if (visual != null && !visual.isDead()) {
+                visual.remove();
+            }
+        }
+    }
 
     public Combat(SplatoonPlugin plugin) {
         this.plugin = plugin;
@@ -168,8 +182,14 @@ public final class Combat {
         Player player = session.player;
         WeaponType weapon = session.weapon;
         WeaponCategory cat = weapon.weaponCategory();
-        boolean holdingMain = plugin.weapons().of(player.getInventory().getItemInMainHand()) != null;
+        ItemStack mainHand = player.getInventory().getItemInMainHand();
+        boolean holdingMain = plugin.weapons().of(mainHand) != null;
+        boolean holdingSub = plugin.weapons().subOf(mainHand) != null;
         boolean handRaised = holdingMain && player.isHandRaised() && !player.isSneaking();
+        boolean subHandRaised = holdingSub && player.isHandRaised() && !player.isSneaking();
+
+        // 0. Hold-to-charge Sub Weapons (Curling Bomb & Fizzy Bomb 0/1/2 stages!)
+        tickSubCharge(player, session, subHandRaised, now);
 
         if (handRaised && !session.wasHandRaised) {
             session.handRaisedSince = now;
@@ -1066,10 +1086,127 @@ public final class Combat {
     }
 
     // ------------------------------------------------------------------
-    // All 14 Distinct Splatoon 3 Sub Weapons
+    // All 14 Distinct Splatoon 3 Sub Weapons (Video-Matched Paint & Mechanics!)
     // ------------------------------------------------------------------
 
+    /** Called on Right-Click when holding a chargeable Sub Weapon (Curling Bomb / Fizzy Bomb). */
+    public void onSubWeaponPress(Player player, PlayerSession session, boolean leftClick) {
+        Match match = plugin.games().active();
+        if (match == null || match.state() != Match.State.PLAYING || session == null
+                || !session.alive || session.superJumping || session.spawnLandingChoosing) {
+            return;
+        }
+        SubWeapon sub = session.weapon.subWeapon();
+        if (leftClick || (sub != SubWeapon.CURLING_BOMB && sub != SubWeapon.FIZZY_BOMB)) {
+            throwBomb(player, session);
+            return;
+        }
+        Settings settings = plugin.settings();
+        long now = System.currentTimeMillis();
+        long cooldown = subCooldownMs(settings, session.weapon);
+        long left = cooldown - (now - session.lastBombAt);
+        if (left > 0) {
+            player.sendActionBar(Component.text(sub.displayName() + " はあと "
+                    + (left / 1000 + 1) + " 秒", NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.4f, 0.7f);
+            return;
+        }
+        double cost = subInkCost(settings, session);
+        if (session.ink < cost) {
+            player.sendActionBar(Component.text("インクが足りない！", NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.6f);
+            return;
+        }
+        if (!session.subCharging) {
+            session.subCharging = true;
+            session.subChargeStartedAt = now;
+            session.subChargePoints = 0.0;
+            session.subChargeStage = 0;
+            session.subShakeLastLoc = player.getLocation().clone();
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, 1.2f);
+        }
+    }
+
+    /** Per-tick charge progression for Fizzy Bomb (0→1→2 stages, movement/jump shakes faster!) & Curling Bomb. */
+    private void tickSubCharge(Player player, PlayerSession session, boolean subHandRaised, long now) {
+        SubWeapon sub = session.weapon.subWeapon();
+        if (sub != SubWeapon.CURLING_BOMB && sub != SubWeapon.FIZZY_BOMB) {
+            session.subCharging = false;
+            return;
+        }
+        if (subHandRaised) {
+            if (!session.subCharging) {
+                onSubWeaponPress(player, session, false);
+                if (!session.subCharging) return;
+            }
+            if (sub == SubWeapon.FIZZY_BOMB) {
+                // Base passive charge + movement/jump/camera shake bonus (just like real Splatoon 3 Fizzy Bomb!)
+                double gain = 2.6; // ~1.9s passive to stage 2; ~0.85s when shaking/moving/jumping!
+                Location cur = player.getLocation();
+                if (session.subShakeLastLoc != null && session.subShakeLastLoc.getWorld() == cur.getWorld()) {
+                    double move = cur.distance(session.subShakeLastLoc);
+                    double yawDelta = Math.abs(cur.getYaw() - session.subShakeLastLoc.getYaw());
+                    if (yawDelta > 180.0) yawDelta = 360.0 - yawDelta;
+                    if (move > 0.08) gain += Math.min(4.5, move * 14.0);
+                    if (yawDelta > 8.0) gain += Math.min(3.5, yawDelta * 0.14);
+                    if (!player.isOnGround()) gain += 2.2;
+                }
+                session.subShakeLastLoc = cur.clone();
+                session.subChargePoints = Math.min(100.0, session.subChargePoints + gain);
+                int nextStage = session.subChargePoints >= 100.0 ? 2 : (session.subChargePoints >= 50.0 ? 1 : 0);
+                if (nextStage > session.subChargeStage) {
+                    session.subChargeStage = nextStage;
+                    player.playSound(cur, Sound.BLOCK_NOTE_BLOCK_PLING, 0.85f, nextStage == 2 ? 2.0f : 1.55f);
+                    player.getWorld().spawnParticle(Particle.DUST, cur.clone().add(0, 1.2, 0), 10,
+                            0.3, 0.25, 0.3, 0, new Particle.DustOptions(session.team.inkColor(), 1.25f));
+                }
+                if (player.getTicksLived() % 3 == 0) {
+                    String label = switch (session.subChargeStage) {
+                        case 2 -> "★ タンサンボム 2段ため MAX! (3連発 / 約36pt)";
+                        case 1 -> "タンサンボム 1段ため (2連発 / 約25pt) — 移動で加速!";
+                        default -> "タンサンボム ため中 (0段: 1発 / 15pt) — 移動・ジャンプで加速!";
+                    };
+                    player.sendActionBar(Component.text(label,
+                            session.subChargeStage == 2 ? NamedTextColor.GOLD : session.team.rgbTextColor(),
+                            TextDecoration.BOLD));
+                }
+            } else {
+                // Curling Bomb hold-to-charge: longer hold = shorter slide distance + BIGGER explosion (~27pt total!)
+                long held = Math.max(0L, now - session.subChargeStartedAt);
+                double ratio = Math.min(1.0, held / 1600.0);
+                session.subChargePoints = ratio * 100.0;
+                if (player.getTicksLived() % 3 == 0) {
+                    int bars = (int) Math.round(ratio * 5);
+                    player.sendActionBar(Component.text("カーリングボム ため: ["
+                                    + "■".repeat(bars) + "□".repeat(5 - bars) + "] "
+                                    + (ratio >= 0.85 ? "短距離・大爆発!" : "離して発射"),
+                            session.team.rgbTextColor(), TextDecoration.BOLD));
+                    player.getWorld().spawnParticle(Particle.DUST, player.getLocation().add(0, 0.9, 0), 4,
+                            0.25, 0.15, 0.25, 0, new Particle.DustOptions(session.team.inkColor(), 1.15f));
+                }
+                // Auto-release after 2.4s max hold so fuse never explodes in hand unexpectedly
+                if (held >= 2400L) {
+                    session.subCharging = false;
+                    throwBombCharged(player, session, 1.0, 2);
+                }
+            }
+        } else if (session.subCharging) {
+            double ratio = Math.max(0.0, Math.min(1.0, session.subChargePoints / 100.0));
+            int stage = session.subChargeStage;
+            session.subCharging = false;
+            session.subChargeStartedAt = 0L;
+            session.subChargePoints = 0.0;
+            session.subChargeStage = 0;
+            session.subShakeLastLoc = null;
+            throwBombCharged(player, session, ratio, stage);
+        }
+    }
+
     public void throwBomb(Player player, PlayerSession session) {
+        throwBombCharged(player, session, 0.0, 0);
+    }
+
+    private void throwBombCharged(Player player, PlayerSession session, double curlingRatio, int fizzyStage) {
         Match match = plugin.games().active();
         if (match == null || match.state() != Match.State.PLAYING || session == null
                 || !session.alive || session.superJumping || session.spawnLandingChoosing) {
@@ -1077,6 +1214,11 @@ public final class Combat {
         }
         Settings settings = plugin.settings();
         SubWeapon sub = session.weapon.subWeapon();
+        if (sub == SubWeapon.TORPEDO && Boolean.TRUE.equals(activeTorpedoes.get(session.uuid))) {
+            player.sendActionBar(Component.text("トーピードは同時に1個まで！", NamedTextColor.RED));
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.4f, 0.7f);
+            return;
+        }
         long now = System.currentTimeMillis();
         long cooldown = subCooldownMs(settings, session.weapon);
         long left = cooldown - (now - session.lastBombAt);
@@ -1097,19 +1239,34 @@ public final class Combat {
         session.charging = false;
         session.chargeStartedAt = 0L;
 
-        player.sendActionBar(Component.text(sub.displayName() + "！", session.team.rgbTextColor(), TextDecoration.BOLD));
+        String label = sub == SubWeapon.FIZZY_BOMB
+                ? sub.displayName() + " (" + (fizzyStage == 0 ? "ためなし" : fizzyStage + "段ため") + ")！"
+                : sub == SubWeapon.CURLING_BOMB && curlingRatio >= 0.35
+                ? sub.displayName() + " (ため発射)！"
+                : sub.displayName() + "！";
+        player.sendActionBar(Component.text(label, session.team.rgbTextColor(), TextDecoration.BOLD));
 
         switch (sub) {
             case INK_MINE -> placeInkMine(player, session, sub);
             case SQUID_BEAKON -> placeSquidBeakon(player, session, sub);
             case ANGLE_SHOOTER -> fireAngleShooter(player, session, sub);
-            case CURLING_BOMB -> launchCurlingBomb(player, session, sub);
+            case CURLING_BOMB -> launchCurlingBomb(player, session, sub, curlingRatio);
             case TORPEDO -> launchTorpedo(player, session, sub);
+            case FIZZY_BOMB -> launchFizzyProjectile(player, session, sub, fizzyStage);
             default -> launchSubProjectile(player, session, sub);
         }
     }
 
+    private void launchFizzyProjectile(Player player, PlayerSession session, SubWeapon sub, int stage) {
+        Snowball sb = spawnSubProjectileEntity(player, session, sub);
+        fizzyStages.put(sb.getUniqueId(), Math.max(0, Math.min(2, stage)));
+    }
+
     private void launchSubProjectile(Player player, PlayerSession session, SubWeapon sub) {
+        spawnSubProjectileEntity(player, session, sub);
+    }
+
+    private Snowball spawnSubProjectileEntity(Player player, PlayerSession session, SubWeapon sub) {
         Location eye = player.getEyeLocation();
         Snowball snowball = player.getWorld().spawn(eye, Snowball.class);
         snowball.setShooter(player);
@@ -1119,7 +1276,11 @@ public final class Combat {
         snowball.getPersistentDataContainer().set(plugin.bombKey(), PersistentDataType.STRING, session.team.name());
         snowball.getPersistentDataContainer().set(plugin.subKey(), PersistentDataType.STRING, sub.id());
         player.getWorld().playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 0.8f, 1.0f);
-        Bukkit.getScheduler().runTaskLater(plugin, snowball::remove, 100L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            fizzyStages.remove(snowball.getUniqueId());
+            if (!snowball.isDead()) snowball.remove();
+        }, 100L);
+        return snowball;
     }
 
     public void handleProjectileHit(ProjectileHitEvent event) {
@@ -1141,6 +1302,7 @@ public final class Combat {
         if (sub == null) {
             sub = SubWeapon.SPLAT_BOMB;
         }
+        Integer fStage = fizzyStages.remove(projectile.getUniqueId());
         Match match = plugin.games().active();
         Location center = impactCenter(event, projectile);
         Vector vel = projectile.getVelocity().clone();
@@ -1153,29 +1315,32 @@ public final class Combat {
         PlayerSession shooterSession = shooter != null ? match.session(shooter) : null;
 
         switch (sub) {
-            case SPLAT_BOMB -> runTimedBomb(match, center, team, shooterSession, sub, 20);        // 1.0s fuse!
-            case SUCTION_BOMB -> runTimedBomb(match, center, team, shooterSession, sub, 40);      // 2.0s sticky fuse!
-            case BURST_BOMB -> explodeSub(match, center, team, shooterSession, sub);              // Instant impact pop!
-            case AUTOBOMB -> runAutobombWalker(match, center, team, shooterSession, sub);         // Walks & chases enemy!
-            case SPRINKLER -> runSprinkler(match, center, team, shooterSession);                  // Spins & sprays 22s!
-            case SPLASH_WALL -> runSplashWall(match, center, vel, team, shooterSession);          // Wide blocking ink curtain!
-            case POINT_SENSOR -> runPointSensor(match, center, team, shooterSession, sub);        // Sonar marking dome!
-            case TOXIC_MIST -> runToxicMist(match, center, team, shooterSession, sub);            // Lingering slow+ink-drain fog!
-            case FIZZY_BOMB -> runFizzyBomb(match, center, vel, team, shooterSession, sub);       // 3-hop line explosion!
-            default -> explodeSub(match, center, team, shooterSession, sub);
+            case SPLAT_BOMB -> runTimedBomb(match, center, vel, team, shooterSession, sub, 20, 2.35);   // 22pt, brief roll + 1.0s fuse!
+            case SUCTION_BOMB -> runTimedBomb(match, center, vel, team, shooterSession, sub, 40, 2.78); // 30pt, sticky 2.0s fuse!
+            case BURST_BOMB -> explodeSubRadius(match, center, team, shooterSession, sub, 1.80, 1.0);   // 15pt, instant impact pop!
+            case AUTOBOMB -> runAutobombWalker(match, center, team, shooterSession, sub);               // 15pt, walks & chases enemy!
+            case SPRINKLER -> runSprinkler(match, center, team, shooterSession);                        // 4pt plant -> ~47pt 3-phase decay!
+            case SPLASH_WALL -> runSplashWall(match, center, vel, team, shooterSession);                // 1pt narrow strip + blocking curtain!
+            case POINT_SENSOR -> runPointSensor(match, center, team, shooterSession, sub);              // 0pt sonar dome!
+            case TOXIC_MIST -> runToxicMist(match, center, team, shooterSession, sub);                  // 0pt lingering mist!
+            case FIZZY_BOMB -> runFizzyBomb(match, center, vel, team, shooterSession, sub, fStage == null ? 0 : fStage); // 15/25/36pt!
+            default -> explodeSubRadius(match, center, team, shooterSession, sub, 2.2, 1.0);
         }
     }
 
-    /** 1. Splat Bomb (1.0s) & 2. Suction Bomb (2.0s sticky): visible ticking bomb with expanding warning ring before blast! */
-    private void runTimedBomb(Match match, Location anchor, GameTeam team, PlayerSession shooter,
-                              SubWeapon sub, int fuseTicks) {
-        World world = anchor.getWorld();
-        if (world == null) {
-            return;
-        }
+    /**
+     * 6th: Splat Bomb (22pt — brief floor roll + 1.0s fuse) &
+     * 4th: Suction Bomb (30pt — sticks to any surface + 2.0s fuse).
+     */
+    private void runTimedBomb(Match match, Location impact, Vector vel, GameTeam team, PlayerSession shooter,
+                              SubWeapon sub, int fuseTicks, double paintRadius) {
+        World world = impact.getWorld();
+        if (world == null) return;
         boolean suction = (sub == SubWeapon.SUCTION_BOMB);
-        world.playSound(anchor, suction ? Sound.ENTITY_SLIME_SQUISH : Sound.BLOCK_STONE_HIT, 0.8f, suction ? 0.9f : 1.3f);
+        world.playSound(impact, suction ? Sound.ENTITY_SLIME_SQUISH : Sound.BLOCK_STONE_HIT, 0.8f, suction ? 0.9f : 1.3f);
 
+        Location anchor = impact.clone();
+        Vector rollVel = suction ? new Vector(0, 0, 0) : vel.clone().setY(0).multiply(0.32);
         ArmorStand visual = spawnSubVisualStand(anchor, sub, team);
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
@@ -1185,8 +1350,23 @@ public final class Combat {
                 return;
             }
             ticks[0] += 2;
+            // Splat Bomb gently rolls along floor for first 8 ticks before stopping!
+            if (!suction && ticks[0] <= 8 && rollVel.lengthSquared() > 0.004) {
+                Location next = anchor.clone().add(rollVel);
+                if (!next.clone().add(0, 0.2, 0).getBlock().getType().isSolid()) {
+                    anchor.add(rollVel);
+                    if (!anchor.clone().add(0, -0.35, 0).getBlock().getType().isSolid()
+                            && anchor.getY() > plugin.arena().floorY()) {
+                        anchor.add(0, -0.35, 0);
+                    }
+                    if (visual != null && !visual.isDead()) {
+                        visual.teleport(anchor.clone().add(0, -1.2, 0));
+                    }
+                }
+                rollVel.multiply(0.55);
+            }
             double progress = (double) ticks[0] / fuseTicks;
-            double ringRad = 0.7 + progress * 1.4;
+            double ringRad = 0.65 + progress * (paintRadius * 0.68);
             Particle.DustOptions dust = new Particle.DustOptions(
                     progress > 0.7 ? org.bukkit.Color.WHITE : team.inkColor(), 1.15f);
             for (int i = 0; i < 8; i++) {
@@ -1200,22 +1380,30 @@ public final class Combat {
             if (ticks[0] >= fuseTicks) {
                 task.cancel();
                 if (visual != null && !visual.isDead()) visual.remove();
-                explodeSub(match, anchor, team, shooter, sub);
+                explodeSubRadius(match, anchor, team, shooter, sub, paintRadius, 1.0);
             }
         }, 2L, 2L);
     }
 
-    /** 4. Curling Bomb: slides along floor painting a continuous path, bounces off walls, warns and detonates! */
-    private void launchCurlingBomb(Player player, PlayerSession session, SubWeapon sub) {
+    /**
+     * 5th: Curling Bomb (~27pt whether uncharged OR charged!).
+     * Uncharged (ratio=0): slides FAR (~18m) with narrow trail + smaller end blast (r=1.75).
+     * Charged (ratio=1): slides SHORT (~7m) with HUGE end blast (r=2.95) & higher damage!
+     */
+    private void launchCurlingBomb(Player player, PlayerSession session, SubWeapon sub, double chargeRatio) {
         Match match = plugin.games().active();
-        if (match == null) {
-            return;
-        }
+        if (match == null) return;
+        double ratio = Math.max(0.0, Math.min(1.0, chargeRatio));
+        int slideTicks = (int) Math.round(34 - ratio * 21); // 34 ticks (~18m) uncharged -> 13 ticks (~7m) charged
+        int fuseAfterStop = Math.max(5, (int) Math.round(12 - ratio * 6));
+        double finalPaintRadius = 1.75 + ratio * 1.20;      // 1.75 uncharged -> 2.95 charged (total stays ~27pt!)
+        double dmgMult = 1.0 + ratio * 0.30;
+
         Location pos = player.getLocation().clone().add(0, 0.15, 0);
-        Vector dir = horizontalDirection(player).multiply(0.55);
+        Vector dir = horizontalDirection(player).multiply(0.56);
         World world = pos.getWorld();
         ArmorStand visual = spawnSubVisualStand(pos, sub, session.team);
-        world.playSound(pos, Sound.BLOCK_GLASS_PLACE, 0.8f, 1.35f);
+        world.playSound(pos, Sound.BLOCK_GLASS_PLACE, 0.8f, (float) (1.35 - ratio * 0.35));
 
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
@@ -1225,8 +1413,7 @@ public final class Combat {
                 return;
             }
             ticks[0]++;
-            if (ticks[0] <= 34) {
-                // Wall reflection check (X and Z independently so it cleanly bounces!)
+            if (ticks[0] <= slideTicks) {
                 Location nextX = pos.clone().add(dir.getX(), 0.25, 0);
                 if (nextX.getBlock().getType().isSolid()) {
                     dir.setX(-dir.getX());
@@ -1238,7 +1425,6 @@ public final class Combat {
                     world.playSound(pos, Sound.BLOCK_SLIME_BLOCK_HIT, 0.7f, 1.5f);
                 }
                 pos.add(dir);
-                // Follow gentle slopes / gravity down onto floor
                 if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > plugin.arena().floorY()) {
                     pos.add(0, -0.35, 0);
                 }
@@ -1246,32 +1432,29 @@ public final class Combat {
                     visual.teleport(pos.clone().add(0, -1.2, 0));
                 }
                 if (ticks[0] % 2 == 0) {
-                    paintAt(pos.getBlock().getRelative(0, -1, 0), session, 1.05);
+                    paintAt(pos.getBlock().getRelative(0, -1, 0), session, 0.95);
                     world.spawnParticle(Particle.DUST, pos.clone().add(0, 0.2, 0), 5,
                             0.25, 0.08, 0.25, 0, new Particle.DustOptions(session.team.inkColor(), 1.15f));
                 }
             } else {
-                // Fuse warning ticks after stopping
                 if (ticks[0] % 3 == 0) {
                     world.playSound(pos, Sound.BLOCK_NOTE_BLOCK_PLING, 0.6f, 1.7f);
                     world.spawnParticle(Particle.DUST, pos.clone().add(0, 0.3, 0), 10,
                             0.6, 0.2, 0.6, 0, new Particle.DustOptions(org.bukkit.Color.WHITE, 1.2f));
                 }
             }
-            if (ticks[0] >= 46) {
+            if (ticks[0] >= slideTicks + fuseAfterStop) {
                 task.cancel();
                 if (visual != null && !visual.isDead()) visual.remove();
-                explodeSub(match, pos, session.team, session, sub);
+                explodeSubRadius(match, pos, session.team, session, sub, finalPaintRadius, dmgMult);
             }
         }, 1L, 1L);
     }
 
-    /** 5. Autobomb: lands, scans for nearest enemy within 14m, walks toward them, beeps and explodes! */
+    /** 9th: Autobomb (15pt — walks toward nearest enemy WITHOUT painting a trail, then explodes r=1.80!). */
     private void runAutobombWalker(Match match, Location start, GameTeam team, PlayerSession shooter, SubWeapon sub) {
         World world = start.getWorld();
-        if (world == null) {
-            return;
-        }
+        if (world == null) return;
         Location pos = start.clone();
         ArmorStand visual = spawnSubVisualStand(pos, sub, team);
         world.playSound(pos, Sound.BLOCK_NOTE_BLOCK_BIT, 0.8f, 1.6f);
@@ -1295,7 +1478,7 @@ public final class Combat {
                 if (armCountdown[0] <= 0) {
                     task.cancel();
                     if (visual != null && !visual.isDead()) visual.remove();
-                    explodeSub(match, pos, team, shooter, sub);
+                    explodeSubRadius(match, pos, team, shooter, sub, 1.80, 1.0);
                 }
                 return;
             }
@@ -1305,7 +1488,7 @@ public final class Combat {
                 Vector toEnemy = target.getLocation().toVector().subtract(pos.toVector()).setY(0);
                 double dist = toEnemy.length();
                 if (dist <= 2.1) {
-                    armCountdown[0] = 12; // 0.6s warning beep before blast!
+                    armCountdown[0] = 12;
                     return;
                 }
                 Vector step = toEnemy.normalize().multiply(0.32);
@@ -1313,7 +1496,7 @@ public final class Combat {
                 if (!next.clone().add(0, 0.3, 0).getBlock().getType().isSolid()) {
                     pos.add(step);
                 } else if (!next.clone().add(0, 1.2, 0).getBlock().getType().isSolid()) {
-                    pos.add(step).add(0, 1.0, 0); // Climb 1-block step!
+                    pos.add(step).add(0, 1.0, 0);
                 }
                 if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > plugin.arena().floorY()) {
                     pos.add(0, -0.4, 0);
@@ -1329,24 +1512,28 @@ public final class Combat {
                             0.2, 0.1, 0.2, 0, new Particle.DustOptions(team.inkColor(), 1.0f));
                 }
             }
-            if (ticks[0] >= 65) {
+            if (ticks[0] >= 55) {
                 armCountdown[0] = 10;
             }
         }, 2L, 2L);
     }
 
-    /** 6. Ink Mine: planted invisibly at feet (max 2); triggers when an enemy walks near -> beep -> blast + mark! */
+    /**
+     * 7th: Ink Mine (planting = tiny 1-block center dot [2 mines ≈ 1pt] + circular detection ring;
+     * detonation = 18pt blast [r=2.05] + 8s enemy marking; max 2 active).
+     */
     private void placeInkMine(Player player, PlayerSession session, SubWeapon sub) {
         Location anchor = player.getLocation().clone();
         World world = anchor.getWorld();
-        paintAt(anchor.getBlock().getRelative(0, -1, 0), session, 1.2);
+        // Tiny 1-block center dot only (2 planted mines ≈ 1pt, matching the video!)
+        paintAt(anchor.getBlock().getRelative(0, -1, 0), session, 0.45);
         world.playSound(anchor, Sound.BLOCK_STONE_PRESSURE_PLATE_CLICK_ON, 0.8f, 1.2f);
 
         List<Location> mines = activeMines.computeIfAbsent(session.uuid, k -> new ArrayList<>());
         if (mines.size() >= 2) {
             Location oldest = mines.removeFirst();
             Match m = plugin.games().active();
-            if (m != null) explodeSub(m, oldest, session.team, session, sub);
+            if (m != null) explodeSubRadius(m, oldest, session.team, session, sub, 2.05, 1.0);
         }
         mines.add(anchor);
 
@@ -1358,12 +1545,17 @@ public final class Combat {
                 task.cancel();
                 return;
             }
-            // Subtle team-only hint particle so allies see it while enemies don't easily spot it
-            if (ticks[0] % 6 == 0) {
+            // Team-only circular detection ring preview (just like Splatoon 3 dotted circle!)
+            if (ticks[0] % 5 == 0) {
+                Particle.DustOptions ringDust = new Particle.DustOptions(session.team.inkColor(), 0.75f);
                 for (PlayerSession ally : match.sessions().values()) {
                     if (ally.team == session.team && ally.player.isOnline()) {
-                        ally.player.spawnParticle(Particle.DUST, anchor.clone().add(0, 0.12, 0), 2,
-                                0.18, 0.04, 0.18, 0, new Particle.DustOptions(session.team.inkColor(), 0.85f));
+                        for (int i = 0; i < 8; i++) {
+                            double a = i * (Math.PI / 4.0) + ticks[0] * 0.12;
+                            ally.player.spawnParticle(Particle.DUST,
+                                    anchor.clone().add(Math.cos(a) * 2.2, 0.10, Math.sin(a) * 2.2),
+                                    1, 0, 0, 0, 0, ringDust);
+                        }
                     }
                 }
             }
@@ -1375,7 +1567,7 @@ public final class Combat {
                     world.playSound(anchor, Sound.BLOCK_NOTE_BLOCK_BELL, 0.9f, 1.9f);
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
                         if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
-                            explodeSub(match, anchor, session.team, session, sub);
+                            explodeSubRadius(match, anchor, session.team, session, sub, 2.05, 1.0);
                             match.glow(enemy, 160);
                         }
                     }, 8L);
@@ -1385,46 +1577,63 @@ public final class Combat {
         }, 4L, 4L);
     }
 
-    /** 7. Sprinkler: sticks to impact surface (max 1 per player), spins & sprays ink droplets for 22s! */
+    /**
+     * 1st: Sprinkler (plant = 4pt [r=1.05]; full 3-phase High → Medium → Low spray ≈ 47pt — #1 in Splatoon 3!).
+     * Max 1 per player; replacing cleanly cancels task AND removes old visual stand.
+     */
     private void runSprinkler(Match match, Location center, GameTeam team, PlayerSession shooter) {
         World world = center.getWorld();
         if (world == null) return;
         if (shooter != null) {
-            Integer prev = activeSprinklers.remove(shooter.uuid);
-            if (prev != null) Bukkit.getScheduler().cancelTask(prev);
+            ActiveSprinkler prev = activeSprinklers.remove(shooter.uuid);
+            if (prev != null) prev.cancel();
         }
-        paintAtOrTeam(center.getBlock(), shooter, team, 1.6);
+        // Landing splash = ~4pt
+        paintAtOrTeam(center.getBlock(), shooter, team, 1.05);
         world.playSound(center, Sound.ENTITY_SPLASH_POTION_BREAK, 0.8f, 1.5f);
         ArmorStand visual = spawnSubVisualStand(center, SubWeapon.SPRINKLER, team);
 
-        int[] ticks = {0};
+        int[] ticks = {0}; // runs every 5 ticks (0.25s): High 0..5s (1..20), Medium 5..20s (21..80), Low 20..35s (81..140)
         Bukkit.getScheduler().runTaskTimer(plugin, t -> {
             if (ticks[0] == 0 && shooter != null) {
-                activeSprinklers.put(shooter.uuid, t.getTaskId());
+                activeSprinklers.put(shooter.uuid, new ActiveSprinkler(t.getTaskId(), visual));
             }
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 44) {
+            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 140) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 t.cancel();
                 return;
             }
-            // Fast spray early, medium later (authentic Sprinkler phases!)
-            if (ticks[0] > 20 && ticks[0] % 2 == 0) {
-                return;
+            // Phase decay: High (every 0.25s, r up to 3.4m), Medium (every 0.5s, r up to 2.5m), Low (every 1.25s, r up to 1.4m)
+            double minDist, maxDist, dropPaint;
+            int droplets;
+            if (ticks[0] <= 20) {
+                // Phase 1: High intensity (first 5s)
+                minDist = 0.9; maxDist = 3.4; dropPaint = 1.15; droplets = 2;
+            } else if (ticks[0] <= 80) {
+                // Phase 2: Medium intensity (5s..20s)
+                if (ticks[0] % 2 != 0) return;
+                minDist = 0.7; maxDist = 2.5; dropPaint = 1.05; droplets = 2;
+            } else {
+                // Phase 3: Weakest drip (20s..35s)
+                if (ticks[0] % 5 != 0) return;
+                minDist = 0.5; maxDist = 1.45; dropPaint = 0.85; droplets = 1;
             }
             ThreadLocalRandom rnd = ThreadLocalRandom.current();
-            for (int d = 0; d < 2; d++) {
-                double angle = ticks[0] * 0.9 + d * Math.PI + rnd.nextDouble() * 0.4;
-                double dist = 0.8 + rnd.nextDouble() * 2.4;
+            for (int d = 0; d < droplets; d++) {
+                double angle = ticks[0] * 0.85 + d * Math.PI + rnd.nextDouble() * 0.45;
+                double dist = minDist + rnd.nextDouble() * (maxDist - minDist);
                 Location drop = center.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-                paintAtOrTeam(drop.getBlock(), shooter, team, 1.15);
-                world.spawnParticle(Particle.DUST, drop.clone().add(0, 0.25, 0), 5, 0.2, 0.15, 0.2, 0,
+                paintAtOrTeam(drop.getBlock(), shooter, team, dropPaint);
+                world.spawnParticle(Particle.DUST, drop.clone().add(0, 0.25, 0), 4, 0.18, 0.12, 0.18, 0,
                         new Particle.DustOptions(team.inkColor(), 1.05f));
             }
-            world.spawnParticle(Particle.SPLASH, center.clone().add(0, 0.5, 0), 8, 0.5, 0.3, 0.5, 0.04);
-        }, 6L, 10L);
+            world.spawnParticle(Particle.SPLASH, center.clone().add(0, 0.5, 0), 6, 0.45, 0.25, 0.45, 0.04);
+        }, 5L, 5L);
     }
 
-    /** 8. Splash Wall: wide glowing vertical ink curtain perpendicular to throw direction (blocks & damages enemies). */
+    /**
+     * 11th: Splash Wall (1pt — paints ONLY a thin straight strip directly under the falling ink curtain!).
+     */
     private void runSplashWall(Match match, Location center, Vector throwVel, GameTeam team, PlayerSession shooter) {
         World world = center.getWorld();
         if (world == null) return;
@@ -1433,7 +1642,11 @@ public final class Combat {
         final Vector wallForward = forward.normalize();
         final Vector wallAxis = new Vector(-wallForward.getZ(), 0, wallForward.getX());
 
-        paintAtOrTeam(center.getBlock(), shooter, team, 1.6);
+        // Authentic 1pt thin straight strip directly underneath the Splash Wall bar!
+        for (double lat = -1.4; lat <= 1.41; lat += 0.95) {
+            Location strip = center.clone().add(wallAxis.clone().multiply(lat));
+            paintAtOrTeam(strip.getBlock(), shooter, team, 0.45);
+        }
         world.playSound(center, Sound.BLOCK_GLASS_PLACE, 0.9f, 1.2f);
         ArmorStand visual = spawnSubVisualStand(center, SubWeapon.SPLASH_WALL, team);
 
@@ -1446,9 +1659,9 @@ public final class Combat {
             }
             Particle.DustOptions dust = new Particle.DustOptions(team.inkColor(), 1.35f);
             for (double lat = -1.75; lat <= 1.76; lat += 0.55) {
-                for (double y = 0.2; y <= 2.1; y += 0.55) {
+                for (double y = 0.2; y <= 2.1; y += 0.50) {
                     Location pt = center.clone().add(wallAxis.clone().multiply(lat)).add(0, y, 0);
-                    world.spawnParticle(Particle.DUST, pt, 1, 0.05, 0.05, 0.05, 0, dust);
+                    world.spawnParticle(Particle.DUST, pt, 1, 0.04, 0.06, 0.04, 0, dust);
                 }
             }
             long now = System.currentTimeMillis();
@@ -1468,7 +1681,7 @@ public final class Combat {
         }, 2L, 4L);
     }
 
-    /** 9. Point Sensor: expanding glowing sonar dome (NO explosion/damage), marks all enemies inside for 8s! */
+    /** 14th: Point Sensor (0pt paint — expanding sonar dome marking all enemies inside for 8s). */
     private void runPointSensor(Match match, Location center, GameTeam team, PlayerSession shooter, SubWeapon sub) {
         World world = center.getWorld();
         if (world == null) return;
@@ -1482,8 +1695,8 @@ public final class Combat {
             }
             double r = maxRadius * (step[0] / 8.0);
             Particle.DustOptions dust = new Particle.DustOptions(team.inkColor(), 1.2f);
-            for (int i = 0; i < 16; i++) {
-                double a = i * (Math.PI * 2.0 / 16.0);
+            for (int i = 0; i < 18; i++) {
+                double a = i * (Math.PI * 2.0 / 18.0);
                 world.spawnParticle(Particle.DUST, center.clone().add(Math.cos(a) * r, 0.5, Math.sin(a) * r), 1, 0, 0, 0, 0, dust);
             }
             for (PlayerSession target : match.sessions().values()) {
@@ -1496,7 +1709,7 @@ public final class Combat {
         }, 1L, 2L);
     }
 
-    /** 10. Toxic Mist: lingering swirling purple fog dome (NO explosion!) that slows enemies & drains ink! */
+    /** 14th: Toxic Mist (0pt paint — lingering swirling mist dome slowing enemies & draining ink). */
     private void runToxicMist(Match match, Location center, GameTeam team, PlayerSession shooter, SubWeapon sub) {
         World world = center.getWorld();
         if (world == null) return;
@@ -1520,13 +1733,14 @@ public final class Combat {
         }, 1L, 4L);
     }
 
-    /** 11. Squid Beakon: physical 3D Beakon placed at feet, jumpable from Tactical Map & destroyable by enemies! */
+    /** 14th: Squid Beakon (0pt / 3 Beakons ≈ 1pt — tiny single center dot, max 3, jumpable from Tactical Map). */
     private void placeSquidBeakon(Player player, PlayerSession session, SubWeapon sub) {
         Match activeMatch = plugin.games().active();
         if (activeMatch == null) return;
         Location anchor = player.getLocation().clone();
         World world = anchor.getWorld();
-        paintAt(anchor.getBlock().getRelative(0, -1, 0), session, 1.4);
+        // Tiny center dot only (3 Beakons ≈ 1pt, matching the video!)
+        paintAt(anchor.getBlock().getRelative(0, -1, 0), session, 0.40);
         world.playSound(anchor, Sound.BLOCK_BEACON_ACTIVATE, 0.7f, 1.5f);
         Match.Beakon beakon = activeMatch.registerBeakon(session, anchor);
         ArmorStand visual = spawnSubVisualStand(anchor, sub, session.team);
@@ -1545,7 +1759,6 @@ public final class Combat {
             world.spawnParticle(Particle.END_ROD, anchor.clone().add(0, 0.9, 0), 4, 0.25, 0.4, 0.25, 0.02);
             world.spawnParticle(Particle.DUST, anchor.clone().add(0, 0.2, 0), 6,
                     0.5, 0.1, 0.5, 0, new Particle.DustOptions(session.team.inkColor(), 1.1f));
-            // Enemy stepping onto Beakon destroys it!
             for (PlayerSession enemy : match.sessions().values()) {
                 if (enemy.team != session.team && enemy.alive && enemy.player.isOnline()
                         && enemy.player.getLocation().distanceSquared(anchor) <= 2.2) {
@@ -1560,27 +1773,36 @@ public final class Combat {
         }, 10L, 10L);
     }
 
-    /** 12. Fizzy Bomb: hops 3 times forward along the ground, popping & painting at each hop! */
+    /**
+     * 3rd: Fizzy Bomb (Video exact scaling: Stage 0 = 1 hop [15pt], Stage 1 = 2 hops [25pt], Stage 2 = 3 hops [~36pt]!).
+     */
     private void runFizzyBomb(Match match, Location center, Vector velocity, GameTeam team,
-                              PlayerSession shooter, SubWeapon sub) {
+                              PlayerSession shooter, SubWeapon sub, int stage) {
+        int hops = Math.max(1, Math.min(3, stage + 1)); // 0->1, 1->2, 2->3
         Vector horiz = velocity.clone().setY(0);
         if (horiz.lengthSquared() < 0.01) horiz = new Vector(0, 0, 1);
         horiz.normalize();
-        for (int i = 0; i < 3; i++) {
-            Location hop = center.clone().add(horiz.clone().multiply(i * 2.1));
+        double[] hopRadii = {1.80, 1.65, 1.85};
+        for (int i = 0; i < hops; i++) {
+            int hopIdx = i;
+            Location hop = center.clone().add(horiz.clone().multiply(i * 2.15));
             long delay = i * 8L;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
-                    explodeSub(match, hop, team, shooter, sub);
+                    explodeSubRadius(match, hop, team, shooter, sub, hopRadii[hopIdx], hopIdx == 0 ? 1.0 : 0.85);
                 }
             }, delay);
         }
     }
 
-    /** 13. Torpedo: flies forward -> locks onto nearby enemy in mid-air -> dives -> bursts + scatters 4 droplets! */
+    /**
+     * 2nd: Torpedo (Untransformed floor/wall impact = 15pt single pop;
+     * Mid-air enemy lock-on -> transforms, hovers, dives & bursts + 8 scattering droplets = ~38pt!).
+     */
     private void launchTorpedo(Player player, PlayerSession session, SubWeapon sub) {
         Match match = plugin.games().active();
         if (match == null) return;
+        activeTorpedoes.put(session.uuid, Boolean.TRUE);
         Location pos = player.getEyeLocation().clone();
         Vector vel = pos.getDirection().clone().normalize().multiply(0.85).add(new Vector(0, 0.14, 0));
         World world = pos.getWorld();
@@ -1592,21 +1814,21 @@ public final class Combat {
         int[] lockHoverTicks = {0};
 
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 60) {
+            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 65) {
+                activeTorpedoes.remove(session.uuid);
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
             }
             if (locked[0] == null) {
-                vel.setY(vel.getY() - 0.025);
+                vel.setY(vel.getY() - 0.028);
                 pos.add(vel);
-                // Scan mid-air for an enemy within 8.5 blocks
-                Player found = nearestEnemyFrom(pos, session.team, 8.5);
+                Player found = nearestEnemyFrom(pos, session.team, 9.0);
                 if (found != null && ticks[0] >= 4) {
                     locked[0] = found;
-                    lockHoverTicks[0] = 8; // 0.4s dramatic lock-on pause!
+                    lockHoverTicks[0] = 9; // Mid-air transform & lock-on hover!
                     world.playSound(pos, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.9f, 1.8f);
-                    found.sendActionBar(Component.text("⚠ トーピードにロックオンされた！", NamedTextColor.RED, TextDecoration.BOLD));
+                    found.sendActionBar(Component.text("⚠ トーピードが変形ロックオン！", NamedTextColor.RED, TextDecoration.BOLD));
                 }
             } else if (lockHoverTicks[0] > 0) {
                 lockHoverTicks[0]--;
@@ -1618,8 +1840,9 @@ public final class Combat {
                     Vector dive = locked[0].getLocation().add(0, 0.8, 0).toVector().subtract(pos.toVector());
                     if (dive.lengthSquared() <= 2.2) {
                         task.cancel();
+                        activeTorpedoes.remove(session.uuid);
                         if (visual != null && !visual.isDead()) visual.remove();
-                        detonateTorpedo(match, pos, session.team, session, sub);
+                        detonateTorpedo(match, pos, session.team, session, sub, true);
                         return;
                     }
                     pos.add(dive.normalize().multiply(0.95));
@@ -1633,28 +1856,39 @@ public final class Combat {
                     new Particle.DustOptions(session.team.inkColor(), 1.2f));
             if (pos.getBlock().getType().isSolid()) {
                 task.cancel();
+                activeTorpedoes.remove(session.uuid);
                 if (visual != null && !visual.isDead()) visual.remove();
-                detonateTorpedo(match, pos, session.team, session, sub);
+                // Untransformed impact -> 15pt single pop; Transformed dive impact -> ~38pt with 8 droplets!
+                detonateTorpedo(match, pos, session.team, session, sub, locked[0] != null);
             }
         }, 1L, 1L);
     }
 
-    private void detonateTorpedo(Match match, Location center, GameTeam team, PlayerSession shooter, SubWeapon sub) {
-        explodeSub(match, center, team, shooter, sub);
-        for (int i = 0; i < 4; i++) {
-            double angle = i * (Math.PI / 2.0) + 0.4;
-            Location splash = center.clone().add(Math.cos(angle) * 2.2, 0, Math.sin(angle) * 2.2);
+    private void detonateTorpedo(Match match, Location center, GameTeam team,
+                                 PlayerSession shooter, SubWeapon sub, boolean transformed) {
+        if (!transformed) {
+            // Untransformed (変形前): 15pt single pop, NO scatter droplets!
+            explodeSubRadius(match, center, team, shooter, sub, 1.80, 0.85);
+            return;
+        }
+        // Transformed (変形後): main blast + 8 scattering ink droplets (~38pt total spread!)
+        explodeSubRadius(match, center, team, shooter, sub, 2.05, 1.0);
+        for (int i = 0; i < 8; i++) {
+            double angle = i * (Math.PI / 4.0) + 0.2;
+            double dist = (i % 2 == 0) ? 2.4 : 3.4;
+            Location splash = center.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+            long delay = (i % 2 == 0) ? 5L : 8L;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
-                    paintAtOrTeam(splash.getBlock(), shooter, team, 1.25);
+                    paintAtOrTeam(splash.getBlock(), shooter, team, 1.15);
                     splash.getWorld().spawnParticle(Particle.DUST, splash.clone().add(0, 0.3, 0),
-                            10, 0.35, 0.2, 0.35, 0, new Particle.DustOptions(team.inkColor(), 1.05f));
+                            8, 0.3, 0.18, 0.3, 0, new Particle.DustOptions(team.inkColor(), 1.05f));
                 }
-            }, 6L);
+            }, delay);
         }
     }
 
-    /** 14. Angle Shooter: instant laser that ricochets off walls up to 2 times and leaves a 5s marking tripwire! */
+    /** 10th: Angle Shooter (5pt — tight r=1.10 splash at hit/bounce points + wall ricochets + 4.5s marking tripwire). */
     private void fireAngleShooter(Player player, PlayerSession session, SubWeapon sub) {
         Match match = plugin.games().active();
         if (match == null) return;
@@ -1677,8 +1911,8 @@ public final class Combat {
             if (bHit == null || bHit.getHitBlock() == null || bHit.getHitBlockFace() == null) {
                 break;
             }
-            paintAt(bHit.getHitBlock(), session, 1.15);
-            // Reflect direction across hit block face normal!
+            // Authentic 5pt small round impact splash
+            paintAt(bHit.getHitBlock(), session, 1.10);
             BlockFace face = bHit.getHitBlockFace();
             Vector normal = new Vector(face.getModX(), face.getModY(), face.getModZ());
             dir = dir.clone().subtract(normal.multiply(2.0 * dir.dot(normal))).normalize();
@@ -1687,7 +1921,6 @@ public final class Combat {
             world.playSound(segEnd, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.6f);
         }
 
-        // Tripwire lingers for 4.5s (marking & lightly damaging enemies who cross any bounced segment!)
         double dmg = plugin.settings().bombDamage * sub.damageMultiplier() * session.bombPowerMultiplier();
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
@@ -1723,15 +1956,16 @@ public final class Combat {
         }, 1L, 4L);
     }
 
-    private void explodeSub(Match match, Location center, GameTeam team,
-                            PlayerSession shooterSession, SubWeapon sub) {
+    private void explodeSubRadius(Match match, Location center, GameTeam team,
+                                  PlayerSession shooterSession, SubWeapon sub,
+                                  double exactPaintRadius, double damageScale) {
         Settings settings = plugin.settings();
         World world = center.getWorld();
         if (world == null) return;
         Player shooter = shooterSession == null ? null : shooterSession.player;
         double power = shooterSession == null ? 1.0 : shooterSession.bombPowerMultiplier();
         double blastRadius = Math.min(4.2, settings.bombRadius * sub.radiusMultiplier() * power);
-        double paintRadius = Math.min(3.0, settings.bombPaintRadius * sub.paintMultiplier() * power);
+        double paintRadius = Math.min(3.3, exactPaintRadius * Math.min(1.20, power));
 
         int painted = paintAtOrTeam(center.getBlock(), shooterSession, team, paintRadius);
         if (painted == 0) {
@@ -1742,7 +1976,7 @@ public final class Combat {
             double distance = session.player.getLocation().distance(center);
             if (distance > blastRadius + 0.8) continue;
             double factor = Math.max(0.35, 1.0 - distance / (blastRadius + 0.9));
-            match.damage(session, settings.bombDamage * sub.damageMultiplier() * factor * power, shooter, true);
+            match.damage(session, settings.bombDamage * sub.damageMultiplier() * damageScale * factor * power, shooter, true);
             session.player.playSound(session.player.getLocation(), Sound.ENTITY_PLAYER_HURT, 0.7f, 1.0f);
         }
 

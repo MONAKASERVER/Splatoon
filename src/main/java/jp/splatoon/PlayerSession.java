@@ -52,6 +52,11 @@ public final class PlayerSession {
     public boolean charging;
     public long chargeStartedAt;
     public boolean chargeFullNotified;
+    public boolean subCharging;
+    public long subChargeStartedAt;
+    public double subChargePoints;
+    public int subChargeStage;
+    public Location subShakeLastLoc;
     public boolean wasHandRaised;
     public long handRaisedSince;
     public boolean rollingActive;
@@ -382,6 +387,11 @@ public final class PlayerSession {
         charging = false;
         chargeStartedAt = 0L;
         chargeFullNotified = false;
+        subCharging = false;
+        subChargeStartedAt = 0L;
+        subChargePoints = 0.0;
+        subChargeStage = 0;
+        subShakeLastLoc = null;
         wasHandRaised = false;
         handRaisedSince = 0L;
         rollingActive = false;

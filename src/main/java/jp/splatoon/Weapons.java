@@ -106,19 +106,25 @@ public final class Weapons {
         return item;
     }
 
-    /** In-match sub weapon item (hotbar slot 1) so Bedrock and Java players can trigger subs directly. */
+    /** In-match sub weapon item (hotbar slot 1) so Bedrock and Java players can trigger & charge subs directly. */
     public ItemStack createSubItem(SubWeapon sub, GameTeam team) {
         ItemStack item = new ItemStack(sub.icon());
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("サブ: " + sub.displayName(), NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
+        boolean chargeable = (sub == SubWeapon.CURLING_BOMB || sub == SubWeapon.FIZZY_BOMB);
         meta.lore(List.of(
                 Component.text(sub.description(), NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("クリックで発動（メイン装備中はスニーク+クリック）", NamedTextColor.DARK_GRAY)
+                Component.text(chargeable
+                                ? "右クリック長押しで「ため」→ 離して発射！（クリック即投げも可）"
+                                : "クリックで発動（メイン装備中はスニーク+クリック）", NamedTextColor.DARK_GRAY)
                         .decoration(TextDecoration.ITALIC, false)));
         applyModel(meta, sub.modelId());
         meta.getPersistentDataContainer().set(subItemKey, PersistentDataType.STRING, sub.id());
         item.setItemMeta(meta);
+        if (chargeable) {
+            item.setData(DataComponentTypes.CONSUMABLE, WEAPON_USE_ANIM);
+        }
         return item;
     }
 
