@@ -333,11 +333,12 @@ public final class LoadoutManager {
         holder.inventory = inventory;
         fill(inventory, 54);
 
+        boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
         GearAbility[] values = GearAbility.values();
         GearAbility current = loadout.gear(slot);
         for (int i = 0; i < values.length && i < ABILITY_SLOTS.length; i++) {
             boolean selected = values[i] == current;
-            inventory.setItem(ABILITY_SLOTS[i], gearIcon(values[i], selected));
+            inventory.setItem(ABILITY_SLOTS[i], gearIcon(values[i], selected, useFont));
         }
         inventory.setItem(49, button(Material.ARROW, "戻る", NamedTextColor.WHITE, List.of()));
         player.openInventory(inventory);
@@ -487,32 +488,45 @@ public final class LoadoutManager {
     private ItemStack gearIcon(GearSlot slot, GearAbility ability) {
         ItemStack item = new ItemStack(slot.icon());
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text(slot.displayName() + ": " + ability.displayName(),
-                        ability.color(), TextDecoration.BOLD)
+        Weapons.applyAbilityModel(meta, ability);
+        meta.displayName(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.abilityIcon(ability, plugin.settings().uiCustomHudFont))
+                .append(Component.text(" " + slot.displayName() + ": " + ability.displayName(),
+                        ability.color(), TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
         meta.lore(List.of(
-                Component.text(ability.description(), NamedTextColor.GRAY)
+                Component.empty().font(CustomHud.DEFAULT_FONT)
+                        .append(CustomHud.abilityBadge(ability, plugin.settings().uiCustomHudFont))
                         .decoration(TextDecoration.ITALIC, false),
+                Component.text(ability.description(), NamedTextColor.GRAY)
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false),
                 Component.empty(),
                 Component.text("クリックで変更", NamedTextColor.WHITE)
-                        .decoration(TextDecoration.ITALIC, false)));
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false)));
         meta.setUnbreakable(true);
         item.setItemMeta(meta);
         return item;
     }
 
-    private ItemStack gearIcon(GearAbility ability, boolean selected) {
+    private ItemStack gearIcon(GearAbility ability, boolean selected, boolean useFont) {
         ItemStack item = new ItemStack(ability.icon());
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text((selected ? "▶ " : "") + ability.displayName(),
+        Weapons.applyAbilityModel(meta, ability);
+        meta.displayName(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.abilityIcon(ability, useFont))
+                .append(Component.text(" " + (selected ? "▶ " : "") + ability.displayName(),
                         selected ? NamedTextColor.GREEN : ability.color(), TextDecoration.BOLD)
+                        .font(CustomHud.DEFAULT_FONT))
                 .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text(ability.description(), NamedTextColor.GRAY)
+        lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.abilityBadge(ability, useFont))
                 .decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text(ability.description(), NamedTextColor.GRAY)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         lore.add(Component.text(selected ? "現在装備中" : "クリックで装備",
                         selected ? NamedTextColor.GREEN : NamedTextColor.WHITE)
-                .decoration(TextDecoration.ITALIC, false));
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;

@@ -145,6 +145,33 @@ public final class CitizensNpcManager implements NpcManager, Listener {
         return lines;
     }
 
+    @Override
+    public Location locationOf(NpcAction action) {
+        if (action == null || !available()) {
+            return null;
+        }
+        NPCRegistry registry = CitizensAPI.getNPCRegistry();
+        if (registry == null) {
+            return null;
+        }
+        for (Map.Entry<Integer, Entry> entry : entries.entrySet()) {
+            if (entry.getValue().action() != action) {
+                continue;
+            }
+            NPC npc = registry.getById(entry.getKey());
+            if (npc == null) {
+                continue;
+            }
+            Location loc = npc.isSpawned() && npc.getEntity() != null
+                    ? npc.getEntity().getLocation()
+                    : npc.getStoredLocation();
+            if (loc != null && loc.getWorld() != null) {
+                return loc.clone();
+            }
+        }
+        return null;
+    }
+
     @EventHandler
     public void onNpcRightClick(NPCRightClickEvent event) {
         Entry entry = entries.get(event.getNPC().getId());

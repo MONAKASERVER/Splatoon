@@ -7,8 +7,8 @@ Splatoon 3 リソースパック（GitHub 公開用ファイル一式）
 
 以下の 4 ファイルを同じ GitHub Release（推奨）または同じフォルダへアップロードしてください。
 
-1. Splatoon-Java-Pack.zip      (Java 版 26.1.2 常時適用・武器214種＋イカ12色3D＆ショップ/通貨HUD / 4,698,806 bytes)
-   SHA-1: a1d78241ca0ee0f3e99094231c6074daf5b7842d
+1. Splatoon-Java-Pack.zip      (Java 版 26.1.2 常時適用・武器214種＋イカ12色3D＋32x32ギア36種＆ギアパワー26種＋HUD / 4,770,324 bytes)
+   SHA-1: fd49f249c8dd3663af3bdea24b184adff9387ead
    ※ バニラブロックの上書きゼロ（通常建築に影響しません）
 
 2. Splatoon-Java-Ink-Pack.zip  (Java 版 26.1.2 試合中限定インクパック / 35,119 bytes)

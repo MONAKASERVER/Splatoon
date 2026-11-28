@@ -51,6 +51,17 @@ public final class PlayerSession {
 
     public boolean charging;
     public long chargeStartedAt;
+    public boolean chargeFullNotified;
+    public boolean wasHandRaised;
+    public long handRaisedSince;
+    public boolean rollingActive;
+    public long lastRollTickAt;
+    public boolean brellaShieldOpen;
+    public long brellaCanopyCooldownUntil;
+    public int dualieRollsLeft = 2;
+    public long dualieRollResetAt;
+    public long dualieTurretUntil;
+    public int snipewriterShotsLeft;
     public int burstShotsLeft;
     public long nextBurstAt;
     public long shieldUntil;
@@ -370,6 +381,17 @@ public final class PlayerSession {
     public void resetWeaponState() {
         charging = false;
         chargeStartedAt = 0L;
+        chargeFullNotified = false;
+        wasHandRaised = false;
+        handRaisedSince = 0L;
+        rollingActive = false;
+        lastRollTickAt = 0L;
+        brellaShieldOpen = false;
+        brellaCanopyCooldownUntil = 0L;
+        dualieRollsLeft = (weapon != null && weapon.id().contains("tetra_dualies")) ? 4 : 2;
+        dualieRollResetAt = 0L;
+        dualieTurretUntil = 0L;
+        snipewriterShotsLeft = 0;
         burstShotsLeft = 0;
         nextBurstAt = 0L;
         shieldUntil = 0L;
@@ -419,11 +441,17 @@ public final class PlayerSession {
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
         if (slot != null) {
             GearAbility ability = loadout.gear(slot);
-            meta.displayName(Component.text(slot.displayName() + ": " + ability.displayName(),
-                            ability.color(), TextDecoration.BOLD)
+            meta.displayName(Component.empty().font(CustomHud.DEFAULT_FONT)
+                    .append(CustomHud.abilityIcon(ability, true))
+                    .append(Component.text(" " + slot.displayName() + ": " + ability.displayName(),
+                            ability.color(), TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
                     .decoration(TextDecoration.ITALIC, false));
-            meta.lore(List.of(Component.text(ability.description(), NamedTextColor.GRAY)
-                    .decoration(TextDecoration.ITALIC, false)));
+            meta.lore(List.of(
+                    Component.empty().font(CustomHud.DEFAULT_FONT)
+                            .append(CustomHud.abilityBadge(ability, true))
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text(ability.description(), NamedTextColor.GRAY)
+                            .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false)));
         } else {
             meta.displayName(Component.text("インナー", NamedTextColor.DARK_GRAY)
                     .decoration(TextDecoration.ITALIC, false));

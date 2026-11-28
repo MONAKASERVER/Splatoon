@@ -415,41 +415,72 @@ public final class ShopGuiManager {
         };
         inv.setItem(10, button(keeperIcon, kind.keeper(), kind.accent(), speech));
 
-        // Slot 13: Dyed Gear Item Preview
-        inv.setItem(13, createGearDisplayIcon(gear, owned, equipped, true));
+        // Slot 13: 32x32 Custom Pixel-Art Gear Item Preview
+        inv.setItem(13, createGearDisplayIcon(gear, owned, equipped, true, useFont));
 
-        // Slot 15: Main Gear + '?' Sub-Gear Slots & EXP Progress Card (matches Screenshot 2!)
-        List<String> statLore = new ArrayList<>();
-        statLore.add("ブランド: " + gear.brand() + "（付きやすい: " + gear.favoredSub().displayName() + "）");
-        statLore.add("レア度: " + stars(rarity) + "  (? ギア最大 " + maxSubs + " 枠)");
-        statLore.add("");
-        statLore.add("【メインギア (1枠)】");
-        statLore.add("  ● " + gear.mainAbility().displayName());
-        statLore.add("    " + gear.mainAbility().description());
-        statLore.add("");
-        statLore.add("【サブギア (最大3枠 / レベルアップで ? 解放)】");
+        // Slot 15: Main Gear + '?' Sub-Gear Slots & EXP Progress Card with 32x32 Ability Icons!
+        ItemStack detailCard = new ItemStack(gear.mainAbility().icon());
+        ItemMeta detailMeta = detailCard.getItemMeta();
+        Weapons.applyAbilityModel(detailMeta, gear.mainAbility());
+        detailMeta.displayName(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(CustomHud.abilityIcon(gear.mainAbility(), useFont))
+                .append(Component.text(" " + gear.displayName() + " ギア構成", gear.mainAbility().color(), TextDecoration.BOLD)
+                        .font(CustomHud.DEFAULT_FONT))
+                .decoration(TextDecoration.ITALIC, false));
+        List<Component> statLore = new ArrayList<>();
+        statLore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("ブランド: " + gear.brand() + "（付きやすい: ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                .append(CustomHud.abilityBadge(gear.favoredSub(), useFont))
+                .append(Component.text("）", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                .decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.text("レア度: " + stars(rarity) + "  (? ギア最大 " + maxSubs + " 枠)", NamedTextColor.YELLOW)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.empty());
+        statLore.add(Component.text("【メインギア (1枠)】", NamedTextColor.GOLD, TextDecoration.BOLD)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("  ", NamedTextColor.WHITE).font(CustomHud.DEFAULT_FONT))
+                .append(CustomHud.abilityBadge(gear.mainAbility(), useFont))
+                .decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.text("    " + gear.mainAbility().description(), NamedTextColor.GRAY)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        statLore.add(Component.empty());
+        statLore.add(Component.text("【サブギア (最大3枠 / レベルアップで ? 解放)】", NamedTextColor.AQUA, TextDecoration.BOLD)
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         for (int i = 0; i < 3; i++) {
             if (isOwned && i < owned.subAbilities.size()) {
-                statLore.add("  ★ 枠" + (i + 1) + ": " + owned.subAbilities.get(i).displayName());
+                GearAbility subAb = owned.subAbilities.get(i);
+                statLore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                        .append(Component.text("  枠" + (i + 1) + ": ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                        .append(CustomHud.abilityBadge(subAb, useFont))
+                        .decoration(TextDecoration.ITALIC, false));
             } else if (i < maxSubs) {
-                statLore.add("  ? 枠" + (i + 1) + ": [?] 試合でギアEXPを貯めて解放！");
+                statLore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                        .append(Component.text("  枠" + (i + 1) + ": ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                        .append(CustomHud.questionSlotIcon(useFont))
+                        .append(Component.text(" 試合でギアEXPを貯めて解放！", NamedTextColor.YELLOW).font(CustomHud.DEFAULT_FONT))
+                        .decoration(TextDecoration.ITALIC, false));
             } else {
-                statLore.add("  × 枠" + (i + 1) + ": [未拡張] (レア度アップで解放)");
+                statLore.add(Component.text("  枠" + (i + 1) + ": [未拡張] (レア度アップで解放)", NamedTextColor.DARK_GRAY)
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             }
         }
         if (isOwned) {
-            statLore.add("");
+            statLore.add(Component.empty());
             if (owned.isFullyUnlocked()) {
-                statLore.add("ギアEXP: MAX (全 ? スロット解放済み！)");
+                statLore.add(Component.text("ギアEXP: MAX (全 ? スロット解放済み！)", NamedTextColor.GREEN)
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             } else {
                 int need = owned.expNeededForNextSlot();
                 int filled = Math.min(8, (int) Math.round(owned.exp * 8.0 / Math.max(1, need)));
-                statLore.add("次の ? 解放まで: [" + "■".repeat(filled) + "□".repeat(8 - filled)
-                        + "] " + owned.exp + "/" + need + " EXP");
+                statLore.add(Component.text("次の ? 解放まで: [" + "■".repeat(filled) + "□".repeat(8 - filled)
+                        + "] " + owned.exp + "/" + need + " EXP", NamedTextColor.AQUA)
+                        .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             }
         }
-        inv.setItem(15, button(gear.mainAbility().icon(), gear.displayName() + " ギア構成",
-                gear.mainAbility().color(), statLore));
+        detailMeta.lore(statLore);
+        detailCard.setItemMeta(detailMeta);
+        inv.setItem(15, detailCard);
 
         // Slot 22: Buy / Equip / Upgrade Rarity Button
         if (!isOwned) {
@@ -490,45 +521,57 @@ public final class ShopGuiManager {
         EconomyManager eco = plugin.economy();
         EconomyManager.OwnedGear owned = eco.ownedGear(player, g);
         boolean equipped = eco.equippedGearItem(player, g.slot()) == g;
-        return createGearDisplayIcon(g, owned, equipped, selected);
+        boolean useFont = plugin.settings().uiCustomHudFont && !plugin.bedrock().isBedrock(player);
+        return createGearDisplayIcon(g, owned, equipped, selected, useFont);
     }
 
     private ItemStack createGearDisplayIcon(GearItem g, EconomyManager.OwnedGear owned,
-                                            boolean equipped, boolean selected) {
+                                            boolean equipped, boolean selected, boolean useFont) {
         ItemStack item = new ItemStack(g.iconMaterial());
         ItemMeta meta = item.getItemMeta();
         if (meta instanceof LeatherArmorMeta lam) {
             lam.setColor(g.armorColor());
         }
+        Weapons.applyGearModel(meta, g);
         int rarity = owned != null ? owned.rarity : g.baseRarity();
         int maxSubs = rarity + 1;
         NamedTextColor col = equipped ? NamedTextColor.GREEN : (owned != null ? NamedTextColor.AQUA : NamedTextColor.GOLD);
         meta.displayName(Component.text((selected ? "▶ " : "") + g.displayName(), col, TextDecoration.BOLD)
-                .decoration(TextDecoration.ITALIC, false));
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
         lore.add(Component.text(stars(rarity) + "  " + g.brand(), NamedTextColor.YELLOW)
-                .decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text("メイン: " + g.mainAbility().displayName(), g.mainAbility().color())
+                .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("メイン: ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT))
+                .append(CustomHud.abilityBadge(g.mainAbility(), useFont))
                 .decoration(TextDecoration.ITALIC, false));
 
-        StringBuilder subRow = new StringBuilder("サブ: ");
+        Component subRow = Component.empty().font(CustomHud.DEFAULT_FONT)
+                .append(Component.text("サブ: ", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT));
         for (int i = 0; i < 3; i++) {
+            if (i > 0) {
+                subRow = subRow.append(Component.text(" ").font(CustomHud.DEFAULT_FONT));
+            }
             if (owned != null && i < owned.subAbilities.size()) {
-                subRow.append("★");
+                subRow = subRow.append(CustomHud.abilityIcon(owned.subAbilities.get(i), useFont));
             } else if (i < maxSubs) {
-                subRow.append("?");
+                subRow = subRow.append(CustomHud.questionSlotIcon(useFont));
             } else {
-                subRow.append("・");
+                subRow = subRow.append(Component.text("・", NamedTextColor.DARK_GRAY).font(CustomHud.DEFAULT_FONT));
             }
         }
-        lore.add(Component.text(subRow.toString(), NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
+        lore.add(subRow.decoration(TextDecoration.ITALIC, false));
 
         if (equipped) {
-            lore.add(Component.text("売り切れ (★装備中)", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("売り切れ (★装備中)", NamedTextColor.GREEN)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         } else if (owned != null) {
-            lore.add(Component.text("売り切れ (所持済み)", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false));
+            lore.add(Component.text("売り切れ (所持済み)", NamedTextColor.AQUA)
+                    .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
         } else {
-            lore.add(Component.text("コイン " + g.price() + " G", NamedTextColor.GOLD, TextDecoration.BOLD)
+            lore.add(Component.empty().font(CustomHud.DEFAULT_FONT)
+                    .append(CustomHud.coinIcon(useFont))
+                    .append(Component.text(" " + g.price() + " G", NamedTextColor.GOLD, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
                     .decoration(TextDecoration.ITALIC, false));
         }
         meta.lore(lore);

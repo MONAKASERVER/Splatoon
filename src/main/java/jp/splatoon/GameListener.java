@@ -77,8 +77,9 @@ public final class GameListener implements Listener {
                             event.setCancelled(true);
                             plugin.combat().throwBomb(player, session);
                         } else {
-                            // Leave RIGHT_CLICK_AIR uncancelled so BRUSH using_item 3D firing animations play.
-                            plugin.combat().useWeapon(player, session);
+                            // Leave RIGHT_CLICK_AIR uncancelled so DataComponentTypes.CONSUMABLE starts
+                            // minecraft:using_item & plays every weapon's dedicated 3D motion!
+                            plugin.combat().onMainWeaponPress(player, session, false);
                         }
                         return;
                     }
@@ -100,11 +101,15 @@ public final class GameListener implements Listener {
                         return;
                     }
                     if (mainWeapon) {
-                        event.setCancelled(true);
                         if (player.isSneaking()) {
+                            event.setCancelled(true);
                             plugin.combat().throwBomb(player, session);
                         } else {
-                            plugin.combat().useWeapon(player, session);
+                            // Block world interactions (chests/doors/buttons) while STILL allowing item use
+                            // so 3D weapon animations work even when aiming directly at a block!
+                            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+                            plugin.combat().onMainWeaponPress(player, session, false);
                         }
                         return;
                     }
@@ -129,8 +134,11 @@ public final class GameListener implements Listener {
                         event.setCancelled(true);
                         if (player.isSneaking()) {
                             plugin.combat().throwBomb(player, session);
+                        } else if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
+                                && (player.isHandRaised() || player.isSprinting())) {
+                            plugin.combat().performDualieRoll(player, session);
                         } else {
-                            plugin.combat().useWeapon(player, session);
+                            plugin.combat().onMainWeaponPress(player, session, true);
                         }
                         return;
                     }
@@ -274,8 +282,11 @@ public final class GameListener implements Listener {
         if (plugin.weapons().of(item) != null) {
             if (player.isSneaking()) {
                 plugin.combat().throwBomb(player, session);
+            } else if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
+                    && (player.isHandRaised() || player.isSprinting())) {
+                plugin.combat().performDualieRoll(player, session);
             } else {
-                plugin.combat().useWeapon(player, session);
+                plugin.combat().onMainWeaponPress(player, session, true);
             }
         } else if (plugin.weapons().subOf(item) != null) {
             plugin.combat().throwBomb(player, session);

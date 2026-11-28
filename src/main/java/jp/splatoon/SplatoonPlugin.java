@@ -345,6 +345,68 @@ public final class SplatoonPlugin extends JavaPlugin {
         return economy;
     }
 
+    /**
+     * Warps the player right in front of the placed Shop NPC (Splatoon 3 menu fast-travel!).
+     * If the NPC has not been placed yet, opens that shop UI directly.
+     */
+    public void warpToShop(Player player, ShopGuiManager.ShopKind kind) {
+        if (player == null || kind == null) {
+            return;
+        }
+        if (games.isPlaying(player)) {
+            player.sendMessage(Text.error("試合中はショップへ移動できません。"));
+            return;
+        }
+        NpcAction action = switch (kind) {
+            case WEAPON -> NpcAction.WEAPON_SHOP;
+            case HEAD -> NpcAction.HEAD_SHOP;
+            case CLOTHING -> NpcAction.CLOTHING_SHOP;
+            case SHOES -> NpcAction.SHOES_SHOP;
+        };
+        org.bukkit.Location npcLoc = npcs != null ? npcs.locationOf(action) : null;
+        if (npcLoc != null && npcLoc.getWorld() != null) {
+            org.bukkit.util.Vector dir = npcLoc.getDirection().clone().setY(0);
+            if (dir.lengthSquared() < 0.001) {
+                dir = new org.bukkit.util.Vector(0, 0, 1);
+            }
+            dir.normalize();
+            org.bukkit.Location dest = npcLoc.clone().add(dir.multiply(2.0));
+            // If 2 blocks in front is blocked by a solid wall, stand right beside NPC instead
+            if (dest.getBlock().getType().isSolid() || dest.clone().add(0, 1, 0).getBlock().getType().isSolid()) {
+                dest = npcLoc.clone().add(0, 0.1, 0);
+            }
+            // Face the shopkeeper NPC
+            org.bukkit.util.Vector faceNpc = npcLoc.toVector().subtract(dest.toVector()).setY(0);
+            if (faceNpc.lengthSquared() > 0.001) {
+                dest.setDirection(faceNpc.normalize());
+            }
+            dest.setPitch(0f);
+            if (plaza != null) {
+                plaza.exitSquid(player);
+            }
+            player.closeInventory();
+            player.teleport(dest);
+            player.playSound(dest, org.bukkit.Sound.ENTITY_PLAYER_SPLASH, 0.8f, 1.4f);
+            dest.getWorld().spawnParticle(org.bukkit.Particle.SPLASH, dest.clone().add(0, 0.8, 0), 20, 0.4, 0.4, 0.4, 0.05);
+            player.sendMessage(Text.success(kind.shopBrand() + "（" + kind.shopType() + "）へワープしました！ 店主を右クリックして買い物ができます。"));
+            return;
+        }
+        shops.open(player, kind);
+    }
+
+    public boolean hasShopNpc(ShopGuiManager.ShopKind kind) {
+        if (npcs == null || !npcs.available() || kind == null) {
+            return false;
+        }
+        NpcAction action = switch (kind) {
+            case WEAPON -> NpcAction.WEAPON_SHOP;
+            case HEAD -> NpcAction.HEAD_SHOP;
+            case CLOTHING -> NpcAction.CLOTHING_SHOP;
+            case SHOES -> NpcAction.SHOES_SHOP;
+        };
+        return npcs.locationOf(action) != null;
+    }
+
     public ShopGuiManager shops() {
         return shops;
     }

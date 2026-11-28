@@ -308,18 +308,38 @@ public final class RankManager {
         return count;
     }
 
-    /** Required EXP to advance from {@code level} to {@code level + 1} (Splatoon-inspired curve). */
+    /**
+     * Official Splatoon 3 Rank EXP table (Lv.1->2 = 2,000, Lv.2->3 = 3,000 ... Lv.50+ = 100,000).
+     */
+    private static final int[] EARLY_LEVEL_EXP = {
+            2000,  // Lv.1 -> 2
+            3000,  // Lv.2 -> 3
+            4000,  // Lv.3 -> 4
+            5000,  // Lv.4 -> 5
+            6000,  // Lv.5 -> 6
+            7000,  // Lv.6 -> 7
+            8500,  // Lv.7 -> 8
+            10000, // Lv.8 -> 9
+            12000  // Lv.9 -> 10
+    };
+
     public static int expForNextLevel(int level) {
-        if (level < 10) {
-            return 200 + level * 80;
+        if (level < 1) {
+            return EARLY_LEVEL_EXP[0];
+        }
+        if (level <= EARLY_LEVEL_EXP.length) {
+            return EARLY_LEVEL_EXP[level - 1];
+        }
+        if (level < 20) {
+            return 15000 + (level - 10) * 1500; // 15,000 .. 28,500
         }
         if (level < 30) {
-            return 1000 + (level - 10) * 100;
+            return 30000 + (level - 20) * 2500; // 30,000 .. 52,500
         }
         if (level < 50) {
-            return 3000 + (level - 30) * 120;
+            return 55000 + (level - 30) * 2250; // 55,000 .. 97,750
         }
-        return 5400;
+        return 100000; // Official Splatoon 3 cap (Lv.50+)
     }
 
     // ------------------------------------------------------------------
@@ -438,15 +458,15 @@ public final class RankManager {
             case DRAW -> rec.draws++;
         }
 
-        // 1. EXP & Player Rank
+        // 1. EXP & Player Rank (Official Splatoon 3 Turf War pacing: ~800 base + up to 500 turf + 600 win bonus)
         int baseExp = switch (outcome) {
             case WIN -> settings.rankWinExp;
             case LOSS -> settings.rankLoseExp;
             case DRAW -> (settings.rankWinExp + settings.rankLoseExp) / 2;
         };
-        int paintExp = Math.min(250, session.paintedBlocks);
-        int killExp = Math.min(150, session.kills * 25);
-        int medalExp = gold * 40 + silver * 15;
+        int paintExp = Math.min(500, session.paintedBlocks * 2);
+        int killExp = Math.min(120, session.kills * 20);
+        int medalExp = gold * 60 + silver * 20;
         int gainedExp = baseExp + paintExp + killExp + medalExp;
         int oldEffectiveRank = rec.effectiveRank();
         int levelUps = addExpInternal(rec, gainedExp);

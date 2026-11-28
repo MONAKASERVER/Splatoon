@@ -65,6 +65,28 @@ public final class CustomHud {
         return Component.text("★", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
+    /** 32x32 pixel-art Gear Ability sprite (U+E080..U+E099) isolated safely under DEFAULT_FONT. */
+    public static Component abilityIcon(GearAbility ability, boolean useCustomFont) {
+        if (ability == null) {
+            return Component.empty().font(DEFAULT_FONT);
+        }
+        if (useCustomFont) {
+            char ch = (char) (0xE080 + ability.ordinal());
+            return isolatedGlyph(String.valueOf(ch), NamedTextColor.WHITE);
+        }
+        return Component.text("●", ability.color(), TextDecoration.BOLD).font(DEFAULT_FONT);
+    }
+
+    /** 32x32 pixel-art Gear Ability icon followed by its colored name (for item lore & cards). */
+    public static Component abilityBadge(GearAbility ability, boolean useCustomFont) {
+        if (ability == null) {
+            return Component.empty().font(DEFAULT_FONT);
+        }
+        return Component.empty().font(DEFAULT_FONT)
+                .append(abilityIcon(ability, useCustomFont))
+                .append(Component.text(" " + ability.displayName(), ability.color()).font(DEFAULT_FONT));
+    }
+
     /** Persistent Hub/Plaza Wallet HUD showing Coins, Weapon Tickets, and Rank. */
     public static Component hubWalletBar(EconomyManager.Wallet wallet, RankManager.Record rec, boolean useCustomFont) {
         String coinsFmt = String.format(java.util.Locale.ROOT, "%07d", Math.min(9_999_999L, Math.max(0L, wallet.coins)));

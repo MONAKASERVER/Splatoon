@@ -22,4 +22,9 @@ public interface NpcManager {
     int removeNear(Player player, double radius);
 
     List<String> list();
+
+    /** Returns the live/stored location of the first placed NPC with {@code action}, or null if none is placed. */
+    default org.bukkit.Location locationOf(NpcAction action) {
+        return null;
+    }
 }

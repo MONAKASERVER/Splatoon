@@ -247,19 +247,33 @@ public final class SplatoonUiManager {
                 "退出する", NamedTextColor.RED, "待機または試合から退出します",
                 null, p -> plugin.games().leave(p)));
         buttons.add(new CrossPlatformUi.MenuButton(
-                "ブキ屋 (ブキチケット)", NamedTextColor.YELLOW, "所持チケット " + wallet.weaponTickets + "枚 でブキを購入",
+                "ブキ屋" + (plugin.hasShopNpc(ShopGuiManager.ShopKind.WEAPON) ? " へワープ" : " (ブキチケット)"),
+                NamedTextColor.YELLOW,
+                (plugin.hasShopNpc(ShopGuiManager.ShopKind.WEAPON) ? "設置済みブキ屋NPC前へ移動 / " : "")
+                        + "所持ブキチケット " + wallet.weaponTickets + "枚",
                 CrossPlatformUi.bedrockWeaponIcon("splattershot"),
-                p -> {
-                    if (plugin.games().isPlaying(p)) p.sendMessage(Text.error("試合中はショップを開けません。"));
-                    else plugin.shops().open(p, ShopGuiManager.ShopKind.WEAPON);
-                }));
+                p -> plugin.warpToShop(p, ShopGuiManager.ShopKind.WEAPON)));
         buttons.add(new CrossPlatformUi.MenuButton(
-                "ギアショップ (アタマ・フク・クツ)", NamedTextColor.GOLD, "所持 " + String.format("%,dG", wallet.coins) + " で装備購入・?ギア拡張",
+                "アタマ屋" + (plugin.hasShopNpc(ShopGuiManager.ShopKind.HEAD) ? " へワープ" : " (コイン)"),
+                NamedTextColor.LIGHT_PURPLE,
+                (plugin.hasShopNpc(ShopGuiManager.ShopKind.HEAD) ? "設置済みアタマ屋NPC前へ移動 / " : "")
+                        + "所持 " + String.format("%,dG", wallet.coins),
                 CrossPlatformUi.bedrockWeaponIcon("splat_bomb"),
-                p -> {
-                    if (plugin.games().isPlaying(p)) p.sendMessage(Text.error("試合中はショップを開けません。"));
-                    else plugin.shops().open(p, ShopGuiManager.ShopKind.HEAD);
-                }));
+                p -> plugin.warpToShop(p, ShopGuiManager.ShopKind.HEAD)));
+        buttons.add(new CrossPlatformUi.MenuButton(
+                "フク屋" + (plugin.hasShopNpc(ShopGuiManager.ShopKind.CLOTHING) ? " へワープ" : " (コイン)"),
+                NamedTextColor.AQUA,
+                (plugin.hasShopNpc(ShopGuiManager.ShopKind.CLOTHING) ? "設置済みフク屋NPC前へ移動 / " : "")
+                        + "所持 " + String.format("%,dG", wallet.coins),
+                CrossPlatformUi.bedrockWeaponIcon("suction_bomb"),
+                p -> plugin.warpToShop(p, ShopGuiManager.ShopKind.CLOTHING)));
+        buttons.add(new CrossPlatformUi.MenuButton(
+                "クツ屋" + (plugin.hasShopNpc(ShopGuiManager.ShopKind.SHOES) ? " へワープ" : " (コイン)"),
+                NamedTextColor.GREEN,
+                (plugin.hasShopNpc(ShopGuiManager.ShopKind.SHOES) ? "設置済みクツ屋NPC前へ移動 / " : "")
+                        + "所持 " + String.format("%,dG", wallet.coins),
+                CrossPlatformUi.bedrockWeaponIcon("burst_bomb"),
+                p -> plugin.warpToShop(p, ShopGuiManager.ShopKind.SHOES)));
         buttons.add(new CrossPlatformUi.MenuButton(
                 "ブキ検索・変更 (全181種)", NamedTextColor.GREEN, "名前検索・カテゴリ絞り込み・セット切替",
                 CrossPlatformUi.bedrockWeaponIcon("splattershot"),

@@ -681,6 +681,18 @@ public final class Match {
         }
         boolean shredder = sub && attackerSession != null
                 && attackerSession.has(GearAbility.OBJECT_SHREDDER);
+        // Brella Canopy Shield blocks frontal attacks while held open!
+        if (victim.brellaShieldOpen && attacker != null && !shredder) {
+            Vector facing = victim.player.getLocation().getDirection().clone().setY(0);
+            Vector toAttacker = attacker.getLocation().toVector().subtract(victim.player.getLocation().toVector()).setY(0);
+            if (facing.lengthSquared() > 0.001 && toAttacker.lengthSquared() > 0.001
+                    && facing.normalize().dot(toAttacker.normalize()) > 0.25) {
+                victim.player.getWorld().playSound(victim.player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.8f, 1.3f);
+                victim.player.getWorld().spawnParticle(Particle.END_ROD,
+                        victim.player.getLocation().add(0, 1.1, 0).add(facing.multiply(0.9)), 8, 0.3, 0.3, 0.3, 0.02);
+                amount *= 0.15;
+            }
+        }
         if (now < victim.shieldUntil && !shredder) {
             amount *= 0.3;
         }

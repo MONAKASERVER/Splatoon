@@ -227,8 +227,8 @@ public final class Settings {
         rankBalanceTeams = config.getBoolean("rank.balance-teams", true);
         rankWinPoints = clamp(config.getInt("rank.win-points", 100), 10, 1000);
         rankDrawPoints = clamp(config.getInt("rank.draw-points", 20), 0, 500);
-        rankWinExp = clamp(config.getInt("rank.win-exp", 300), 10, 5000);
-        rankLoseExp = clamp(config.getInt("rank.lose-exp", 120), 0, 5000);
+        rankWinExp = clamp(config.getInt("rank.win-exp", 1400), 10, 10000);
+        rankLoseExp = clamp(config.getInt("rank.lose-exp", 800), 0, 10000);
         rankGoldMedalPoints = clamp(config.getInt("rank.gold-medal-points", 15), 0, 200);
         rankSilverMedalPoints = clamp(config.getInt("rank.silver-medal-points", 5), 0, 200);
         rankPromotionSeriesEnabled = config.getBoolean("rank.promotion-series-enabled", true);

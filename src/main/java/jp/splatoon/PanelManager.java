@@ -35,10 +35,10 @@ public final class PanelManager {
 
     public void openMain(Player player) {
         Holder holder = new Holder(Kind.MAIN, null);
-        Inventory inventory = Bukkit.createInventory(holder, 27,
+        Inventory inventory = Bukkit.createInventory(holder, 36,
                 Component.text("スプラトゥーン メニュー", NamedTextColor.AQUA, TextDecoration.BOLD));
         holder.inventory = inventory;
-        fill(inventory, 27);
+        fill(inventory, 36);
 
         Match match = plugin.games().active();
         boolean queued = plugin.games().isQueued(player);
@@ -54,16 +54,16 @@ public final class PanelManager {
         }
         RankManager.Record rec = plugin.ranks().record(player);
         List<String> rankLore = new ArrayList<>();
-        rankLore.add("ウデマエ: " + rec.udemae.displayName()
+        rankLore.add("ランク: " + rec.rankLabel() + " (" + rec.exp + "/" + rec.expNeededForNextLevel() + " EXP)");
+        rankLore.add("ガチウデマエ: " + rec.udemae.displayName()
                 + (rec.inPromotion
                 ? " 【昇格戦 " + rec.promoWins + "勝" + rec.promoLosses + "敗】"
                 : " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p)"));
-        rankLore.add("ランク: " + rec.rankLabel() + " (" + rec.exp + "/" + rec.expNeededForNextLevel() + " EXP)");
         rankLore.add("戦績: " + rec.wins + "勝 " + rec.losses + "敗 (勝率 "
                 + String.format(java.util.Locale.ROOT, "%.1f%%", rec.winRate()) + ")");
         rankLore.add("総塗り: " + rec.totalPainted + " / 金表彰 " + rec.goldMedals + " 銀表彰 " + rec.silverMedals);
         rankLore.add("クリックで詳細をチャット表示");
-        inventory.setItem(4, item(Material.GOLD_INGOT, "あなたのランク・ウデマエ", rec.udemae.color(), rankLore));
+        inventory.setItem(4, item(Material.GOLD_INGOT, "あなたのランク・戦績", rec.udemae.color(), rankLore));
 
         inventory.setItem(11, item(Material.COMPASS, "ターフウォーに参加", NamedTextColor.AQUA,
                 List.of(joinLine, "インクで床を塗りつぶそう！")));
@@ -71,20 +71,36 @@ public final class PanelManager {
                 List.of(playing ? "試合から退出します" : "参加待機をキャンセルします")));
         inventory.setItem(15, item(Material.NETHER_STAR, "装備メニュー", NamedTextColor.LIGHT_PURPLE,
                 List.of("武器・ギア・3つのセットを変更", playing ? "試合中は変更できません" : "クリックで開く")));
-        inventory.setItem(18, item(Material.GOLDEN_HELMET, "ランキング (TOP 10)", NamedTextColor.GOLD,
-                List.of("ウデマエ・ランク・勝利数・塗り数", "クリックでランキングを表示")));
-        inventory.setItem(20, item(Material.BOOK, "ステータス", NamedTextColor.WHITE,
+
+        // Row 2: Shop NPC Fast-Travel (or direct shop open if NPC not yet placed)
+        inventory.setItem(19, shopWarpButton(ShopGuiManager.ShopKind.WEAPON));
+        inventory.setItem(21, shopWarpButton(ShopGuiManager.ShopKind.HEAD));
+        inventory.setItem(23, shopWarpButton(ShopGuiManager.ShopKind.CLOTHING));
+        inventory.setItem(25, shopWarpButton(ShopGuiManager.ShopKind.SHOES));
+
+        inventory.setItem(27, item(Material.GOLDEN_HELMET, "ランキング (TOP 10)", NamedTextColor.GOLD,
+                List.of("ランク・勝利数・塗り数・ガチウデマエ", "クリックでランキングを表示")));
+        inventory.setItem(29, item(Material.BOOK, "ステータス", NamedTextColor.WHITE,
                 statusLore(match, queued)));
-        inventory.setItem(22, item(Material.KNOWLEDGE_BOOK, "遊び方", NamedTextColor.GREEN,
-                List.of("右/左クリック: メインウェポン",
-                        "スニーク+クリック: サブウェポン",
-                        "F: スペシャル",
+        inventory.setItem(31, item(Material.KNOWLEDGE_BOOK, "遊び方", NamedTextColor.GREEN,
+                List.of("右クリック長押し: メイン武器 (専用モーション)",
+                        "スニーク+クリック / 2番: サブウェポン",
+                        "F / 3番: スペシャル",
                         "2分間で塗った面積を競います")));
-        inventory.setItem(24, item(Material.CHEST, "参加アイテムを取得", NamedTextColor.YELLOW,
+        inventory.setItem(33, item(Material.CHEST, "参加アイテムを取得", NamedTextColor.YELLOW,
                 List.of("コンパスと装備メニューを配ります")));
-        inventory.setItem(26, item(Material.ARROW, "閉じる", NamedTextColor.WHITE, List.of()));
+        inventory.setItem(35, item(Material.ARROW, "閉じる", NamedTextColor.WHITE, List.of()));
         player.openInventory(inventory);
         player.playSound(player.getLocation(), Sound.BLOCK_CHEST_OPEN, 0.5f, 1.3f);
+    }
+
+    private ItemStack shopWarpButton(ShopGuiManager.ShopKind kind) {
+        boolean hasNpc = plugin.hasShopNpc(kind);
+        String label = kind.shopType() + (hasNpc ? " へワープ" : " を開く");
+        List<String> lore = List.of(
+                kind.shopBrand() + " (" + kind.keeper() + ")",
+                hasNpc ? "クリックで設置済み店舗NPC前へワープ！" : "NPC未設置のためショップUIを直接開きます");
+        return item(kind.icon(), label, kind.accent(), lore);
     }
 
     private List<String> statusLore(Match match, boolean queued) {
@@ -473,17 +489,21 @@ public final class PanelManager {
                     plugin.loadouts().openMain(player);
                 }
             }
-            case 18 -> openRanking(player, RankManager.LeaderboardKind.UDEMAE);
-            case 20 -> {
+            case 19 -> plugin.warpToShop(player, ShopGuiManager.ShopKind.WEAPON);
+            case 21 -> plugin.warpToShop(player, ShopGuiManager.ShopKind.HEAD);
+            case 23 -> plugin.warpToShop(player, ShopGuiManager.ShopKind.CLOTHING);
+            case 25 -> plugin.warpToShop(player, ShopGuiManager.ShopKind.SHOES);
+            case 27 -> openRanking(player, RankManager.LeaderboardKind.RANK);
+            case 29 -> {
                 player.closeInventory();
                 player.performCommand("splatoon status");
             }
-            case 22 -> sendRules(player);
-            case 24 -> {
+            case 31 -> sendRules(player);
+            case 33 -> {
                 plugin.giveHubItem(player);
                 player.sendMessage(Text.success("参加用コンパスと装備メニューを渡しました。"));
             }
-            case 26 -> player.closeInventory();
+            case 35 -> player.closeInventory();
             default -> {
             }
         }

@@ -1,5 +1,9 @@
 package jp.splatoon;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.Consumable;
+import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -13,10 +17,24 @@ import org.bukkit.persistence.PersistentDataType;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Creates and identifies 3D-modeled main, sub, and special weapon items. */
+/** Creates and identifies 3D-modeled main, sub, special weapon items and 32x32 gear textures. */
 public final class Weapons {
 
     public static final String MODEL_PREFIX = "splatoon_weapons/";
+    public static final String GEAR_MODEL_PREFIX = "splatoon_gear/";
+    public static final String ABILITY_MODEL_PREFIX = "splatoon_ability/";
+
+    /**
+     * Silent, particle-free, non-finishing Consumable component attached to in-match weapons so
+     * holding Right-Click in AIR or on BLOCKS activates Minecraft 26.1.2's {@code minecraft:using_item},
+     * {@code use_duration}, and {@code use_cycle} 3D weapon animations!
+     */
+    private static final Consumable WEAPON_USE_ANIM = Consumable.consumable()
+            .consumeSeconds(3600.0f)
+            .animation(ItemUseAnimation.NONE)
+            .hasConsumeParticles(false)
+            .sound(Key.key("minecraft", "intentionally_empty"))
+            .build();
 
     private final SplatoonPlugin plugin;
     private final NamespacedKey key;
@@ -44,7 +62,26 @@ public final class Weapons {
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
     }
 
-    /** In-match main weapon item (hotbar slot 0). */
+    /** Applies the 32x32 pixel-art gear item texture model. */
+    public static void applyGearModel(ItemMeta meta, GearItem gear) {
+        if (meta == null || gear == null) {
+            return;
+        }
+        meta.setItemModel(NamespacedKey.minecraft(GEAR_MODEL_PREFIX + gear.id()));
+        meta.setUnbreakable(true);
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_DYE);
+    }
+
+    /** Applies the 32x32 pixel-art gear ability badge texture model. */
+    public static void applyAbilityModel(ItemMeta meta, GearAbility ability) {
+        if (meta == null || ability == null) {
+            return;
+        }
+        meta.setItemModel(NamespacedKey.minecraft(ABILITY_MODEL_PREFIX + ability.name().toLowerCase(java.util.Locale.ROOT)));
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
+    }
+
+    /** In-match main weapon item (hotbar slot 0) with native 3D hold-to-animate component. */
     public ItemStack create(WeaponType weapon, GameTeam team) {
         ItemStack item = new ItemStack(weapon.material());
         ItemMeta meta = item.getItemMeta();
@@ -59,12 +96,13 @@ public final class Weapons {
         lore.add(Component.text("サブ: " + weapon.subWeapon().displayName()
                         + " / スペシャル: " + weapon.specialWeapon().displayName(),
                 NamedTextColor.LIGHT_PURPLE).decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text("右/左クリック: 射撃  スニーク+クリック/2番: サブ  F/3番: SP",
+        lore.add(Component.text("右クリック長押し: 専用モーション発射/チャージ/コロコロ/傘  2番: サブ  F/3番: SP",
                 NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
         meta.lore(lore);
         applyModel(meta, weapon.modelId());
         meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, weapon.id());
         item.setItemMeta(meta);
+        item.setData(DataComponentTypes.CONSUMABLE, WEAPON_USE_ANIM);
         return item;
     }
 
