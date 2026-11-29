@@ -132,6 +132,7 @@ public final class Match {
     private final InkPalette palette;
     private final PrivateMatchManager.MatchMode matchMode;
     private BossBar bossBar;
+    private final Map<UUID, BossBar> playerBossBars = new LinkedHashMap<>();
 
     public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants) {
         this(plugin, arena, settings, participants, PrivateMatchManager.MatchMode.REGULAR, null);
@@ -253,7 +254,10 @@ public final class Match {
             session.assignTacticalMap(tacticalMapItem);
             session.apply(settings.inkMax, spawn, board, display);
             plugin.resourcePacks().applyMatchInkPack(player);
-            player.showBossBar(bossBar);
+            BossBar pBar = BossBar.bossBar(Component.text("スプラトゥーン"), 1.0f,
+                    session.team.bossBarColor(), BossBar.Overlay.PROGRESS);
+            playerBossBars.put(session.uuid, pBar);
+            player.showBossBar(pBar);
             player.sendMessage(paletteBanner);
             player.sendMessage(Text.info("武器: " + session.weapon.displayName()
                     + " / " + session.weapon.kitSummary()));
@@ -786,20 +790,83 @@ public final class Match {
     }
 
     private void updateBossBar() {
-        if (bossBar == null || state != State.PLAYING) {
+        if (state != State.PLAYING) {
             return;
         }
         int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
         float progress = durationTicks <= 0 ? 0f : (float) (durationTicks - elapsedTicks) / durationTicks;
+        float clampedProg = Math.max(0f, Math.min(1f, progress));
         double alphaPct = arena.percent(GameTeam.ORANGE);
         double bravoPct = arena.percent(GameTeam.BLUE);
-        bossBar.progress(Math.max(0f, Math.min(1f, progress)));
-        bossBar.color(alphaPct >= bravoPct ? GameTeam.ORANGE.bossBarColor() : GameTeam.BLUE.bossBarColor());
-        bossBar.name(Component.text("残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE)
-                .append(Component.text(GameTeam.ORANGE.displayName() + " " + Text.percent(alphaPct) + "  ",
-                        GameTeam.ORANGE.rgbTextColor()))
-                .append(Component.text(GameTeam.BLUE.displayName() + " " + Text.percent(bravoPct),
-                        GameTeam.BLUE.rgbTextColor())));
+        BossBar.Color leadColor = alphaPct >= bravoPct ? GameTeam.ORANGE.bossBarColor() : GameTeam.BLUE.bossBarColor();
+
+        for (PlayerSession viewer : sessions.values()) {
+            BossBar bar = playerBossBars.get(viewer.uuid);
+            if (bar == null) continue;
+            bar.progress(clampedProg);
+            bar.color(leadColor);
+
+            GameTeam myTeam = viewer.team;
+            GameTeam enemyTeam = myTeam.opposite();
+            Component leftRoster = buildTeamRosterComponent(myTeam);
+            Component rightRoster = buildTeamRosterComponent(enemyTeam);
+
+            int spStep = viewer.specialFull() ? 5 : Math.max(0, Math.min(4, (int) Math.floor(viewer.special / 20.0)));
+            String spTag = spStep >= 5 ? "[SP MAX!]" : ("[SP " + (spStep * 20) + "%]");
+
+            Component title = Component.empty()
+                    .append(leftRoster)
+                    .append(Component.text("  残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE, TextDecoration.BOLD))
+                    .append(rightRoster)
+                    .append(Component.text("  " + spTag,
+                            spStep >= 5 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
+                            spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC));
+            bar.name(title);
+        }
+    }
+
+    private Component buildTeamRosterComponent(GameTeam team) {
+        Component out = Component.empty();
+        boolean first = true;
+        for (PlayerSession s : sessions.values()) {
+            if (s.team != team) continue;
+            if (!first) {
+                out = out.append(Component.text(" ", NamedTextColor.DARK_GRAY));
+            }
+            first = false;
+            String shortWeapon = shortWeaponLabel(s.weapon);
+            if (!s.alive) {
+                // Dead player: grayed out with strikethrough + ×
+                out = out.append(Component.text("×" + shortWeapon, NamedTextColor.DARK_GRAY)
+                        .decorate(TextDecoration.STRIKETHROUGH));
+            } else if (s.specialFull()) {
+                // Alive + Special MAX: team color + bold glowing gold ★
+                out = out.append(Component.text(shortWeapon, team.rgbTextColor(), TextDecoration.BOLD))
+                        .append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD));
+            } else {
+                // Alive normal
+                out = out.append(Component.text(shortWeapon, team.rgbTextColor()));
+            }
+        }
+        return out;
+    }
+
+    private static String shortWeaponLabel(WeaponType w) {
+        if (w == null) return "ブキ";
+        return switch (w.weaponCategory()) {
+            case SHOOTER -> "シューター";
+            case ROLLER -> "ローラー";
+            case CHARGER -> "チャージャー";
+            case SLOSHER -> "スロッシャー";
+            case SPLATLING -> "スピナー";
+            case DUALIES -> "マニューバー";
+            case BRELLA -> "シェルター";
+            case BLASTER -> "ブラスター";
+            case BRUSH -> "フデ";
+            case STRINGER -> "弓";
+            case SPLATANA -> "ワイパー";
+            case GRIZZCO -> "クマサン";
+        };
     }
 
     public void damage(PlayerSession victim, double amount, Player attacker) {
@@ -2099,6 +2166,10 @@ public final class Match {
         cancelSpawnLanding(session);
         cancelSuperJump(session);
         beakons.removeIf(b -> b.ownerUuid().equals(player.getUniqueId()));
+        BossBar pBar = playerBossBars.remove(player.getUniqueId());
+        if (pBar != null) {
+            player.hideBossBar(pBar);
+        }
         if (bossBar != null) {
             player.hideBossBar(bossBar);
         }
@@ -2138,11 +2209,16 @@ public final class Match {
         activeSpawnLandings.clear();
         activeJumps.clear();
         beakons.clear();
-        if (bossBar != null) {
-            for (PlayerSession session : sessions.values()) {
+        for (PlayerSession session : sessions.values()) {
+            BossBar pBar = playerBossBars.get(session.uuid);
+            if (pBar != null) {
+                session.player.hideBossBar(pBar);
+            }
+            if (bossBar != null) {
                 session.player.hideBossBar(bossBar);
             }
         }
+        playerBossBars.clear();
         arena.restorePaintedBlocks();
         removeBombs();
 
