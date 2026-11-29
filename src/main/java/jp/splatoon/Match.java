@@ -133,6 +133,7 @@ public final class Match {
     private final PrivateMatchManager.MatchMode matchMode;
     private BossBar bossBar;
     private final Map<UUID, BossBar> playerBossBars = new LinkedHashMap<>();
+    private final SpecialManager specials;
 
     public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants) {
         this(plugin, arena, settings, participants, PrivateMatchManager.MatchMode.REGULAR, null);
@@ -143,6 +144,7 @@ public final class Match {
         this.plugin = plugin;
         this.arena = arena;
         this.settings = settings;
+        this.specials = new SpecialManager(plugin, this, arena, settings);
         this.matchMode = matchMode == null ? PrivateMatchManager.MatchMode.REGULAR : matchMode;
         this.durationTicks = settings.durationSeconds * 20;
 
@@ -325,6 +327,7 @@ public final class Match {
         elapsedTicks++;
         tickSpawnLandings();
         tickSuperJumps();
+        specials.tick();
         for (PlayerSession session : sessions.values()) {
             tickPlayer(session);
         }
@@ -462,6 +465,13 @@ public final class Match {
         if (session == null || !session.alive || session.superJumping || session.spawnLandingChoosing) {
             return;
         }
+        specials.handleSneakToggle(session, sneaking);
+        if (specials.blocksSquidForm(session.uuid)) {
+            if (session.squidForm || matchSquids.containsKey(session.uuid)) {
+                exitMatchSquid(session);
+            }
+            return;
+        }
         if (sneaking) {
             if (!session.charging) {
                 enterOrUpdateMatchSquid(session);
@@ -476,7 +486,8 @@ public final class Match {
         boolean wantSquid = player.isSneaking()
                 && !session.charging
                 && !session.superJumping
-                && !session.spawnLandingChoosing;
+                && !session.spawnLandingChoosing
+                && !specials.blocksSquidForm(session.uuid);
         if (wantSquid) {
             enterOrUpdateMatchSquid(session);
         } else if (session.squidForm || matchSquids.containsKey(session.uuid)) {
@@ -771,6 +782,11 @@ public final class Match {
             if (!player.isOnline() || session.spawnLandingChoosing) {
                 continue;
             }
+            Component spBar = specials.actionBarOverride(session);
+            if (spBar != null) {
+                player.sendActionBar(spBar);
+                continue;
+            }
             boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(player);
             player.sendActionBar(CustomHud.actionBar(session, settings, useCustomFont));
         }
@@ -866,6 +882,10 @@ public final class Match {
         if (now < victim.protectedUntil) {
             return;
         }
+        amount = specials.interceptDamage(victim, amount, attacker, sub);
+        if (amount <= 0) {
+            return;
+        }
         PlayerSession attackerSession = attacker == null ? null : session(attacker);
         if (sub) {
             amount *= Math.max(0.10, 1.0 - 0.30 * victim.count(GearAbility.SUB_RESIST));
@@ -944,10 +964,19 @@ public final class Match {
         }
     }
 
-    /** Unleashes the weapon's fixed Splatoon 3 special (all 19 types). */
+    public SpecialManager specials() {
+        return specials;
+    }
+
+    public java.util.Collection<PlayerSession> allSessions() {
+        return sessions.values();
+    }
+
+    /** Unleashes the weapon's fixed Splatoon 3 special (all 19 types via SpecialManager). */
     public boolean activateSpecial(PlayerSession session) {
         if (session == null || !session.alive || session.superJumping || session.spawnLandingChoosing
-                || !session.player.isOnline() || !session.specialFull()) {
+                || !session.player.isOnline() || !session.specialFull()
+                || specials.hasActiveSpecial(session.uuid)) {
             return false;
         }
         Player player = session.player;
@@ -958,32 +987,29 @@ public final class Match {
         int power = session.count(GearAbility.SPECIAL_POWER);
         SpecialType special = session.weapon.specialWeapon();
 
-        switch (special) {
-            case TRIZOOKA -> useTrizooka(session, power);
-            case BIG_BUBBLER -> useBigBubbler(session, power);
-            case ZIPCASTER -> useZipcaster(session, power);
-            case TENTA_MISSILES -> useTentaMissiles(session, power);
-            case INK_STORM -> useInkStorm(session, power);
-            case BOOYAH_BOMB -> useBooyahBomb(session, power);
-            case WAVE_BREAKER -> useWaveBreaker(session, power);
-            case INK_VAC -> useInkVac(session, power);
-            case KILLER_WAIL_51 -> useKillerWail51(session, power);
-            case INKJET -> useInkjet(session, power);
-            case ULTRA_STAMP -> useUltraStamp(session, power);
-            case CRAB_TANK -> useCrabTank(session, power);
-            case REEFSLIDER -> useReefslider(session, power);
-            case TRIPLE_INKSTRIKE -> useTripleInkstrike(session, power);
-            case TACTICOOLER -> useTacticooler(session, power);
-            case SUPER_CHUMP -> useSuperChump(session, power);
-            case SPLATTERCOLOR_SCREEN -> useSplattercolorScreen(session, power);
-            case TRIPLE_SPLASHDOWN -> useTripleSplashdown(session, power);
-            case KRAKEN_ROYALE -> useKrakenRoyale(session, power);
-        }
+        specials.activate(session, special, power);
 
         player.sendMessage(Text.success("スペシャル「" + special.displayName() + "」発動！"));
         player.sendActionBar(Component.text(special.displayName() + "！", special.color(),
                 TextDecoration.BOLD));
         return true;
+    }
+
+    /** Recall Super Jump back to the activation marker for Zipcaster & Inkjet. */
+    public void startSpecialRecallJump(PlayerSession jumper, Location recallLoc, String label) {
+        if (cleaned || state != State.PLAYING || jumper == null || !jumper.alive
+                || !jumper.player.isOnline() || recallLoc == null) {
+            return;
+        }
+        cancelSpawnLanding(jumper);
+        cancelSuperJump(jumper);
+        jumper.resetWeaponState();
+        Location landing = arena.safeLandingLocation(recallLoc.clone());
+        ActiveSuperJump recall = new ActiveSuperJump(
+                jumper, null, null, label,
+                jumper.player.getLocation().clone(), landing, 4, 16, false, true);
+        activeJumps.put(jumper.uuid, recall);
+        launchSuperJump(recall);
     }
 
     private Vector horizontalDirection(Player player) {
@@ -2146,6 +2172,7 @@ public final class Match {
             return;
         }
         exitMatchSquid(session);
+        specials.onPlayerQuit(player.getUniqueId());
         cancelSpawnLanding(session);
         cancelSuperJump(session);
         beakons.removeIf(b -> b.ownerUuid().equals(player.getUniqueId()));
@@ -2174,6 +2201,7 @@ public final class Match {
             return;
         }
         cleaned = true;
+        specials.cleanup();
         for (MatchSquidState st : matchSquids.values()) {
             if (st.stand != null && !st.stand.isDead()) {
                 st.stand.remove();

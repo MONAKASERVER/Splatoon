@@ -65,6 +65,15 @@ public final class GameListener implements Listener {
                 }
                 return;
             }
+            if (match.specials().hasActiveSpecial(player.getUniqueId()) && !tacticalMap
+                    && event.getAction() != org.bukkit.event.block.Action.PHYSICAL) {
+                event.setCancelled(true);
+                boolean isLeft = event.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_AIR
+                        || event.getAction() == org.bukkit.event.block.Action.LEFT_CLICK_BLOCK;
+                if (match.specials().handleClick(session, isLeft, player.isSneaking())) {
+                    return;
+                }
+            }
             switch (event.getAction()) {
                 case RIGHT_CLICK_AIR -> {
                     if (tacticalMap) {
@@ -342,6 +351,11 @@ public final class GameListener implements Listener {
             plugin.ui().openSuperJumpMenu(player);
             return;
         }
+        if (match.specials().hasActiveSpecial(player.getUniqueId())) {
+            if (match.specials().handleClick(session, true, player.isSneaking())) {
+                return;
+            }
+        }
         if (plugin.weapons().of(item) != null) {
             if (player.isSneaking()) {
                 plugin.combat().throwBomb(player, session);
@@ -462,6 +476,7 @@ public final class GameListener implements Listener {
         session.deaths++;
         session.alive = false;
         match.exitMatchSquid(session);
+        match.specials().onPlayerDeath(player.getUniqueId());
         match.cancelSpawnLanding(session);
         match.cancelSuperJump(session);
 
@@ -694,8 +709,12 @@ public final class GameListener implements Listener {
         event.setCancelled(true);
         PlayerSession session = match.session(player);
         if (session != null) {
-            // The swap-hands key doubles as the special activation key in the arena.
-            match.activateSpecial(session);
+            if (match.specials().hasActiveSpecial(player.getUniqueId())) {
+                match.specials().handleSecondaryKey(session);
+            } else {
+                // The swap-hands key doubles as the special activation key in the arena.
+                match.activateSpecial(session);
+            }
         }
     }
 
