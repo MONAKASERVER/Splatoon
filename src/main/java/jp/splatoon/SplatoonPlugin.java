@@ -225,61 +225,79 @@ public final class SplatoonPlugin extends JavaPlugin {
         return true;
     }
 
+    /** Fixed hotbar slot for Match Select (slot 0 = leftmost) and Menu (slot 8 = rightmost) outside matches. */
+    public static final int HUB_MATCH_SLOT = 0;
+    public static final int HUB_MENU_SLOT = 8;
+
+    public boolean isHubLockedItem(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return false;
+        }
+        var pdc = item.getItemMeta().getPersistentDataContainer();
+        return pdc.has(hubItemKey, PersistentDataType.BYTE)
+                || pdc.has(loadoutItemKey, PersistentDataType.BYTE);
+    }
+
     public void giveHubItem(Player player) {
         giveHubItems(player, true, true);
     }
 
-    /** Called on join; honours the hub.give-join-item / hub.give-loadout-item settings. */
+    /** Called on join / match exit; pins Match Select to slot 0 and Menu to slot 8. */
     public void giveHubItemsOnJoin(Player player) {
         giveHubItems(player, settings.giveJoinItem, settings.giveLoadoutItem);
     }
 
     private void giveHubItems(Player player, boolean joinItem, boolean loadoutItem) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         if (joinItem) {
-            if (!replaceLegacyHubItem(player, hubItemKey, createJoinItem()) && !hasItem(player, hubItemKey)) {
-                placeItem(player, createJoinItem(), 8);
-            }
+            pinHubItemToSlot(player, hubItemKey, createJoinItem(), HUB_MATCH_SLOT);
         }
         if (loadoutItem) {
-            if (!replaceLegacyHubItem(player, loadoutItemKey, createLoadoutItem()) && !hasItem(player, loadoutItemKey)) {
-                placeItem(player, createLoadoutItem(), 7);
-            }
+            pinHubItemToSlot(player, loadoutItemKey, createLoadoutItem(), HUB_MENU_SLOT);
         }
     }
 
-    /** Upgrades old COMPASS / NETHER_STAR hub items in-place to the new textured STICK items for JE + BE. */
-    private boolean replaceLegacyHubItem(Player player, NamespacedKey key, ItemStack updated) {
-        ItemStack[] contents = player.getInventory().getContents();
+    /**
+     * Ensures the hub item identified by {@code key} sits strictly at {@code targetSlot},
+     * removing any duplicates/legacy items from other slots and safely relocating any
+     * non-hub item currently occupying {@code targetSlot}.
+     */
+    private void pinHubItemToSlot(Player player, NamespacedKey key, ItemStack fresh, int targetSlot) {
+        var inv = player.getInventory();
+        ItemStack[] contents = inv.getContents();
         for (int i = 0; i < contents.length; i++) {
+            if (i == targetSlot) continue;
             ItemStack item = contents[i];
-            if (item == null || !item.hasItemMeta()) continue;
-            if (item.getItemMeta().getPersistentDataContainer().has(key, PersistentDataType.BYTE)) {
-                if (item.getType() != org.bukkit.Material.STICK) {
-                    player.getInventory().setItem(i, updated);
+            if (item != null && item.hasItemMeta()
+                    && item.getItemMeta().getPersistentDataContainer().has(key, PersistentDataType.BYTE)) {
+                inv.setItem(i, null);
+            }
+        }
+        ItemStack offhand = inv.getItemInOffHand();
+        if (offhand != null && offhand.hasItemMeta()
+                && offhand.getItemMeta().getPersistentDataContainer().has(key, PersistentDataType.BYTE)) {
+            inv.setItemInOffHand(null);
+        }
+        ItemStack existing = inv.getItem(targetSlot);
+        if (existing != null && !existing.getType().isAir() && !isHubLockedItem(existing)) {
+            int empty = inv.firstEmpty();
+            if (empty >= 0 && empty != HUB_MATCH_SLOT && empty != HUB_MENU_SLOT) {
+                inv.setItem(empty, existing);
+            } else {
+                // Find any free slot other than the two pinned slots
+                for (int s = 0; s < 36; s++) {
+                    if (s == HUB_MATCH_SLOT || s == HUB_MENU_SLOT) continue;
+                    ItemStack cur = inv.getItem(s);
+                    if (cur == null || cur.getType().isAir()) {
+                        inv.setItem(s, existing);
+                        break;
+                    }
                 }
-                return true;
             }
         }
-        return false;
-    }
-
-    private boolean hasItem(Player player, NamespacedKey key) {
-        for (ItemStack item : player.getInventory().getContents()) {
-            if (item != null && item.getItemMeta() != null
-                    && item.getItemMeta().getPersistentDataContainer()
-                    .has(key, PersistentDataType.BYTE)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void placeItem(Player player, ItemStack item, int preferredSlot) {
-        if (player.getInventory().getItem(preferredSlot) == null) {
-            player.getInventory().setItem(preferredSlot, item);
-        } else {
-            player.getInventory().addItem(item);
-        }
+        inv.setItem(targetSlot, fresh);
     }
 
     private ItemStack createJoinItem() {

@@ -636,7 +636,8 @@ public final class GameListener implements Listener {
             }
             return;
         }
-        if (plugin.lobby().isLobbyWeapon(event.getItemDrop().getItemStack())) {
+        if (plugin.lobby().isLobbyWeapon(event.getItemDrop().getItemStack())
+                || plugin.isHubLockedItem(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
         }
     }
@@ -675,8 +676,30 @@ public final class GameListener implements Listener {
             }
             return;
         }
-        if (event.getWhoClicked() instanceof Player player && isInMatch(player)) {
-            event.setCancelled(true);
+        if (event.getWhoClicked() instanceof Player player) {
+            if (isInMatch(player)) {
+                event.setCancelled(true);
+                return;
+            }
+            if (player.getGameMode() != org.bukkit.GameMode.CREATIVE) {
+                if (plugin.isHubLockedItem(event.getCurrentItem())
+                        || plugin.isHubLockedItem(event.getCursor())) {
+                    event.setCancelled(true);
+                    return;
+                }
+                if (event.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY) {
+                    int hb = event.getHotbarButton();
+                    if (hb == SplatoonPlugin.HUB_MATCH_SLOT || hb == SplatoonPlugin.HUB_MENU_SLOT) {
+                        event.setCancelled(true);
+                        return;
+                    }
+                }
+                if (event.getClickedInventory() == player.getInventory()
+                        && (event.getSlot() == SplatoonPlugin.HUB_MATCH_SLOT
+                                || event.getSlot() == SplatoonPlugin.HUB_MENU_SLOT)) {
+                    event.setCancelled(true);
+                }
+            }
         }
     }
 
@@ -698,8 +721,26 @@ public final class GameListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (event.getWhoClicked() instanceof Player player && isInMatch(player)) {
-            event.setCancelled(true);
+        if (event.getWhoClicked() instanceof Player player) {
+            if (isInMatch(player)) {
+                event.setCancelled(true);
+                return;
+            }
+            if (player.getGameMode() != org.bukkit.GameMode.CREATIVE) {
+                if (plugin.isHubLockedItem(event.getOldCursor())) {
+                    event.setCancelled(true);
+                    return;
+                }
+                for (int raw : event.getRawSlots()) {
+                    if (event.getView().getInventory(raw) == player.getInventory()) {
+                        int slot = event.getView().convertSlot(raw);
+                        if (slot == SplatoonPlugin.HUB_MATCH_SLOT || slot == SplatoonPlugin.HUB_MENU_SLOT) {
+                            event.setCancelled(true);
+                            return;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -708,6 +749,11 @@ public final class GameListener implements Listener {
         Match match = plugin.games().active();
         Player player = event.getPlayer();
         if (match == null || !match.contains(player.getUniqueId())) {
+            if (player.getGameMode() != org.bukkit.GameMode.CREATIVE
+                    && (plugin.isHubLockedItem(event.getMainHandItem())
+                            || plugin.isHubLockedItem(event.getOffHandItem()))) {
+                event.setCancelled(true);
+            }
             return;
         }
         event.setCancelled(true);

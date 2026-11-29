@@ -2188,6 +2188,7 @@ public final class Match {
         } else {
             plugin.resourcePacks().removeMatchInkPack(player);
             session.restore(true, exitLocation(session));
+            plugin.giveHubItemsOnJoin(player);
         }
         broadcast(Text.info(plugin.bedrock().displayName(player) + " が試合から退出しました"));
         if (sessions.isEmpty()) {
@@ -2240,6 +2241,7 @@ public final class Match {
             }
             plugin.resourcePacks().removeMatchInkPack(player);
             session.restore(true, exitLocation(session));
+            plugin.giveHubItemsOnJoin(player);
             player.setFallDistance(0);
             player.sendMessage(Text.info("ハブに戻りました。また /splatoon join で参加できます！"));
         }
