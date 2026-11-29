@@ -84,7 +84,7 @@ public final class PanelManager {
                 statusLore(match, queued)));
         inventory.setItem(31, item(Material.KNOWLEDGE_BOOK, "遊び方", NamedTextColor.GREEN,
                 List.of("右クリック長押し: メイン武器 (専用モーション)",
-                        "スニーク+クリック / 2番: サブウェポン",
+                        "Qキー / 2番: サブウェポン",
                         "F / 3番: スペシャル",
                         "2分間で塗った面積を競います")));
         inventory.setItem(33, item(Material.CHEST, "参加アイテムを取得", NamedTextColor.YELLOW,
@@ -739,7 +739,7 @@ public final class PanelManager {
         player.sendMessage(Component.text("===== 遊び方 =====", NamedTextColor.AQUA,
                 TextDecoration.BOLD));
         player.sendMessage(Text.info("右/左クリック: メインウェポン（長押し連射対応）"));
-        player.sendMessage(Text.info("スニーク+クリック または 2番スロット: サブウェポン"));
+        player.sendMessage(Text.info("Qキー または 2番スロット: サブウェポン"));
         player.sendMessage(Text.info("ゲージ満タンで F キー または 3番スロット: スペシャル"));
         player.sendMessage(Text.info("4番スロット「戦況マップ」をクリック（または /splatoon jump）: 味方・ビーコン・自陣へスーパージャンプ"));
         player.sendMessage(Text.info("自分のインクの上では移動が速く、インクも回復します"));

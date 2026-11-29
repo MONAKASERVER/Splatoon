@@ -804,7 +804,7 @@ public final class Match {
         setLine(3, Component.text(GameTeam.BLUE.displayName() + "  ", GameTeam.BLUE.rgbTextColor())
                 .append(Component.text(Text.percent(arena.percent(GameTeam.BLUE)), NamedTextColor.WHITE)));
         setLine(4, Component.text(" "));
-        setLine(5, Component.text("右/左クリック: 射撃 / 2番: サブ", NamedTextColor.DARK_GRAY));
+        setLine(5, Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
         setLine(6, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
     }
 

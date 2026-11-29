@@ -138,7 +138,7 @@ public final class Weapons {
                 Component.text(sub.description(), NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                 Component.text(chargeable
                                 ? "右クリック長押しで「ため」→ 離して発射！（クリック即投げも可）"
-                                : "クリックで発動（メイン装備中はスニーク+クリック）", NamedTextColor.DARK_GRAY)
+                                : "Qキー または 2番スロットで発動", NamedTextColor.DARK_GRAY)
                         .decoration(TextDecoration.ITALIC, false)));
         applyModel(meta, sub.modelId());
         meta.getPersistentDataContainer().set(subItemKey, PersistentDataType.STRING, sub.id());
@@ -281,7 +281,7 @@ public final class Weapons {
                 Component.text(sub.description(), NamedTextColor.GRAY)
                         .decoration(TextDecoration.ITALIC, false),
                 Component.empty(),
-                Component.text("スニーク + クリック / 2番スロットで発動", NamedTextColor.WHITE)
+                Component.text("Qキー / 2番スロットで発動", NamedTextColor.WHITE)
                         .decoration(TextDecoration.ITALIC, false)));
         applyModel(meta, sub.modelId());
         item.setItemMeta(meta);

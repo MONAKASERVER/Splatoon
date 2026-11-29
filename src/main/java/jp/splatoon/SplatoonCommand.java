@@ -1411,7 +1411,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     .append(Component.text(" - コイン・ブキチケット・ギアEXP管理", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon arena rebuild|tp|info", NamedTextColor.YELLOW));
         }
-        sender.sendMessage(Component.text("遊び方: 右クリック/左クリックでインクを発射、スニーク+クリックでボム。"
+        sender.sendMessage(Component.text("遊び方: 右クリック/左クリックでインクを発射、Qキーまたは2番スロットでサブウェポン。"
                 + " 自分のインクの上では移動が速く、敵インクの上ではダメージを受けます。",
                 NamedTextColor.GRAY));
     }

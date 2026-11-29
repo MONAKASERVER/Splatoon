@@ -39,6 +39,8 @@ import org.bukkit.persistence.PersistentDataType;
 public final class GameListener implements Listener {
 
     private final SplatoonPlugin plugin;
+    /** Guards against the extra ARM_SWING packet Minecraft sends on the same tick as Q (Drop Item). */
+    private final java.util.Map<java.util.UUID, Long> lastDropSubAt = new java.util.HashMap<>();
 
     public GameListener(SplatoonPlugin plugin) {
         this.plugin = plugin;
@@ -82,14 +84,9 @@ public final class GameListener implements Listener {
                         return;
                     }
                     if (mainWeapon) {
-                        if (player.isSneaking()) {
-                            event.setCancelled(true);
-                            plugin.combat().throwBomb(player, session);
-                        } else {
-                            // Leave RIGHT_CLICK_AIR uncancelled so DataComponentTypes.CONSUMABLE starts
-                            // minecraft:using_item & plays every weapon's dedicated 3D motion!
-                            plugin.combat().onMainWeaponPress(player, session, false);
-                        }
+                        // Leave RIGHT_CLICK_AIR uncancelled so DataComponentTypes.CONSUMABLE starts
+                        // minecraft:using_item & plays every weapon's dedicated 3D motion!
+                        plugin.combat().onMainWeaponPress(player, session, false);
                         return;
                     }
                     if (subWeapon) {
@@ -116,16 +113,11 @@ public final class GameListener implements Listener {
                         return;
                     }
                     if (mainWeapon) {
-                        if (player.isSneaking()) {
-                            event.setCancelled(true);
-                            plugin.combat().throwBomb(player, session);
-                        } else {
-                            // Block world interactions (chests/doors/buttons) while STILL allowing item use
-                            // so 3D weapon animations work even when aiming directly at a block!
-                            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-                            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
-                            plugin.combat().onMainWeaponPress(player, session, false);
-                        }
+                        // Block world interactions (chests/doors/buttons) while STILL allowing item use
+                        // so 3D weapon animations work even when aiming directly at a block!
+                        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+                        event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+                        plugin.combat().onMainWeaponPress(player, session, false);
                         return;
                     }
                     if (subWeapon) {
@@ -154,9 +146,7 @@ public final class GameListener implements Listener {
                     }
                     if (mainWeapon && plugin.settings().shootOnLeftClick) {
                         event.setCancelled(true);
-                        if (player.isSneaking()) {
-                            plugin.combat().throwBomb(player, session);
-                        } else if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
+                        if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
                                 && (player.isHandRaised() || player.isSprinting())) {
                             plugin.combat().performDualieRoll(player, session);
                         } else {
@@ -351,15 +341,17 @@ public final class GameListener implements Listener {
             plugin.ui().openSuperJumpMenu(player);
             return;
         }
+        Long dropAt = lastDropSubAt.get(player.getUniqueId());
+        if (dropAt != null && System.currentTimeMillis() - dropAt < 120L) {
+            return;
+        }
         if (match.specials().hasActiveSpecial(player.getUniqueId())) {
             if (match.specials().handleClick(session, true, player.isSneaking())) {
                 return;
             }
         }
         if (plugin.weapons().of(item) != null) {
-            if (player.isSneaking()) {
-                plugin.combat().throwBomb(player, session);
-            } else if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
+            if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
                     && (player.isHandRaised() || player.isSprinting())) {
                 plugin.combat().performDualieRoll(player, session);
             } else {
@@ -631,8 +623,20 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        if (isInMatch(event.getPlayer())
-                || plugin.lobby().isLobbyWeapon(event.getItemDrop().getItemStack())) {
+        Player player = event.getPlayer();
+        Match match = plugin.games().active();
+        if (match != null && match.contains(player.getUniqueId())) {
+            event.setCancelled(true);
+            PlayerSession session = match.session(player);
+            if (session != null && match.state() == Match.State.PLAYING
+                    && session.alive && !session.spawnLandingChoosing && !session.superJumping
+                    && !match.specials().hasActiveSpecial(player.getUniqueId())) {
+                lastDropSubAt.put(player.getUniqueId(), System.currentTimeMillis());
+                plugin.combat().throwBomb(player, session);
+            }
+            return;
+        }
+        if (plugin.lobby().isLobbyWeapon(event.getItemDrop().getItemStack())) {
             event.setCancelled(true);
         }
     }
