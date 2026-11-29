@@ -117,6 +117,8 @@ public final class Match {
     private final Map<UUID, ActiveSuperJump> activeJumps = new LinkedHashMap<>();
     private final Map<UUID, SpawnLandingState> activeSpawnLandings = new LinkedHashMap<>();
     private final Map<UUID, MatchSquidState> matchSquids = new LinkedHashMap<>();
+    /** Remaining respawn wait ticks per eliminated player (Spectator killcam -> respawn). */
+    private final Map<UUID, Integer> pendingRespawns = new LinkedHashMap<>();
     private final int durationTicks;
     private org.bukkit.inventory.ItemStack tacticalMapItem;
 
@@ -353,6 +355,7 @@ public final class Match {
 
     private void tickPlaying() {
         elapsedTicks++;
+        tickPendingRespawns();
         tickSpawnLandings();
         tickSuperJumps();
         specials.tick();
@@ -742,6 +745,9 @@ public final class Match {
         for (PlayerSession session : sessions.values()) {
             exitMatchSquid(session);
             cancelSpawnLanding(session);
+            if (pendingRespawns.remove(session.uuid) != null && session.player.isOnline()) {
+                session.player.setGameMode(org.bukkit.GameMode.ADVENTURE);
+            }
         }
 
         double orange = arena.percent(GameTeam.ORANGE);
@@ -2236,7 +2242,67 @@ public final class Match {
         }
     }
 
+    /** Begins the Splatoon 3 respawn wait countdown (Spectator camera -> respawn). */
     public void onRespawn(PlayerSession session) {
+        if (cleaned || !sessions.containsKey(session.uuid)) {
+            return;
+        }
+        if (state != State.PLAYING || settings.respawnSeconds <= 0) {
+            completeRespawn(session);
+            return;
+        }
+        int baseTicks = settings.respawnSeconds * 20;
+        if (specials.hasTacticoolerBuff(session.uuid)) {
+            baseTicks = 30; // 1.5s fast respawn with Tacticooler!
+        } else {
+            int qr = session.count(GearAbility.QUICK_RESPAWN);
+            baseTicks = Math.max(40, baseTicks - qr * 20);
+        }
+        if (session.lastAttacker != null) {
+            PlayerSession killer = sessions.get(session.lastAttacker);
+            if (killer != null && killer.has(GearAbility.RESPAWN_PUNISHER)) {
+                baseTicks += 30;
+            }
+        }
+        session.alive = false;
+        pendingRespawns.put(session.uuid, baseTicks);
+        Player player = session.player;
+        if (player.isOnline()) {
+            player.setGameMode(org.bukkit.GameMode.SPECTATOR);
+            int sec = Math.max(1, (baseTicks + 19) / 20);
+            showTitle(player,
+                    Component.text("やられた！", NamedTextColor.RED, TextDecoration.BOLD),
+                    Component.text("復活まで あと " + sec + " 秒", NamedTextColor.WHITE));
+        }
+    }
+
+    private void tickPendingRespawns() {
+        if (pendingRespawns.isEmpty()) return;
+        for (UUID uuid : new ArrayList<>(pendingRespawns.keySet())) {
+            Integer rem = pendingRespawns.get(uuid);
+            if (rem == null) continue;
+            PlayerSession session = sessions.get(uuid);
+            if (session == null || !session.player.isOnline()) {
+                pendingRespawns.remove(uuid);
+                continue;
+            }
+            int next = rem - 1;
+            if (next <= 0) {
+                pendingRespawns.remove(uuid);
+                completeRespawn(session);
+            } else {
+                pendingRespawns.put(uuid, next);
+                if (next % 20 == 0) {
+                    int sec = next / 20;
+                    session.player.sendActionBar(Component.text("復活まで あと " + sec + " 秒...",
+                            NamedTextColor.YELLOW, TextDecoration.BOLD));
+                    session.player.playSound(session.player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, 1.2f);
+                }
+            }
+        }
+    }
+
+    private void completeRespawn(PlayerSession session) {
         if (cleaned || !sessions.containsKey(session.uuid)) {
             return;
         }
@@ -2246,6 +2312,9 @@ public final class Match {
         }
         if (spawn == null) {
             return;
+        }
+        if (session.player.isOnline()) {
+            session.player.setGameMode(org.bukkit.GameMode.ADVENTURE);
         }
         boolean doLanding = state == State.PLAYING && settings.spawnLandingEnabled && settings.spawnLandingOnRespawn;
         session.respawn(settings.inkMax, doLanding ? null : spawn, settings.spawnProtectionTicks);
@@ -2269,6 +2338,7 @@ public final class Match {
             return;
         }
         exitMatchSquid(session);
+        pendingRespawns.remove(player.getUniqueId());
         specials.onPlayerQuit(player.getUniqueId());
         cancelSpawnLanding(session);
         cancelSuperJump(session);
@@ -2317,6 +2387,7 @@ public final class Match {
             }
         }
         activeSpawnLandings.clear();
+        pendingRespawns.clear();
         activeJumps.clear();
         beakons.clear();
         for (PlayerSession session : sessions.values()) {

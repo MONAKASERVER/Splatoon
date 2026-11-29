@@ -31,6 +31,7 @@ public final class Settings {
     public final int durationSeconds;
     public final int resultsSeconds;
     public final int spawnProtectionTicks;
+    public final int respawnSeconds;
     public final boolean broadcastResults;
     public final boolean specialAutoActivate;
     public final boolean spawnLandingEnabled;
@@ -152,6 +153,7 @@ public final class Settings {
         durationSeconds = Math.max(20, config.getInt("game.duration-seconds", 120));
         resultsSeconds = clamp(config.getInt("game.results-seconds", 10), 1, 30);
         spawnProtectionTicks = Math.max(0, config.getInt("game.spawn-protection-ticks", 20));
+        respawnSeconds = clamp(config.getInt("game.respawn-seconds", 6), 0, 20);
         broadcastResults = config.getBoolean("game.broadcast-results", true);
         specialAutoActivate = config.getBoolean("game.special-auto-activate", false);
         spawnLandingEnabled = config.getBoolean("game.spawn-landing.enabled", true);

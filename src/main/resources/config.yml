@@ -43,6 +43,8 @@ game:
   results-seconds: 10
   # リスポーン後の無敵時間 (tick)
   spawn-protection-ticks: 20
+  # やられてから復活するまでの待機秒数（エナジースタンド／復活時間短縮ギアで短縮）
+  respawn-seconds: 6
   # 試合結果をサーバー全体にもアナウンスする
   broadcast-results: true
   # スペシャルが100%になって5秒後に自動発動するか (false 推奨: Fキー / 3番スロットで手動発動)
