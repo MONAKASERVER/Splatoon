@@ -613,13 +613,17 @@ public final class EconomyManager {
             if (plugin.plaza() != null && plugin.plaza().isSquid(player)) {
                 continue;
             }
-            if (plugin.paintWand() != null && plugin.paintWand().isEnabled(player)) {
+            org.bukkit.inventory.ItemStack hand = player.getInventory().getItemInMainHand();
+            if (plugin.paintWand() != null && plugin.paintWand().isWand(hand)) {
                 continue;
             }
-            if (plugin.lobby() != null && plugin.lobby().isWandEnabled(player)) {
+            if (plugin.lobby() != null && plugin.lobby().isWand(hand)) {
                 continue;
             }
-            if (plugin.deathZones() != null && plugin.deathZones().isWandEnabled(player)) {
+            if (plugin.deathZones() != null && plugin.deathZones().isWand(hand)) {
+                continue;
+            }
+            if (plugin.grates() != null && plugin.grates().isNoPhaseWand(hand)) {
                 continue;
             }
             Wallet w = wallet(player);
