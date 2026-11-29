@@ -59,10 +59,23 @@ public final class PaintWandManager {
         public WandMode opposite() { return this == PAINTABLE ? UNPAINTABLE : PAINTABLE; }
     }
 
+    public enum SelectShape {
+        SINGLE("単体"),
+        AREA("範囲");
+
+        private final String label;
+        SelectShape(String label) { this.label = label; }
+        public String label() { return label; }
+        public SelectShape opposite() { return this == SINGLE ? AREA : SINGLE; }
+    }
+
     private static final class PlayerWandState {
         boolean enabled;
         boolean preview;
         WandMode mode = WandMode.UNPAINTABLE;
+        SelectShape shape = SelectShape.SINGLE;
+        Stage.BlockPos pos1;
+        Stage.BlockPos pos2;
         long lastFeedbackAt;
     }
 
@@ -70,8 +83,11 @@ public final class PaintWandManager {
             new Particle.DustOptions(Color.fromRGB(52, 235, 96), 1.25f);
     private static final Particle.DustOptions DUST_UNPAINTABLE =
             new Particle.DustOptions(Color.fromRGB(240, 48, 56), 1.25f);
+    private static final Particle.DustOptions DUST_POS1 =
+            new Particle.DustOptions(Color.fromRGB(40, 210, 250), 1.45f);
     private static final double PREVIEW_RADIUS_SQ = 48.0 * 48.0;
     private static final int MAX_PREVIEW_BLOCKS_PER_TICK = 400;
+    private static final int MAX_AREA_BLOCKS = 50_000;
 
     private final SplatoonPlugin plugin;
     private final Map<UUID, PlayerWandState> states = new HashMap<>();
@@ -99,6 +115,29 @@ public final class PaintWandManager {
         return st == null ? WandMode.UNPAINTABLE : st.mode;
     }
 
+    public SelectShape shape(Player player) {
+        PlayerWandState st = states.get(player.getUniqueId());
+        return st == null ? SelectShape.SINGLE : st.shape;
+    }
+
+    public void setShape(Player player, SelectShape shape) {
+        PlayerWandState st = state(player);
+        st.shape = shape;
+        st.pos1 = null;
+        st.pos2 = null;
+        st.lastFeedbackAt = System.currentTimeMillis();
+        if (st.enabled) {
+            giveOrUpdateWand(player, st.mode, st.shape);
+        }
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, shape == SelectShape.AREA ? 1.6f : 1.1f);
+        player.sendActionBar(Component.text(
+                "ワンド範囲モード → [" + shape.label() + "選択] "
+                        + (shape == SelectShape.AREA ? "(左:始点Pos1 / 右:終点Pos2で一括適用 / スニーク+左:一括解除)" : "(右:選択 / 左:解除)"),
+                NamedTextColor.AQUA, TextDecoration.BOLD));
+        player.sendMessage(Text.info("ワンドを「" + shape.label() + "選択モード」に切り替えました。"
+                + (shape == SelectShape.AREA ? " 左クリックで始点(Pos1)、右クリックで終点(Pos2)を一括設定します！" : "")));
+    }
+
     public void handleQuit(Player player) {
         states.remove(player.getUniqueId());
     }
@@ -108,23 +147,30 @@ public final class PaintWandManager {
     // ------------------------------------------------------------------
 
     public ItemStack createWandItem(WandMode mode) {
+        return createWandItem(mode, SelectShape.SINGLE);
+    }
+
+    public ItemStack createWandItem(WandMode mode, SelectShape shape) {
         ItemStack item = new ItemStack(Material.BLAZE_ROD);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("塗り設定ワンド ", NamedTextColor.AQUA, TextDecoration.BOLD)
-                .append(Component.text("[" + mode.badge() + " " + mode.label() + "]",
+                .append(Component.text("[" + mode.badge() + " " + mode.label() + " / " + shape.label() + "]",
                         mode.color(), TextDecoration.BOLD))
                 .decoration(TextDecoration.ITALIC, false));
-        meta.lore(List.of(
-                Component.text("右クリック: ブロックを選択（" + mode.label() + "）", mode.color())
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("左クリック: ブロックの選択を解除", NamedTextColor.YELLOW)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("スニーク + 右クリック: 塗れる ⇔ 塗れない 切替", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("スニーク + 左クリック(空中): 選択表示 ON/OFF", NamedTextColor.GRAY)
-                        .decoration(TextDecoration.ITALIC, false),
-                Component.text("/splatoon wand off でワンドモード終了", NamedTextColor.DARK_GRAY)
-                        .decoration(TextDecoration.ITALIC, false)));
+        List<Component> lore = shape == SelectShape.AREA
+                ? List.of(
+                        Component.text("[範囲選択モード] 左クリック: 始点(Pos1)を指定", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
+                        Component.text("[範囲選択モード] 右クリック: 終点(Pos2)を指定し一括" + mode.label(), mode.color()).decoration(TextDecoration.ITALIC, false),
+                        Component.text("スニーク + 左クリック(ブロック): 範囲内を一括解除", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                        Component.text("スニーク + 右クリック: 塗れる ⇔ 塗れない 切替", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                        Component.text("スニーク + 左クリック(空中): 単体 ⇔ 範囲 切替", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false))
+                : List.of(
+                        Component.text("右クリック: ブロックを選択（" + mode.label() + "）", mode.color()).decoration(TextDecoration.ITALIC, false),
+                        Component.text("左クリック: ブロックの選択を解除", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                        Component.text("スニーク + 右クリック: 塗れる ⇔ 塗れない 切替", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                        Component.text("スニーク + 左クリック(空中): 単体 ⇔ 範囲選択 切替", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false),
+                        Component.text("/splatoon wand off でワンドモード終了", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
+        meta.lore(lore);
         meta.setEnchantmentGlintOverride(true);
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(plugin.paintWandKey(), PersistentDataType.BYTE, (byte) 1);
@@ -141,8 +187,12 @@ public final class PaintWandManager {
     }
 
     private void giveOrUpdateWand(Player player, WandMode mode) {
+        giveOrUpdateWand(player, mode, shape(player));
+    }
+
+    private void giveOrUpdateWand(Player player, WandMode mode, SelectShape shape) {
         PlayerInventory inv = player.getInventory();
-        ItemStack fresh = createWandItem(mode);
+        ItemStack fresh = createWandItem(mode, shape);
         for (int i = 0; i < inv.getSize(); i++) {
             if (isWand(inv.getItem(i))) {
                 inv.setItem(i, fresh);
@@ -292,7 +342,7 @@ public final class PaintWandManager {
             if (rightClick) {
                 setMode(player, mode(player).opposite());
             } else {
-                setPreview(player, !isPreviewVisible(player));
+                setShape(player, shape(player).opposite());
             }
         }
     }
@@ -336,14 +386,21 @@ public final class PaintWandManager {
         }
 
         st.lastFeedbackAt = System.currentTimeMillis();
+
+        // Area (Cuboid) Selection Mode (範囲選択モード)
+        if (st.shape == SelectShape.AREA) {
+            handleAreaClick(player, st, stage, rg, block, rightClick);
+            return;
+        }
+
         if (rightClick) {
-            // Right-click: Select block under active mode
+            // Right-click: Select block under active mode (allows iron bars, opaque, solid, non-air blocks!)
             if (st.mode == WandMode.PAINTABLE) {
-                if (!block.getType().isSolid() || Arena.isNeverPaintable(block.getType())) {
+                if (!Arena.isWandSelectable(block.getType()) || Arena.isNeverPaintable(block.getType())) {
                     player.sendActionBar(Component.text(
                             Arena.isNeverPaintable(block.getType())
-                                    ? "バリアブロック等は既定で塗れないブロックです。"
-                                    : "固体ブロックのみ指定できます。",
+                                    ? "バリア・岩盤・ライト等は塗れる指定にできません。"
+                                    : "空気・液体は指定できません。",
                             NamedTextColor.RED));
                     return;
                 }
@@ -358,6 +415,10 @@ public final class PaintWandManager {
                                 + stage.unpaintableBlocks().size() + "]",
                         NamedTextColor.GREEN, TextDecoration.BOLD));
             } else {
+                if (!Arena.isWandSelectable(block.getType())) {
+                    player.sendActionBar(Component.text("空気・液体は指定できません。", NamedTextColor.RED));
+                    return;
+                }
                 stage.markUnpaintable(x, y, z);
                 plugin.stages().save();
                 plugin.arena().syncWandBlock(stage, x, y, z);
@@ -387,6 +448,78 @@ public final class PaintWandManager {
                         NamedTextColor.GRAY));
             }
         }
+    }
+
+    private void handleAreaClick(Player player, PlayerWandState st, Stage stage,
+                                 ProtectedRegion rg, Block block, boolean rightClick) {
+        int x = block.getX();
+        int y = block.getY();
+        int z = block.getZ();
+        if (!rightClick && !player.isSneaking()) {
+            // Left-click: Set Pos1
+            st.pos1 = new Stage.BlockPos(x, y, z);
+            spawnHighlight(player, block.getWorld(), x, y, z, DUST_POS1);
+            player.playSound(block.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.5f);
+            player.sendActionBar(Component.text(
+                    "範囲始点 Pos1 を設定 (" + x + "," + y + "," + z + ") → 右クリックで終点 Pos2 を指定！",
+                    NamedTextColor.AQUA, TextDecoration.BOLD));
+            return;
+        }
+        // Right-click (apply mode) OR Sneak+Left-click (clear range)
+        boolean clearMode = !rightClick && player.isSneaking();
+        if (st.pos1 == null) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1.0f);
+            player.sendActionBar(Component.text("先に左クリックで始点(Pos1)を指定してください！", NamedTextColor.RED));
+            return;
+        }
+        st.pos2 = new Stage.BlockPos(x, y, z);
+        int minX = Math.min(st.pos1.x(), st.pos2.x());
+        int maxX = Math.max(st.pos1.x(), st.pos2.x());
+        int minY = Math.min(st.pos1.y(), st.pos2.y());
+        int maxY = Math.max(st.pos1.y(), st.pos2.y());
+        int minZ = Math.min(st.pos1.z(), st.pos2.z());
+        int maxZ = Math.max(st.pos1.z(), st.pos2.z());
+        long vol = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        if (vol > MAX_AREA_BLOCKS) {
+            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1.0f);
+            player.sendMessage(Text.error("範囲が大きすぎます (" + vol + " ブロック / 上限 " + MAX_AREA_BLOCKS + ")。範囲を狭めてください。"));
+            return;
+        }
+
+        World w = block.getWorld();
+        int changed = 0;
+        for (int bx = minX; bx <= maxX; bx++) {
+            for (int by = minY; by <= maxY; by++) {
+                for (int bz = minZ; bz <= maxZ; bz++) {
+                    if (!rg.contains(bx, by, bz)) continue;
+                    Material mat = w.getBlockAt(bx, by, bz).getType();
+                    if (!Arena.isWandSelectable(mat)) continue;
+                    if (clearMode) {
+                        if (stage.clearBlockMark(bx, by, bz) != null) {
+                            plugin.arena().syncWandBlock(stage, bx, by, bz);
+                            changed++;
+                        }
+                    } else if (st.mode == WandMode.PAINTABLE) {
+                        if (Arena.isNeverPaintable(mat)) continue;
+                        stage.markPaintable(bx, by, bz);
+                        plugin.arena().syncWandBlock(stage, bx, by, bz);
+                        changed++;
+                    } else {
+                        stage.markUnpaintable(bx, by, bz);
+                        plugin.arena().syncWandBlock(stage, bx, by, bz);
+                        changed++;
+                    }
+                }
+            }
+        }
+        plugin.stages().save();
+        player.playSound(block.getLocation(),
+                clearMode ? Sound.BLOCK_NOTE_BLOCK_HAT : Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
+        String msg = clearMode
+                ? "範囲選択の指定を " + changed + " ブロック一括解除しました！"
+                : "範囲内 " + changed + " ブロックを「" + st.mode.label() + "」に一括登録しました！";
+        player.sendMessage(Text.success(msg + " (" + minX + "," + minY + "," + minZ + " 〜 " + maxX + "," + maxY + "," + maxZ + ")"));
+        player.sendActionBar(Component.text(msg, clearMode ? NamedTextColor.YELLOW : st.mode.color(), TextDecoration.BOLD));
     }
 
     // ------------------------------------------------------------------
@@ -430,15 +563,21 @@ public final class PaintWandManager {
                             drawn++;
                         }
                     }
+                    if (st.shape == SelectShape.AREA && st.pos1 != null && distSq(pLoc, st.pos1) <= PREVIEW_RADIUS_SQ) {
+                        spawnHighlight(player, world, st.pos1.x(), st.pos1.y(), st.pos1.z(), DUST_POS1);
+                    }
                 }
             }
             if (st.enabled && isWand(player.getInventory().getItemInMainHand())
                     && now - st.lastFeedbackAt >= 1500L) {
-                player.sendActionBar(Component.text("ワンド[ON] ", NamedTextColor.AQUA, TextDecoration.BOLD)
+                String hint = st.shape == SelectShape.AREA
+                        ? "左:Pos1 / 右:Pos2一括適用 / スニーク+左:範囲解除"
+                        : "右:選択 左:解除";
+                player.sendActionBar(Component.text("ワンド[" + st.shape.label() + "] ", NamedTextColor.AQUA, TextDecoration.BOLD)
                         .append(Component.text(st.mode.badge() + st.mode.label(), st.mode.color(), TextDecoration.BOLD))
                         .append(Component.text(" | " + stage.name()
                                 + " (緑:" + stage.paintableBlocks().size()
-                                + " 赤:" + stage.unpaintableBlocks().size() + ") 右:選択 左:解除",
+                                + " 赤:" + stage.unpaintableBlocks().size() + ") " + hint,
                                 NamedTextColor.GRAY)));
             }
         }

@@ -283,7 +283,7 @@ public final class Arena {
                     continue;
                 }
                 Block block = world.getBlockAt(bp.x(), bp.y(), bp.z());
-                if (!block.getType().isSolid() || isNeverPaintable(block.getType())) {
+                if (!isWandSelectable(block.getType()) || isNeverPaintable(block.getType())) {
                     continue;
                 }
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
@@ -352,7 +352,7 @@ public final class Arena {
                     continue;
                 }
                 Block block = world.getBlockAt(bp.x(), bp.y(), bp.z());
-                if (!block.getType().isSolid() || isNeverPaintable(block.getType())) {
+                if (!isWandSelectable(block.getType()) || isNeverPaintable(block.getType())) {
                     continue;
                 }
                 Pos pos = new Pos(bp.x(), bp.y(), bp.z());
@@ -398,8 +398,36 @@ public final class Arena {
                 || type == Material.BEDROCK;
     }
 
+    /**
+     * Creative-only / operator technical blocks that are non-paintable by default
+     * (still selectable via the Paint Wand if an admin explicitly marks them).
+     */
+    public static boolean isCreativeDefaultUnpaintable(Material type) {
+        if (isNeverPaintable(type)) {
+            return true;
+        }
+        String name = type.name();
+        return switch (type) {
+            case COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK,
+                 STRUCTURE_BLOCK, JIGSAW,
+                 END_PORTAL_FRAME, END_PORTAL, NETHER_PORTAL, END_GATEWAY,
+                 SPAWNER, REINFORCED_DEEPSLATE, PETRIFIED_OAK_SLAB -> true;
+            default -> name.equals("TRIAL_SPAWNER") || name.equals("VAULT")
+                    || name.equals("TEST_BLOCK") || name.equals("TEST_INSTANCE_BLOCK");
+        };
+    }
+
+    /** Any non-air, non-liquid block (including iron bars, glass, grates, opaque & solid blocks) selectable by the Paint Wand. */
+    public static boolean isWandSelectable(Material type) {
+        if (type == null || type.isAir()) {
+            return false;
+        }
+        return type != Material.WATER && type != Material.LAVA
+                && type != Material.BUBBLE_COLUMN && type != Material.FIRE && type != Material.SOUL_FIRE;
+    }
+
     private static boolean isPaintable(Material type, Set<Material> filter) {
-        if (!type.isSolid() || isNeverPaintable(type)) {
+        if (!type.isSolid() || isCreativeDefaultUnpaintable(type)) {
             return false;
         }
         return filter.isEmpty() || filter.contains(type);
@@ -1052,7 +1080,7 @@ public final class Arena {
         if (region.contains(x, y, z)) {
             Block block = world.getBlockAt(x, y, z);
             Material type = block.getType();
-            if (type.isSolid() && !isNeverPaintable(type) && !editedStage.isUnpaintableBlock(x, y, z)) {
+            if (isWandSelectable(type) && !isNeverPaintable(type) && !editedStage.isUnpaintableBlock(x, y, z)) {
                 if (editedStage.onlySelectedPaintable()) {
                     shouldPaint = editedStage.isPaintableBlock(x, y, z);
                 } else if (editedStage.isPaintableBlock(x, y, z)) {

@@ -1875,6 +1875,26 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.paintWand().setMode(p, PaintWandManager.WandMode.UNPAINTABLE);
             }
+            case "area", "range", "cuboid" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.paintWand().isEnabled(p)) {
+                    plugin.paintWand().setEnabled(p, true);
+                }
+                plugin.paintWand().setShape(p, PaintWandManager.SelectShape.AREA);
+            }
+            case "single", "point" -> {
+                if (!(sender instanceof Player p)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                if (!plugin.paintWand().isEnabled(p)) {
+                    plugin.paintWand().setEnabled(p, true);
+                }
+                plugin.paintWand().setShape(p, PaintWandManager.SelectShape.SINGLE);
+            }
             case "view", "show", "preview" -> {
                 if (!(sender instanceof Player p)) {
                     sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
@@ -2758,7 +2778,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("lobbywand") && sender.hasPermission("splatoon.admin")) {
             if (args.length == 2) {
                 return filter(List.of("on", "off", "toggle", "paintable", "unpaintable",
-                        "view", "list", "only-selected", "clear", "help"), args[1]);
+                        "area", "single", "view", "list", "only-selected", "clear", "help"), args[1]);
             }
             if (args.length == 3) {
                 String a1 = args[1].toLowerCase(Locale.ROOT);
@@ -2855,7 +2875,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         if (args[0].equalsIgnoreCase("wand") || args[0].equalsIgnoreCase("paintwand")) {
             if (args.length == 2) {
                 return filter(List.of("on", "off", "toggle", "paintable", "unpaintable",
-                        "view", "list", "only-selected", "clear", "help"), args[1]);
+                        "area", "single", "view", "list", "only-selected", "clear", "help"), args[1]);
             }
             if (args.length == 3) {
                 String a1 = args[1].toLowerCase(Locale.ROOT);
