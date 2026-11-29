@@ -145,8 +145,9 @@ public final class CustomHud {
                 badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
                         .append(glyph("\uE0A2", NamedTextColor.WHITE));
             }
-            badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
-                    .append(glyph(String.valueOf(wepGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY));
+            badge = badge.append(glyph("\uE0F6", NamedTextColor.WHITE))
+                    .append(glyph(String.valueOf(wepGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY))
+                    .append(glyph("\uE0F7", NamedTextColor.WHITE));
             if (!s.alive) {
                 badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
                         .append(glyph("\uE0A3", NamedTextColor.WHITE));
