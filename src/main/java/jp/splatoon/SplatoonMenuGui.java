@@ -115,7 +115,67 @@ public final class SplatoonMenuGui {
     // ------------------------------------------------------------------
 
     public void openXMenu(Player player) {
+        if (canUseBedrockForm(player)) {
+            openBedrockXMenuForm(player);
+            return;
+        }
         openXMenu(player, XTab.MAP);
+    }
+
+    private boolean canUseBedrockForm(Player player) {
+        return player != null
+                && plugin.bedrock().isBedrock(player)
+                && plugin.ui() != null
+                && plugin.ui().engine() != null
+                && plugin.ui().engine().cumulusAvailable();
+    }
+
+    private static String beIcon(String menuIconId) {
+        return "textures/items/splatoon_menu_" + menuIconId + ".png";
+    }
+
+    private void openBedrockXMenuForm(Player player) {
+        if (checkNotPlaying(player)) return;
+        EconomyManager.Wallet w = plugin.economy().wallet(player);
+        RankManager.Record rec = plugin.ranks().record(player);
+        PlayerSpecies sp = plugin.economy().species(player);
+        List<CrossPlatformUi.MenuButton> btns = new ArrayList<>();
+        btns.add(new CrossPlatformUi.MenuButton("マッチを選ぶ (レギュラー/バンカラ/プライベート)", NamedTextColor.GREEN,
+                "マッチ選択画面へ", beIcon("mode_regular"), p -> openLobbyMatch(p, PrivateMatchManager.MatchMode.REGULAR)));
+        btns.add(new CrossPlatformUi.MenuButton("カスタマイズ (ブキ・ギア・マイコーデ)", NamedTextColor.YELLOW,
+                "装備変更", beIcon("customize"), p -> openCustomize(p, CustomizeTab.WEAPON, null, 0)));
+        btns.add(new CrossPlatformUi.MenuButton("ブキ屋 / ギアショップ", NamedTextColor.GOLD,
+                "ショップ一覧", beIcon("shop_weapon"), p -> openXMenu(p, XTab.MAP)));
+        btns.add(new CrossPlatformUi.MenuButton("プライベートマッチ", NamedTextColor.LIGHT_PURPLE,
+                "フレンドと対戦", beIcon("mode_private"), this::openPrivateRoom));
+        btns.add(new CrossPlatformUi.MenuButton("フレンド (" + plugin.friends().onlineFriendCount(player.getUniqueId())
+                + "/" + plugin.friends().friendsOf(player.getUniqueId()).size() + ")", NamedTextColor.AQUA,
+                "フレンド一覧・合流", beIcon("friends"), p -> openFriends(p, 0)));
+        btns.add(new CrossPlatformUi.MenuButton("種族変更 (" + sp.displayName() + " → 切替)", sp.color(),
+                "イカ / タコ切替", beIcon(sp.menuIconId()), p -> openSpeciesPicker(p, false)));
+        btns.add(new CrossPlatformUi.MenuButton("ロビーへワープ", NamedTextColor.GREEN,
+                "ロビー移動", beIcon("loc_lobby"), p -> {
+            org.bukkit.Location dst = plugin.settings().lobby();
+            if (dst == null) dst = plugin.fallbackHub();
+            p.teleport(dst);
+            p.sendMessage(Text.success("ロビーへワープしました！"));
+        }));
+        btns.add(new CrossPlatformUi.MenuButton("ランキング TOP 10", NamedTextColor.GOLD,
+                "ランキング", beIcon("ranking"), p -> plugin.panels().openRanking(p, RankManager.LeaderboardKind.UDEMAE)));
+        btns.add(new CrossPlatformUi.MenuButton("詳細メニュー (チェストUI)", NamedTextColor.GRAY,
+                "全タブ一覧", beIcon("tab_map"), p -> openXMenu(p, XTab.MAP)));
+
+        CrossPlatformUi.MenuScreen screen = new CrossPlatformUi.MenuScreen(
+                "メニュー  [" + sp.displayName() + "]",
+                NamedTextColor.LIGHT_PURPLE,
+                List.of(
+                        "コイン: " + String.format(Locale.ROOT, "%,dG", w.coins)
+                                + "  /  ブキチケット: " + w.weaponTickets + "枚",
+                        "ランク " + rec.rankLabel() + "  /  ウデマエ " + rec.udemae.displayName()
+                                + "  /  カタログ Lv." + w.catalogLevel,
+                        "装備ブキ: " + plugin.loadouts().loadout(player).weapon().displayName()),
+                null, null, 2, btns, "とじる", null, p -> openXMenu(p, XTab.MAP));
+        plugin.ui().engine().openMenu(player, screen);
     }
 
     public void openXMenu(Player player, XTab tab) {
@@ -793,6 +853,33 @@ public final class SplatoonMenuGui {
 
     public void openSpeciesPicker(Player player, boolean firstJoin) {
         if (checkNotPlaying(player)) return;
+        if (canUseBedrockForm(player)) {
+            List<CrossPlatformUi.MenuButton> btns = List.of(
+                    new CrossPlatformUi.MenuButton("イカ (インクリング) にする！", NamedTextColor.GOLD,
+                            "3D イカモデルでプレイ", beIcon("species_squid"),
+                            p -> applyChosenSpecies(p, PlayerSpecies.SQUID, firstJoin)),
+                    new CrossPlatformUi.MenuButton("タコ (オクタリング) にする！", NamedTextColor.LIGHT_PURPLE,
+                            "3D タコモデルでプレイ", beIcon("species_octo"),
+                            p -> applyChosenSpecies(p, PlayerSpecies.OCTO, firstJoin)));
+            CrossPlatformUi.MenuScreen screen = new CrossPlatformUi.MenuScreen(
+                    firstJoin ? "初参加設定：イカ？ タコ？ を選ぼう！" : "種族選択：イカ / タコ",
+                    NamedTextColor.YELLOW,
+                    List.of("試合や広場で変身する種族を選んでください。",
+                            "あとからメニューの「種族変更」でいつでも変更できます！"),
+                    null, null, 2, btns, firstJoin ? null : "もどる",
+                    firstJoin ? p -> {
+                        if (!plugin.economy().hasChosenSpecies(p)) {
+                            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                if (p.isOnline() && !plugin.economy().hasChosenSpecies(p)) {
+                                    openSpeciesPicker(p, true);
+                                }
+                            }, 5L);
+                        }
+                    } : p -> openXMenu(p),
+                    null);
+            plugin.ui().engine().openMenu(player, screen);
+            return;
+        }
         PlayerSpecies current = plugin.economy().species(player);
         Component title = Component.text(
                 firstJoin ? "初参加設定：イカ？ タコ？ を選ぼう！" : "種族選択：イカ / タコ",
@@ -902,7 +989,10 @@ public final class SplatoonMenuGui {
         if (slot == 10 || slot == 11) chosen = PlayerSpecies.SQUID;
         else if (slot == 15 || slot == 16) chosen = PlayerSpecies.OCTO;
         if (chosen == null) return;
+        applyChosenSpecies(player, chosen, holder.firstJoin);
+    }
 
+    private void applyChosenSpecies(Player player, PlayerSpecies chosen, boolean firstJoin) {
         plugin.economy().setSpecies(player, chosen);
         player.closeInventory();
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 0.8f, 1.4f);
@@ -912,11 +1002,14 @@ public final class SplatoonMenuGui {
         player.getWorld().spawnParticle(org.bukkit.Particle.DUST,
                 player.getLocation().clone().add(0, 1.0, 0), 28, 0.45, 0.45, 0.45, 0,
                 new org.bukkit.Particle.DustOptions(pColor, 1.4f));
-        player.sendMessage(Text.success(chosen.emoji() + " 種族を「" + chosen.displayName()
+        String spLabel = useCustomFont(player)
+                ? (chosen.emoji() + " " + chosen.displayName())
+                : chosen.displayName();
+        player.sendMessage(Text.success("種族を「" + spLabel
                 + " (" + chosen.fullName() + ")」に決定しました！"));
-        if (holder.firstJoin) {
-            player.sendMessage(Text.info("※ あとからメニューの「オプション」タブでいつでも変更できます！"));
-        } else {
+        if (firstJoin) {
+            player.sendMessage(Text.info("※ あとからメニューの「オプション」でいつでも変更できます！"));
+        } else if (!canUseBedrockForm(player)) {
             openXMenu(player, XTab.OPTION);
         }
     }
