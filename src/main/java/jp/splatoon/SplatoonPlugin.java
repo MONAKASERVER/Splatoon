@@ -235,12 +235,32 @@ public final class SplatoonPlugin extends JavaPlugin {
     }
 
     private void giveHubItems(Player player, boolean joinItem, boolean loadoutItem) {
-        if (joinItem && !hasItem(player, hubItemKey)) {
-            placeItem(player, createJoinItem(), 8);
+        if (joinItem) {
+            if (!replaceLegacyHubItem(player, hubItemKey, createJoinItem()) && !hasItem(player, hubItemKey)) {
+                placeItem(player, createJoinItem(), 8);
+            }
         }
-        if (loadoutItem && !hasItem(player, loadoutItemKey)) {
-            placeItem(player, createLoadoutItem(), 7);
+        if (loadoutItem) {
+            if (!replaceLegacyHubItem(player, loadoutItemKey, createLoadoutItem()) && !hasItem(player, loadoutItemKey)) {
+                placeItem(player, createLoadoutItem(), 7);
+            }
         }
+    }
+
+    /** Upgrades old COMPASS / NETHER_STAR hub items in-place to the new textured STICK items for JE + BE. */
+    private boolean replaceLegacyHubItem(Player player, NamespacedKey key, ItemStack updated) {
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack item = contents[i];
+            if (item == null || !item.hasItemMeta()) continue;
+            if (item.getItemMeta().getPersistentDataContainer().has(key, PersistentDataType.BYTE)) {
+                if (item.getType() != org.bukkit.Material.STICK) {
+                    player.getInventory().setItem(i, updated);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasItem(Player player, NamespacedKey key) {
