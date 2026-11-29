@@ -279,8 +279,9 @@ public final class SplatoonMenuGui {
     private void renderXMenuPlayerTab(Inventory inv, Player player, EconomyManager.Wallet w,
                                       RankManager.Record rec, boolean useFont) {
         PlayerSpecies sp = plugin.economy().species(player);
+        String spTag = useFont ? (sp.emoji() + " " + sp.displayName()) : sp.displayName();
         inv.setItem(11, playerHead(player.getUniqueId(), player.getName(), NamedTextColor.YELLOW, List.of(
-                "種族: " + sp.emoji() + " " + sp.displayName() + " (" + sp.fullName() + ")",
+                "種族: " + spTag + " (" + sp.fullName() + ")",
                 "ランク: " + rec.rankLabel() + " (" + rec.exp + "/" + rec.expNeededForNextLevel() + " EXP)",
                 "ガチウデマエ: " + rec.udemae.displayName() + " (" + rec.udemaePoints + "/" + rec.udemae.pointsToNext() + "p)",
                 "カタログレベル: Lv." + w.catalogLevel + " (" + w.catalogExp + "/" + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt)",
@@ -291,12 +292,12 @@ public final class SplatoonMenuGui {
                 NamedTextColor.LIGHT_PURPLE, List.of(
                         "次のレベルまで: " + w.catalogExp + " / " + EconomyManager.CATALOG_EXP_PER_LEVEL + " pt",
                         "1日1勝ボーナス (+7,500pt): "
-                                + (EconomyManager.currentCatalogDayKey().equals(w.lastDailyWinDay) ? "本日獲得済み ✔" : "未獲得（あと1勝で獲得！）"),
+                                + (EconomyManager.currentCatalogDayKey().equals(w.lastDailyWinDay) ? "本日獲得済み [OK]" : "未獲得（あと1勝で獲得！）"),
                         "カタログ限定ギア 164 種がレベル到達で購入解放！")));
 
         // Show currently equipped 4 slots + current species badge
         inv.setItem(28, iconBtn(sp.menuIconId(), Material.STICK,
-                "現在の種族: " + sp.emoji() + " " + sp.displayName(), sp.color(),
+                "現在の種族: " + spTag, sp.color(),
                 List.of("クリックでイカ／タコを切り替え")));
         inv.setItem(30, plugin.weapons().icon(plugin.loadouts().loadout(player).weapon(), true));
         int gsIdx = 0;
@@ -310,8 +311,9 @@ public final class SplatoonMenuGui {
 
     private void renderXMenuOptionTab(Inventory inv, Player player, EconomyManager.Wallet w) {
         PlayerSpecies sp = plugin.economy().species(player);
+        String spTag = useCustomFont(player) ? (sp.emoji() + " " + sp.displayName()) : sp.displayName();
         inv.setItem(19, iconBtn(sp.menuIconId(), Material.STICK,
-                "種族切替: " + sp.emoji() + " " + sp.displayName() + " (" + sp.fullName() + ")",
+                "種族切替: " + spTag + " (" + sp.fullName() + ")",
                 sp.color(),
                 List.of("試合中・広場での変身モデルを「イカ」または「タコ」に変更！",
                         "クリックで種族選択画面を開く")));
@@ -643,7 +645,7 @@ public final class SplatoonMenuGui {
             UUID u = e.getKey();
             String name = plugin.friends().knownName(u);
             boolean hostFlag = room.isHost(u);
-            ItemStack head = playerHead(u, (hostFlag ? "👑 " : "") + name,
+            ItemStack head = playerHead(u, (hostFlag ? "[ホスト] " : "") + name,
                     e.getValue() == GameTeam.ORANGE ? NamedTextColor.GOLD
                             : (e.getValue() == GameTeam.BLUE ? NamedTextColor.AQUA : NamedTextColor.GRAY),
                     List.of(hostFlag ? "部屋ホスト" : "メンバー"));
@@ -816,7 +818,7 @@ public final class SplatoonMenuGui {
         ItemStack squidPreview = plugin.weapons().createSwimModel(InkColor.ORANGE, PlayerSpecies.SQUID);
         ItemMeta sm = squidPreview.getItemMeta();
         if (sm != null) {
-            sm.displayName(Component.text("🦑 イカ (インクリング)", NamedTextColor.GOLD, TextDecoration.BOLD)
+            sm.displayName(Component.text("イカ (インクリング)", NamedTextColor.GOLD, TextDecoration.BOLD)
                     .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             sm.lore(List.of(
                     Component.text("シャープなフォルムの王道インクリング！", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false),
@@ -854,7 +856,7 @@ public final class SplatoonMenuGui {
         ItemStack octoPreview = plugin.weapons().createSwimModel(InkColor.MAGENTA, PlayerSpecies.OCTO);
         ItemMeta om = octoPreview.getItemMeta();
         if (om != null) {
-            om.displayName(Component.text("🐙 タコ (オクタリング)", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+            om.displayName(Component.text("タコ (オクタリング)", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
                     .font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false));
             om.lore(List.of(
                     Component.text("丸いフォルム＆くるんとした触手のオクタリング！", NamedTextColor.GRAY).font(CustomHud.DEFAULT_FONT).decoration(TextDecoration.ITALIC, false),
@@ -1208,7 +1210,7 @@ public final class SplatoonMenuGui {
 
     private ItemStack buildStatusHudCard(Player player, EconomyManager.Wallet w,
                                          RankManager.Record rec, boolean useFont) {
-        ItemStack item = new ItemStack(Material.SUNFLOWER);
+        ItemStack item = new ItemStack(Material.STICK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("ランク " + rec.rankLabel() + "  /  ウデマエ " + rec.udemae.displayName(),
                         NamedTextColor.YELLOW, TextDecoration.BOLD)
@@ -1316,9 +1318,10 @@ public final class SplatoonMenuGui {
 
     private static ItemStack iconBtn(String menuIconId, Material fallback, String title,
                                      NamedTextColor color, List<String> loreLines) {
-        ItemStack item = btn(fallback, title, color, loreLines);
+        boolean hasMenuIcon = menuIconId != null && !menuIconId.isBlank();
+        ItemStack item = btn(hasMenuIcon ? Material.STICK : fallback, title, color, loreLines);
         ItemMeta meta = item.getItemMeta();
-        if (meta != null && menuIconId != null && !menuIconId.isBlank()) {
+        if (meta != null && hasMenuIcon) {
             Weapons.applyMenuIcon(meta, menuIconId);
             item.setItemMeta(meta);
         }

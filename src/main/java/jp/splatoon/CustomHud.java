@@ -34,21 +34,21 @@ public final class CustomHud {
         if (useCustomFont) {
             return isolatedGlyph("\uE050", NamedTextColor.WHITE);
         }
-        return Component.text("●", NamedTextColor.AQUA).font(DEFAULT_FONT);
+        return Component.text("[SP]", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component coinIcon(boolean useCustomFont) {
         if (useCustomFont) {
             return isolatedGlyph("\uE070", NamedTextColor.WHITE);
         }
-        return Component.text("●", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT);
+        return Component.text("コイン", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component ticketIcon(boolean useCustomFont) {
         if (useCustomFont) {
             return isolatedGlyph("\uE071", NamedTextColor.WHITE);
         }
-        return Component.text("■", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT);
+        return Component.text("チケット", NamedTextColor.AQUA, TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     public static Component questionSlotIcon(boolean useCustomFont) {
@@ -74,7 +74,7 @@ public final class CustomHud {
             char ch = (char) (0xE080 + ability.ordinal());
             return isolatedGlyph(String.valueOf(ch), NamedTextColor.WHITE);
         }
-        return Component.text("●", ability.color(), TextDecoration.BOLD).font(DEFAULT_FONT);
+        return Component.text("*", ability.color(), TextDecoration.BOLD).font(DEFAULT_FONT);
     }
 
     /** 32x32 pixel-art Gear Ability icon followed by its colored name (for item lore & cards). */
@@ -159,21 +159,21 @@ public final class CustomHud {
             int bars = 10;
             int filled = (int) Math.round(inkRatio * bars);
             root = root.append(Component.text("インク ", NamedTextColor.GRAY).font(DEFAULT_FONT))
-                    .append(Component.text("█".repeat(filled), session.team.rgbTextColor()).font(DEFAULT_FONT))
-                    .append(Component.text("░".repeat(bars - filled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
+                    .append(Component.text("|".repeat(filled), session.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT))
+                    .append(Component.text(".".repeat(bars - filled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT))
                     .append(Component.text(" " + inkPercent + "%", NamedTextColor.WHITE).font(DEFAULT_FONT));
 
             int spBars = 5;
             int spFilled = (int) Math.round(Math.max(0.0, Math.min(1.0, session.special / 100.0)) * spBars);
             root = root.append(Component.text("  SP ", NamedTextColor.GRAY).font(DEFAULT_FONT))
-                    .append(Component.text("█".repeat(spFilled), NamedTextColor.LIGHT_PURPLE).font(DEFAULT_FONT))
-                    .append(Component.text("░".repeat(spBars - spFilled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
+                    .append(Component.text("|".repeat(spFilled), NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).font(DEFAULT_FONT))
+                    .append(Component.text(".".repeat(spBars - spFilled), NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
             if (session.specialFull()) {
                 root = root.append(Component.text(" MAX![F/3番]", NamedTextColor.GOLD, TextDecoration.BOLD).font(DEFAULT_FONT));
             }
 
             root = root.append(bombLeft <= 0
-                    ? Component.text("  サブ✓", NamedTextColor.GREEN).font(DEFAULT_FONT)
+                    ? Component.text("  サブOK", NamedTextColor.GREEN).font(DEFAULT_FONT)
                     : Component.text("  サブ" + Math.max(1, bombLeft / 1000 + 1) + "s", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT));
         }
 
@@ -185,11 +185,12 @@ public final class CustomHud {
             state = Component.text("  ジャンプ準備中...", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.squidForm) {
             PlayerSpecies sp = session.species == null ? PlayerSpecies.SQUID : session.species;
+            String spPrefix = useCustomFont ? ("  " + sp.emoji() + " ") : ("  [" + sp.displayName() + "] ");
             String squidTxt = session.climbingWall
-                    ? "  " + sp.emoji() + " 壁上り中！"
+                    ? spPrefix + "壁上り中！"
                     : (session.submergedInInk
-                    ? "  " + sp.emoji() + " 潜伏中 (敵から不可視)"
-                    : "  " + sp.emoji() + " " + sp.displayName() + "状態");
+                    ? spPrefix + "潜伏中 (敵から不可視)"
+                    : spPrefix + sp.displayName() + "状態");
             state = Component.text(squidTxt, session.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT);
         } else if (session.charging) {
             long chargeMs = session.weapon.chargeMs();

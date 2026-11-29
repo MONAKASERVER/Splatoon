@@ -224,7 +224,10 @@ public final class PlazaManager {
         world.playSound(loc, Sound.ENTITY_PLAYER_SPLASH, 0.55f, 1.55f);
         world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.35, 0), 16,
                 0.35, 0.2, 0.35, 0, new Particle.DustOptions(inkColor, 1.3f));
-        player.sendActionBar(Component.text(species.emoji() + " " + species.displayName() + "状態（スニーク解除でヒトに戻る）",
+        String prefix = plugin.bedrock().isBedrock(player)
+                ? ("[" + species.displayName() + "] ")
+                : (species.emoji() + " ");
+        player.sendActionBar(Component.text(prefix + species.displayName() + "状態（スニーク解除でヒトに戻る）",
                 inkDef.rgbTextColor(), TextDecoration.BOLD));
     }
 

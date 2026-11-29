@@ -263,7 +263,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     }
 
     private ItemStack createJoinItem() {
-        ItemStack item = new ItemStack(org.bukkit.Material.COMPASS);
+        ItemStack item = new ItemStack(org.bukkit.Material.STICK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("マッチ選択 (ロビー)", NamedTextColor.AQUA, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
@@ -280,7 +280,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     }
 
     private ItemStack createLoadoutItem() {
-        ItemStack item = new ItemStack(org.bukkit.Material.NETHER_STAR);
+        ItemStack item = new ItemStack(org.bukkit.Material.STICK);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text("メニュー", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
