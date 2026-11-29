@@ -178,7 +178,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.games().stop(sender);
             }
-            case "setlobby" -> {
+            case "setlobby", "setplaza" -> {
                 if (!requireAdmin(sender)) {
                     return true;
                 }
@@ -193,7 +193,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 plugin.getConfig().set("hub.lobby", value);
                 plugin.saveConfig();
                 plugin.reloadPlugin(sender, false);
-                sender.sendMessage(Text.success("ロビー位置を保存しました。"));
+                sender.sendMessage(Text.success("広場・ロビーのスポーン位置を現在地に保存しました。"));
             }
             case "arena" -> arena(sender, args);
             case "stage" -> stage(sender, args);
@@ -1391,8 +1391,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         if (sender.hasPermission("splatoon.admin")) {
             sender.sendMessage(Component.text("--- 管理者 ---", NamedTextColor.DARK_GRAY));
             sender.sendMessage(Component.text("/splatoon start|stop|reload", NamedTextColor.YELLOW));
-            sender.sendMessage(Component.text("/splatoon setlobby", NamedTextColor.YELLOW)
-                    .append(Component.text(" - 試合後の戻り先を設定", NamedTextColor.WHITE)));
+            sender.sendMessage(Component.text("/spl setplaza / setlobby", NamedTextColor.YELLOW)
+                    .append(Component.text(" - 広場・ロビーのスポーン（戻り先）を設定", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon stage ...", NamedTextColor.YELLOW)
                     .append(Component.text(" - WorldGuard ステージの登録・選択", NamedTextColor.WHITE)));
             sender.sendMessage(Component.text("/splatoon wand [on|off|paintable|unpaintable|view|list|only-selected|clear]", NamedTextColor.YELLOW)
@@ -2614,7 +2614,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     "menu", "customize", "match", "friend", "private", "panel", "ui", "shop", "balance", "hud",
                     "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
-                options.addAll(List.of("admin", "start", "stop", "setlobby", "arena", "stage",
+                options.addAll(List.of("admin", "start", "stop", "setplaza", "setlobby", "arena", "stage",
                         "wand", "lobbywand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
             }
             return filter(options, args[0]);
