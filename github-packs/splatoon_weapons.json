@@ -3114,6 +3114,160 @@
           "display_handheld": true,
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_keeper_bukichi",
+        "bedrock_identifier": "splatoon:menu_shop_keeper_bukichi",
+        "display_name": "shop_keeper_bukichi",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_keeper_bukichi",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_keeper_head",
+        "bedrock_identifier": "splatoon:menu_shop_keeper_head",
+        "display_name": "shop_keeper_head",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_keeper_head",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_keeper_clothing",
+        "bedrock_identifier": "splatoon:menu_shop_keeper_clothing",
+        "display_name": "shop_keeper_clothing",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_keeper_clothing",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_keeper_shoes",
+        "bedrock_identifier": "splatoon:menu_shop_keeper_shoes",
+        "display_name": "shop_keeper_shoes",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_keeper_shoes",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_buy_coin",
+        "bedrock_identifier": "splatoon:menu_shop_buy_coin",
+        "display_name": "shop_buy_coin",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_buy_coin",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_buy_ticket",
+        "bedrock_identifier": "splatoon:menu_shop_buy_ticket",
+        "display_name": "shop_buy_ticket",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_buy_ticket",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_equip",
+        "bedrock_identifier": "splatoon:menu_shop_equip",
+        "display_name": "shop_equip",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_equip",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_equipped",
+        "bedrock_identifier": "splatoon:menu_shop_equipped",
+        "display_name": "shop_equipped",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_equipped",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_locked",
+        "bedrock_identifier": "splatoon:menu_shop_locked",
+        "display_name": "shop_locked",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_locked",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_upgrade",
+        "bedrock_identifier": "splatoon:menu_shop_upgrade",
+        "display_name": "shop_upgrade",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_upgrade",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_filter",
+        "bedrock_identifier": "splatoon:menu_shop_filter",
+        "display_name": "shop_filter",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_filter",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_stats",
+        "bedrock_identifier": "splatoon:menu_shop_stats",
+        "display_name": "shop_stats",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_stats",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_select_arrow",
+        "bedrock_identifier": "splatoon:menu_shop_select_arrow",
+        "display_name": "shop_select_arrow",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_select_arrow",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/shop_wallet",
+        "bedrock_identifier": "splatoon:menu_shop_wallet",
+        "display_name": "shop_wallet",
+        "bedrock_options": {
+          "icon": "splatoon_menu_shop_wallet",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
       }
     ],
     "minecraft:leather_helmet": [

@@ -245,9 +245,15 @@ public final class ShopGuiManager {
         }
 
         // Row 0: Prev Shop / Shop Banner / Currency HUD / Next Shop
-        inv.setItem(0, button(Material.ARROW, "◀ " + kind.prev().shopType() + " へ",
+        inv.setItem(0, iconButton("arrow_prev", "◀ " + kind.prev().shopType() + " へ",
                 kind.prev().accent(), List.of(kind.prev().shopBrand() + " へ移動")));
-        inv.setItem(4, button(kind.icon(), kind.shopBrand() + " (" + kind.shopType() + ")",
+        String shopBannerIcon = switch (kind) {
+            case WEAPON -> "shop_weapon";
+            case HEAD -> "shop_head";
+            case CLOTHING -> "shop_clothing";
+            case SHOES -> "shop_shoes";
+        };
+        inv.setItem(4, iconButton(shopBannerIcon, kind.shopBrand() + " (" + kind.shopType() + ")",
                 kind.accent(), List.of(
                         "店主: " + kind.keeper(),
                         kind == ShopKind.WEAPON
@@ -255,7 +261,7 @@ public final class ShopGuiManager {
                                 : "全 " + GearItem.purchasableInSlot(kind.gearSlot()).size() + " 種 / カタログ Lv." + wallet.catalogLevel,
                         "ページ: " + (safePage + 1) + " / " + totalPages + " (" + totalItems + " 件)")));
         inv.setItem(7, buildWalletCard(wallet, rec, kind, useFont));
-        inv.setItem(8, button(Material.ARROW, kind.next().shopType() + " へ ▶",
+        inv.setItem(8, iconButton("arrow_next", kind.next().shopType() + " へ ▶",
                 kind.next().accent(), List.of(kind.next().shopBrand() + " へ移動")));
 
         // Rows 1-3: Center Showcase Card + Keeper Speech + Action Button
@@ -263,14 +269,14 @@ public final class ShopGuiManager {
             WeaponType sel = safeSelected >= 0 ? weaponList.get(safeSelected) : null;
             renderWeaponShowcase(inv, player, sel, wallet, playerRank, useFont);
             String catLabel = weaponCat == null ? "全カテゴリ" : weaponCat.displayName();
-            inv.setItem(24, button(Material.HOPPER, "カテゴリ切替 (" + catLabel + ")",
+            inv.setItem(24, iconButton("shop_filter", "カテゴリ切替 (" + catLabel + ")",
                     NamedTextColor.AQUA, List.of(
                             "左クリック: 次のブキ種カテゴリへ",
                             "右クリック: " + (onlyUnowned ? "すべて表示へ" : "未所持のみ表示へ"))));
         } else {
             GearItem sel = safeSelected >= 0 ? gearList.get(safeSelected) : null;
             renderGearShowcase(inv, player, kind, sel, wallet, useFont);
-            inv.setItem(24, button(Material.HOPPER, "絞り込み (" + filter.label() + ")",
+            inv.setItem(24, iconButton("shop_filter", "絞り込み (" + filter.label() + ")",
                     NamedTextColor.AQUA, List.of(
                             "クリックで切替: すべて → 今買える → 未所持 → カタログ限定 → 所持済み",
                             "現在表示中: " + totalItems + " 件")));
@@ -280,14 +286,14 @@ public final class ShopGuiManager {
         int relSelected = safeSelected - safePage * SHELF_SIZE;
         for (int i = 0; i < SHELF_SIZE; i++) {
             boolean isSel = (i == relSelected && safeSelected >= 0);
-            inv.setItem(HIGHLIGHT_SLOTS[i], pane(
-                    isSel ? Material.RED_STAINED_GLASS_PANE : Material.BLACK_STAINED_GLASS_PANE,
-                    isSel ? "▼ 選択中 ▼" : " "));
+            inv.setItem(HIGHLIGHT_SLOTS[i], isSel
+                    ? iconButton("shop_select_arrow", "▼ 選択中 ▼", NamedTextColor.RED, List.of("下の商品を選択しています"))
+                    : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
         }
 
         // Row 5: 6-Item Showcase Carousel Shelf + Prev / Next (Shift = ±10 pages) / Back to Plaza
         inv.setItem(45, safePage > 0
-                ? button(Material.YELLOW_STAINED_GLASS_PANE, "◀ 前の 6 件", NamedTextColor.YELLOW,
+                ? iconButton("arrow_prev", "◀ 前の 6 件", NamedTextColor.YELLOW,
                 List.of("ページ " + safePage + " / " + totalPages, "Shift+クリックで 10 ページ戻る"))
                 : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
 
@@ -306,10 +312,10 @@ public final class ShopGuiManager {
         }
 
         inv.setItem(52, safePage + 1 < totalPages
-                ? button(Material.YELLOW_STAINED_GLASS_PANE, "次の 6 件 ▶", NamedTextColor.YELLOW,
+                ? iconButton("arrow_next", "次の 6 件 ▶", NamedTextColor.YELLOW,
                 List.of("ページ " + (safePage + 2) + " / " + totalPages, "Shift+クリックで 10 ページ進む"))
                 : pane(Material.BLACK_STAINED_GLASS_PANE, " "));
-        inv.setItem(53, button(Material.BARRIER, "広場へ戻る", NamedTextColor.RED, List.of("ショップを閉じます")));
+        inv.setItem(53, iconButton("close", "広場へ戻る", NamedTextColor.RED, List.of("ショップを閉じます")));
 
         player.openInventory(inv);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.55f, 1.25f);
@@ -348,7 +354,7 @@ public final class ShopGuiManager {
             speech.add("　ブキチケット ×1 で交換できるでし！");
             speech.add("　今すぐ欲しいなら ×3 で先行交換でし！」");
         }
-        inv.setItem(10, button(Material.TURTLE_HELMET, "ブキチ のアドバイス", NamedTextColor.YELLOW, speech));
+        inv.setItem(10, iconButton("shop_keeper_bukichi", "ブキチ のアドバイス", NamedTextColor.YELLOW, speech));
 
         // Slot 13: Real 3D Weapon Model Preview!
         ItemStack preview = plugin.weapons().icon(weapon, equipped);
@@ -359,7 +365,7 @@ public final class ShopGuiManager {
         int powerBar = barLevel(weapon.damage() * Math.max(1, weapon.pellets() / 2.0), 3.0, 18.0);
         int mobBar = barLevel(1.0 / Math.max(120.0, weapon.cooldownMs()), 1.0 / 900.0, 1.0 / 120.0);
         int spPts = 180 + (weapon.requiredRank() % 4) * 10;
-        inv.setItem(15, button(Material.BOOK, weapon.displayName() + " 性能データ", NamedTextColor.YELLOW,
+        inv.setItem(15, iconButton("shop_stats", weapon.displayName() + " 性能データ", NamedTextColor.YELLOW,
                 List.of(
                         "射程　: " + gauge(rangeBar),
                         "攻撃力: " + gauge(powerBar),
@@ -373,15 +379,15 @@ public final class ShopGuiManager {
 
         // Slot 22: Action Button (Equip / Exchange with ブキチケット)
         if (equipped) {
-            inv.setItem(22, button(Material.LIME_CONCRETE, "▶ 現在装備中", NamedTextColor.GREEN,
+            inv.setItem(22, iconButton("shop_equipped", "▶ 現在装備中", NamedTextColor.GREEN,
                     List.of("このブキを装備しています")));
         } else if (owned) {
-            inv.setItem(22, button(Material.EMERALD_BLOCK, "このブキを装備する", NamedTextColor.GREEN,
+            inv.setItem(22, iconButton("shop_equip", "このブキを装備する", NamedTextColor.GREEN,
                     List.of("クリックで現在のセットに装備します")));
         } else {
             boolean canAfford = wallet.weaponTickets >= cost;
-            inv.setItem(22, button(
-                    canAfford ? Material.LIGHT_BLUE_CONCRETE : Material.RED_CONCRETE,
+            inv.setItem(22, iconButton(
+                    canAfford ? "shop_buy_ticket" : "shop_locked",
                     "ブキチケット ×" + cost + " で交換する",
                     canAfford ? NamedTextColor.AQUA : NamedTextColor.RED,
                     List.of(
@@ -467,13 +473,13 @@ public final class ShopGuiManager {
                     : List.of("「『" + gear.displayName() + "』で足元キメてこーぜ！", "　" + gear.price() + " コインだ！」");
             default -> List.of("");
         };
-        Material keeperIcon = switch (kind) {
-            case HEAD -> Material.NAUTILUS_SHELL;
-            case CLOTHING -> Material.HEART_OF_THE_SEA;
-            case SHOES -> Material.AMETHYST_SHARD;
-            default -> Material.PLAYER_HEAD;
+        String keeperIconId = switch (kind) {
+            case HEAD -> "shop_keeper_head";
+            case CLOTHING -> "shop_keeper_clothing";
+            case SHOES -> "shop_keeper_shoes";
+            default -> "shop_keeper_bukichi";
         };
-        inv.setItem(10, button(keeperIcon, kind.keeper(), kind.accent(), speech));
+        inv.setItem(10, iconButton(keeperIconId, kind.keeper(), kind.accent(), speech));
 
         // Slot 13: 32x32 Custom Pixel-Art Gear Item Preview
         inv.setItem(13, createGearDisplayIcon(gear, owned, equipped, true, useFont, wallet.catalogLevel, catalogLocked));
@@ -551,9 +557,9 @@ public final class ShopGuiManager {
 
         // Slot 22: Buy / Catalog Locked / Equip / Upgrade Rarity Button
         if (!isOwned && catalogLocked) {
-            inv.setItem(22, button(
-                    Material.RED_CONCRETE,
-                    "🔒 カタログ Lv." + gear.requiredCatalogLevel() + " で解放（購入不可）",
+            inv.setItem(22, iconButton(
+                    "shop_locked",
+                    "カタログ Lv." + gear.requiredCatalogLevel() + " で解放（購入不可）",
                     NamedTextColor.RED,
                     List.of(
                             "現在のカタログレベル: Lv." + wallet.catalogLevel
@@ -563,8 +569,8 @@ public final class ShopGuiManager {
                             "解放後の価格: " + String.format(Locale.ROOT, "%,d", gear.price()) + " G")));
         } else if (!isOwned) {
             boolean canAfford = wallet.coins >= gear.price();
-            inv.setItem(22, button(
-                    canAfford ? Material.GOLD_BLOCK : Material.RED_CONCRETE,
+            inv.setItem(22, iconButton(
+                    canAfford ? "shop_buy_coin" : "shop_locked",
                     "コイン " + String.format(Locale.ROOT, "%,d", gear.price()) + " G で購入する",
                     canAfford ? NamedTextColor.GOLD : NamedTextColor.RED,
                     List.of(
@@ -572,7 +578,7 @@ public final class ShopGuiManager {
                             "所持コイン: " + String.format(Locale.ROOT, "%,d", wallet.coins) + " G",
                             canAfford ? "クリックで購入！" : "コインが不足しています（試合で獲得）")));
         } else if (!equipped) {
-            inv.setItem(22, button(Material.EMERALD_BLOCK, "このギアを装備する", NamedTextColor.GREEN,
+            inv.setItem(22, iconButton("shop_equip", "このギアを装備する", NamedTextColor.GREEN,
                     List.of(
                             "左クリック: 装備する",
                             owned.canUpgradeRarity()
@@ -581,8 +587,8 @@ public final class ShopGuiManager {
         } else if (owned.canUpgradeRarity()) {
             int cost = owned.nextUpgradeCost();
             boolean canAfford = wallet.coins >= cost;
-            inv.setItem(22, button(
-                    canAfford ? Material.NETHER_STAR : Material.GRAY_CONCRETE,
+            inv.setItem(22, iconButton(
+                    canAfford ? "shop_upgrade" : "shop_locked",
                     "★ レア度アップ (★" + owned.rarity + " → ★" + (owned.rarity + 1) + ")",
                     canAfford ? NamedTextColor.GOLD : NamedTextColor.GRAY,
                     List.of(
@@ -590,7 +596,7 @@ public final class ShopGuiManager {
                             "費用: " + cost + " G / 所持: " + wallet.coins + " G",
                             "? ギアスロットが " + owned.maxSubSlots() + " → " + (owned.maxSubSlots() + 1) + " 枠に増加！")));
         } else {
-            inv.setItem(22, button(Material.LIME_CONCRETE, "▶ 装備中 (最大レア度 ★2)", NamedTextColor.GREEN,
+            inv.setItem(22, iconButton("shop_equipped", "▶ 装備中 (最大レア度 ★2)", NamedTextColor.GREEN,
                     List.of("メイン 1 ギア ＋ 最大 3 つのサブギア枠")));
         }
     }
@@ -682,8 +688,9 @@ public final class ShopGuiManager {
 
     private ItemStack buildWalletCard(EconomyManager.Wallet w, RankManager.Record rec,
                                       ShopKind kind, boolean useFont) {
-        ItemStack item = new ItemStack(kind == ShopKind.WEAPON ? Material.PAPER : Material.SUNFLOWER);
+        ItemStack item = new ItemStack(Material.STICK);
         ItemMeta meta = item.getItemMeta();
+        Weapons.applyMenuIcon(meta, "shop_wallet");
         meta.displayName(Component.text("所持通貨・カタログ・ステータス", NamedTextColor.GOLD, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
@@ -855,6 +862,24 @@ public final class ShopGuiManager {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text(name, NamedTextColor.RED, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private static ItemStack iconButton(String menuIconId, String title, NamedTextColor color, List<String> loreLines) {
+        ItemStack item = new ItemStack(Material.STICK);
+        ItemMeta meta = item.getItemMeta();
+        Weapons.applyMenuIcon(meta, menuIconId);
+        meta.displayName(Component.text(title, color, TextDecoration.BOLD)
+                .decoration(TextDecoration.ITALIC, false));
+        if (!loreLines.isEmpty()) {
+            List<Component> lore = new ArrayList<>(loreLines.size());
+            for (String line : loreLines) {
+                lore.add(Component.text(line, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+            }
+            meta.lore(lore);
+        }
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_UNBREAKABLE);
         item.setItemMeta(meta);
         return item;
     }
