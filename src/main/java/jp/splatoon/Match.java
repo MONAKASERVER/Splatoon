@@ -837,8 +837,8 @@ public final class Match {
             boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(viewer.player);
             GameTeam myTeam = viewer.team;
             GameTeam enemyTeam = myTeam.opposite();
-            Component leftRoster = buildTeamRosterComponent(myTeam, useCustomFont);
-            Component rightRoster = buildTeamRosterComponent(enemyTeam, useCustomFont);
+            Component leftRoster = buildTeamRosterComponent(myTeam, useCustomFont, true);
+            Component rightRoster = buildTeamRosterComponent(enemyTeam, useCustomFont, false);
 
             int spStep = viewer.specialFull() ? 5 : Math.max(0, Math.min(4, (int) Math.floor(viewer.special / 20.0)));
             String spTag = spStep >= 5 ? "[SP MAX!]" : ("[SP " + (spStep * 20) + "%]");
@@ -860,16 +860,37 @@ public final class Match {
         }
     }
 
-    private Component buildTeamRosterComponent(GameTeam team, boolean useCustomFont) {
-        Component out = Component.empty().font(CustomHud.DEFAULT_FONT);
-        boolean first = true;
+    private Component buildTeamRosterComponent(GameTeam team, boolean useCustomFont, boolean alignRight) {
+        List<PlayerSession> members = new ArrayList<>();
         for (PlayerSession s : sessions.values()) {
-            if (s.team != team) continue;
-            if (!first) {
+            if (s.team == team) {
+                members.add(s);
+            }
+        }
+        int totalSlots = Math.max(4, members.size());
+        int emptyCount = totalSlots - members.size();
+        List<Component> badges = new ArrayList<>(totalSlots);
+        if (alignRight) {
+            for (int i = 0; i < emptyCount; i++) {
+                badges.add(CustomHud.rosterEmptySlot(useCustomFont));
+            }
+            for (PlayerSession s : members) {
+                badges.add(CustomHud.rosterPlayerBadge(s, useCustomFont));
+            }
+        } else {
+            for (PlayerSession s : members) {
+                badges.add(CustomHud.rosterPlayerBadge(s, useCustomFont));
+            }
+            for (int i = 0; i < emptyCount; i++) {
+                badges.add(CustomHud.rosterEmptySlot(useCustomFont));
+            }
+        }
+        Component out = Component.empty().font(CustomHud.DEFAULT_FONT);
+        for (int i = 0; i < badges.size(); i++) {
+            if (i > 0) {
                 out = out.append(Component.text(" ", NamedTextColor.DARK_GRAY).font(CustomHud.DEFAULT_FONT));
             }
-            first = false;
-            out = out.append(CustomHud.rosterPlayerBadge(s, useCustomFont));
+            out = out.append(badges.get(i));
         }
         return out;
     }

@@ -132,18 +132,27 @@ public final class CustomHud {
      *   <li>Bedrock: Team-ink-colored Squid/Octo + Weapon label, gray strikethrough when dead, gold ★ when SP MAX.</li>
      * </ul>
      */
+    /** Empty roster slot (gray Squid silhouette on Java, muted gray label on Bedrock). */
+    public static Component rosterEmptySlot(boolean useCustomFont) {
+        if (useCustomFont) {
+            return isolatedGlyph("\uE0A0", NamedTextColor.DARK_GRAY);
+        }
+        return Component.text("イカ", NamedTextColor.DARK_GRAY).font(DEFAULT_FONT);
+    }
+
     public static Component rosterPlayerBadge(PlayerSession s, boolean useCustomFont) {
         PlayerSpecies sp = s.species == null ? PlayerSpecies.SQUID : s.species;
         WeaponCategory cat = s.weapon == null ? WeaponCategory.SHOOTER : s.weapon.weaponCategory();
         if (useCustomFont) {
             char baseGlyph = sp == PlayerSpecies.OCTO ? '\uE0A1' : '\uE0A0';
+            char rainbowGlyph = sp == PlayerSpecies.OCTO ? '\uE0A4' : '\uE0A2';
             char wepGlyph = (char) (0xE0B0 + Math.min(11, cat.ordinal()));
             TextColor baseColor = s.alive ? s.team.rgbTextColor() : NamedTextColor.DARK_GRAY;
             Component badge = Component.empty().font(DEFAULT_FONT)
                     .append(glyph(String.valueOf(baseGlyph), baseColor));
             if (s.alive && s.specialFull()) {
                 badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
-                        .append(glyph("\uE0A2", NamedTextColor.WHITE));
+                        .append(glyph(String.valueOf(rainbowGlyph), NamedTextColor.WHITE));
             }
             badge = badge.append(glyph("\uE0F6", NamedTextColor.WHITE))
                     .append(glyph(String.valueOf(wepGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY))
@@ -160,11 +169,22 @@ public final class CustomHud {
                     .font(DEFAULT_FONT).decorate(TextDecoration.STRIKETHROUGH);
         }
         if (s.specialFull()) {
-            return Component.empty().font(DEFAULT_FONT)
-                    .append(Component.text(label, s.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT))
-                    .append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT));
+            return rainbowText(label).append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT));
         }
         return Component.text(label, s.team.rgbTextColor()).font(DEFAULT_FONT);
+    }
+
+    private static Component rainbowText(String text) {
+        NamedTextColor[] palette = {
+                NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.YELLOW,
+                NamedTextColor.GREEN, NamedTextColor.AQUA, NamedTextColor.LIGHT_PURPLE
+        };
+        Component out = Component.empty().font(DEFAULT_FONT);
+        for (int i = 0; i < text.length(); i++) {
+            out = out.append(Component.text(String.valueOf(text.charAt(i)),
+                    palette[i % palette.length], TextDecoration.BOLD).font(DEFAULT_FONT));
+        }
+        return out;
     }
 
     public static String shortWeaponLabel(WeaponCategory cat) {
