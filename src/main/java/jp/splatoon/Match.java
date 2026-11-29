@@ -383,14 +383,22 @@ public final class Match {
         boolean ownInk = ground == session.team || session.climbingWall;
         boolean enemyInk = !session.climbingWall && ground == session.team.opposite();
 
-        // Ink ONLY recovers while submerged in own ink (潜伏中: Squid/Octo on own floor or inked wall)
-        // with a brief post-shot lock and realistic Splatoon recovery speed (~6s for full tank).
+        // Ink recovery: fast while submerged in own ink (~6s full tank),
+        // very slow on normal/dry ground (~33s full tank so players never soft-lock at 0%), zero on enemy ink.
         long nowTick = System.currentTimeMillis();
-        boolean submergedForRegen = session.squidForm && ownInk;
-        if (submergedForRegen && nowTick - session.lastShotAt >= 450L) {
-            double regenPerSec = Math.min(settings.regenInOwnInkPerSecond, 18.0);
-            session.ink = Math.min(settings.inkMax,
-                    session.ink + regenPerSec * session.regenMultiplier() / 20.0);
+        if (nowTick - session.lastShotAt >= 450L) {
+            boolean submergedForRegen = session.squidForm && ownInk;
+            double regenPerSec = 0.0;
+            if (submergedForRegen) {
+                regenPerSec = Math.min(settings.regenInOwnInkPerSecond, 18.0);
+            } else if (!enemyInk) {
+                double baseSlow = settings.regenPerSecond > 0.0 ? settings.regenPerSecond : 3.0;
+                regenPerSec = Math.min(baseSlow, 3.5);
+            }
+            if (regenPerSec > 0.0) {
+                session.ink = Math.min(settings.inkMax,
+                        session.ink + regenPerSec * session.regenMultiplier() / 20.0);
+            }
         }
 
         // Smooth per-tick walkSpeed control (zero FOV distortion!):
