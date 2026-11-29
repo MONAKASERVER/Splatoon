@@ -76,16 +76,13 @@ public final class GratePassManager {
             new Particle.DustOptions(Color.fromRGB(245, 72, 224), 1.3f);
     private static final double PREVIEW_RADIUS_SQ = 48.0 * 48.0;
     private static final int MAX_PREVIEW_PER_TICK = 400;
-    private static final long PHASE_COOLDOWN_MS = 220L;
+    private static final long PHASE_COOLDOWN_MS = 180L;
 
     private final SplatoonPlugin plugin;
     private final File file;
     private final Map<String, Set<WorldPos>> noPhaseByWorld = new LinkedHashMap<>();
     private final Map<UUID, WandState> wandStates = new HashMap<>();
     private final Map<UUID, Long> lastPhaseAt = new HashMap<>();
-    private final Map<UUID, Set<WorldPos>> ghostedBlocks = new HashMap<>();
-    /** Tracks players whose hitbox (Attribute.SCALE) is temporarily shrunk while gliding through a grate/fence. */
-    private final Set<UUID> phasingHitboxOff = new HashSet<>();
 
     public GratePassManager(SplatoonPlugin plugin) {
         this.plugin = plugin;
@@ -246,106 +243,208 @@ public final class GratePassManager {
         return plugin.plaza() != null && plugin.plaza().isSquid(player);
     }
 
-    /** Called every tick to ghost nearby passable grates & remove hitbox ONLY while passing through (no TP!). */
+    /**
+     * Called every tick to handle vertical drop through floor grates/fences.
+     * Never sends client-side AIR block changes, so grates/fences never flicker or vanish.
+     */
     public void tickPhasing() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!isSquidPhasingEligible(player)) {
-                restoreGhosted(player);
-                restorePhaseHitbox(player);
                 continue;
             }
-            updateGhostedAround(player);
-            boolean touchingGrate = isTouchingPassableGrate(player);
-            if (touchingGrate) {
-                enablePhaseHitbox(player);
-                trySmoothVerticalDrop(player);
-            } else {
-                restorePhaseHitbox(player);
-            }
+            tryVerticalDrop(player);
         }
     }
 
-    /** Smooth horizontal pass-through: NO teleport()! Uses hitbox shrink + client-side AIR + gentle velocity. */
+    /**
+     * Horizontal pass-through for iron bars, fences, fence gates, and grates — including
+     * when placed on top of half-slabs or stairs. Keeps blocks 100% visible (no AIR ghosting)
+     * and preserves yaw, pitch, and momentum on both Java & Bedrock.
+     */
     public void onMove(Player player, Location from, Location to) {
         if (to == null || !isSquidPhasingEligible(player)) {
             return;
         }
         double dx = to.getX() - from.getX();
         double dz = to.getZ() - from.getZ();
-        if (dx * dx + dz * dz < 0.0004) {
+        if (dx * dx + dz * dz < 0.00002) {
             return;
         }
-        Vector horiz = new Vector(dx, 0, dz).normalize();
-        Location probeFoot = to.clone().add(horiz.clone().multiply(0.55));
-        Block footBlock = probeFoot.getBlock();
-        Block headBlock = footBlock.getRelative(0, 1, 0);
-        if (!canPhaseThrough(footBlock) && !canPhaseThrough(headBlock)) {
-            return;
-        }
-        if ((!canPhaseThrough(footBlock) && footBlock.getType().isSolid())
-                || (!canPhaseThrough(headBlock) && headBlock.getType().isSolid())) {
-            return;
-        }
-        if (!isDestinationAllowed(player, probeFoot)) {
-            return;
-        }
-        // Temporarily shrink hitbox so player glides smoothly through the bar/fence without any TP snap!
-        enablePhaseHitbox(player);
         long now = System.currentTimeMillis();
         Long last = lastPhaseAt.get(player.getUniqueId());
-        if (last == null || now - last >= 350L) {
-            lastPhaseAt.put(player.getUniqueId(), now);
-            playPhaseEffect(to);
-        }
-    }
-
-    private boolean isTouchingPassableGrate(Player player) {
-        Location loc = player.getLocation();
-        double[] dys = {-0.25, -0.65, 0.15, 0.90};
-        double[] dxs = {0.0, 0.52, -0.52};
-        double[] dzs = {0.0, 0.52, -0.52};
-        for (double dy : dys) {
-            for (double dx : dxs) {
-                for (double dz : dzs) {
-                    if (dx != 0.0 && dz != 0.0) continue;
-                    Block b = loc.clone().add(dx, dy, dz).getBlock();
-                    if (canPhaseThrough(b)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private void enablePhaseHitbox(Player player) {
-        if (phasingHitboxOff.add(player.getUniqueId())) {
-            org.bukkit.attribute.AttributeInstance attr = player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
-            if (attr != null) {
-                attr.setBaseValue(0.0625);
-            }
-        }
-    }
-
-    private void restorePhaseHitbox(Player player) {
-        if (player == null || !phasingHitboxOff.remove(player.getUniqueId())) {
+        if (last != null && now - last < PHASE_COOLDOWN_MS) {
             return;
         }
-        if (player.isOnline()) {
-            PlazaManager.pushOutOfSolidWalls(player);
-            org.bukkit.attribute.AttributeInstance attr = player.getAttribute(org.bukkit.attribute.Attribute.SCALE);
-            if (attr != null) {
-                attr.setBaseValue(1.0);
-            }
+
+        Vector horiz = new Vector(dx, 0, dz).normalize();
+        World world = to.getWorld();
+        if (world == null) {
+            return;
         }
+
+        // Probe slightly ahead along movement direction at both foot level and upper-body level
+        // so iron bars / fences sitting on top of half-slabs (y + 0.5) are detected reliably.
+        Location probeBase = to.clone().add(horiz.clone().multiply(0.48));
+        Block grateBlock = findPassableAhead(probeBase, to.getY());
+        if (grateBlock == null) {
+            return;
+        }
+
+        // Scan past the grate/fence (1 to 2 blocks thick) to find the clean exit landing spot
+        Location exit = findHorizontalExit(world, to, horiz, grateBlock);
+        if (exit == null || !isDestinationAllowed(player, exit)) {
+            return;
+        }
+
+        lastPhaseAt.put(player.getUniqueId(), now);
+        exit.setYaw(to.getYaw());
+        exit.setPitch(to.getPitch());
+        Vector keepVel = horiz.clone().multiply(Math.max(0.24, Math.hypot(dx, dz) * 1.15));
+        keepVel.setY(Math.max(0.0, player.getVelocity().getY()));
+        player.teleport(exit);
+        player.setVelocity(keepVel);
+        player.setFallDistance(0);
+        playPhaseEffect(exit);
     }
 
-    /** Smoothly drops the squid through floor grates via velocity (NO teleport!). */
-    private void trySmoothVerticalDrop(Player player) {
+    /**
+     * Finds a passable grate/fence blocking the player at {@code probeBase}, accounting for
+     * bottom slabs / stairs under the grate (step-up height <= 0.6).
+     */
+    private Block findPassableAhead(Location probeBase, double playerY) {
+        World world = probeBase.getWorld();
+        if (world == null) {
+            return null;
+        }
+        int bx = probeBase.getBlockX();
+        int bz = probeBase.getBlockZ();
+        int baseY = (int) Math.floor(playerY);
+
+        Block low = world.getBlockAt(bx, baseY, bz);
+        Block mid = world.getBlockAt(bx, baseY + 1, bz);
+        Block high = world.getBlockAt(bx, baseY + 2, bz);
+
+        // Case 1: Grate/fence directly at foot level (or floor-level bar)
+        if (canPhaseThrough(low)) {
+            if (isSpaceClearOrPassable(mid)) {
+                return low;
+            }
+            return null;
+        }
+
+        // Case 2: Standing on a half-slab (playerY ~ baseY + 0.5) or stepping onto a bottom slab/stair
+        // that has an iron bar / fence sitting right on top of it at (baseY + 1)!
+        double lowTop = surfaceTopY(low);
+        if (lowTop - playerY <= 0.62 && canPhaseThrough(mid)) {
+            // Ensure there isn't a solid ceiling blocking headroom above the slab
+            if (lowTop <= baseY + 0.55 || isSpaceClearOrPassable(high)) {
+                return mid;
+            }
+        }
+        return null;
+    }
+
+    /** Scans along {@code horiz} past the grate/fence to find a safe standing location on the other side. */
+    private Location findHorizontalExit(World world, Location from, Vector horiz, Block firstGrate) {
+        int gx = firstGrate.getX();
+        int gz = firstGrate.getZ();
+        double playerY = from.getY();
+
+        // Advance along movement vector in small steps until we exit all contiguous passable grates
+        for (double dist = 0.85; dist <= 2.35; dist += 0.25) {
+            double tx = from.getX() + horiz.getX() * dist;
+            double tz = from.getZ() + horiz.getZ() * dist;
+            int bx = (int) Math.floor(tx);
+            int bz = (int) Math.floor(tz);
+
+            // Skip while still inside the grate block itself
+            if (bx == gx && bz == gz) {
+                continue;
+            }
+            int baseY = (int) Math.floor(playerY);
+            Block low = world.getBlockAt(bx, baseY, bz);
+            Block mid = world.getBlockAt(bx, baseY + 1, bz);
+
+            // If there's a second adjacent grate, keep scanning past it
+            if (canPhaseThrough(low) || (surfaceTopY(low) - playerY <= 0.62 && canPhaseThrough(mid))) {
+                continue;
+            }
+
+            // Compute exact landing Y on this exit column (supports full block, half-slab, or drop-off)
+            double exitY = resolveLandingY(world, bx, baseY, bz, playerY);
+            if (Double.isNaN(exitY)) {
+                return null;
+            }
+            return new Location(world, tx, exitY, tz);
+        }
+        return null;
+    }
+
+    /**
+     * Resolves a valid standing Y at column (bx, bz) near {@code refY}, supporting flat ground,
+     * half-slabs (0.5), stairs, and gentle step-downs. Returns NaN if blocked by a solid wall.
+     */
+    private double resolveLandingY(World world, int bx, int baseY, int bz, double refY) {
+        Block bLow = world.getBlockAt(bx, baseY, bz);
+        Block bMid = world.getBlockAt(bx, baseY + 1, bz);
+        Block bHigh = world.getBlockAt(bx, baseY + 2, bz);
+
+        double lowTop = surfaceTopY(bLow);
+        if (lowTop > baseY) {
+            // Solid or slab at baseY: check if we can step onto it (top <= refY + 0.62) and have headroom
+            if (lowTop - refY <= 0.62 && isOpenForSquid(bMid)) {
+                if (lowTop <= baseY + 0.55 || isOpenForSquid(bHigh)) {
+                    return lowTop + 0.02;
+                }
+            }
+            return Double.NaN;
+        }
+        // baseY is open air: ensure headroom at mid (or just low if squid fits)
+        if (!isOpenForSquid(bMid)) {
+            return Double.NaN;
+        }
+        // Check floor directly below baseY (e.g. stepping off a slab onto a normal floor or another slab)
+        Block bUnder = world.getBlockAt(bx, baseY - 1, bz);
+        double underTop = surfaceTopY(bUnder);
+        if (underTop > baseY - 1) {
+            return Math.max(underTop + 0.02, Math.min(refY, underTop + 0.02));
+        }
+        return refY;
+    }
+
+    /** Returns the highest collision Y of {@code block} in world coordinates, or {@code block.getY()} if non-solid. */
+    private double surfaceTopY(Block block) {
+        if (block == null || block.isPassable()) {
+            return block == null ? 0.0 : block.getY();
+        }
+        double maxRel = 0.0;
+        for (org.bukkit.util.BoundingBox box : block.getCollisionShape().getBoundingBoxes()) {
+            if (box.getMaxY() > maxRel) {
+                maxRel = box.getMaxY();
+            }
+        }
+        return block.getY() + maxRel;
+    }
+
+    private boolean isOpenForSquid(Block block) {
+        return block == null || block.isPassable() || block.getCollisionShape().getBoundingBoxes().isEmpty();
+    }
+
+    private boolean isSpaceClearOrPassable(Block block) {
+        return isOpenForSquid(block) || canPhaseThrough(block);
+    }
+
+    /** Drops the squid cleanly through floor grates/iron bars/fences without making blocks vanish. */
+    private void tryVerticalDrop(Player player) {
+        long now = System.currentTimeMillis();
+        Long last = lastPhaseAt.get(player.getUniqueId());
+        if (last != null && now - last < PHASE_COOLDOWN_MS) {
+            return;
+        }
         Location loc = player.getLocation();
-        Block below = loc.clone().subtract(0, 0.22, 0).getBlock();
+        Block below = loc.clone().subtract(0, 0.15, 0).getBlock();
         if (!canPhaseThrough(below)) {
-            Block lower = loc.clone().subtract(0, 0.65, 0).getBlock();
+            Block lower = loc.clone().subtract(0, 0.55, 0).getBlock();
             if (canPhaseThrough(lower)) {
                 below = lower;
             } else {
@@ -353,23 +452,23 @@ public final class GratePassManager {
             }
         }
         Block under = below.getRelative(0, -1, 0);
-        if (under.getType().isSolid() && !canPhaseThrough(under)) {
+        if (!isSpaceClearOrPassable(under)) {
+            // Allow dropping onto a bottom slab directly under the grate if there's space
+            double underTop = surfaceTopY(under);
+            if (underTop > under.getY() + 0.55) {
+                return;
+            }
+        }
+        Location dest = new Location(loc.getWorld(), loc.getX(), below.getY() - 0.15, loc.getZ(),
+                loc.getYaw(), loc.getPitch());
+        if (!isDestinationAllowed(player, dest)) {
             return;
         }
-        if (!isDestinationAllowed(player, below.getLocation())) {
-            return;
-        }
-        Vector vel = player.getVelocity();
-        if (vel.getY() > -0.24) {
-            player.setVelocity(new Vector(vel.getX(), -0.26, vel.getZ()));
-            player.setFallDistance(0);
-        }
-        long now = System.currentTimeMillis();
-        Long last = lastPhaseAt.get(player.getUniqueId());
-        if (last == null || now - last >= 400L) {
-            lastPhaseAt.put(player.getUniqueId(), now);
-            playPhaseEffect(loc);
-        }
+        lastPhaseAt.put(player.getUniqueId(), now);
+        player.teleport(dest);
+        player.setVelocity(new Vector(player.getVelocity().getX(), -0.28, player.getVelocity().getZ()));
+        player.setFallDistance(0);
+        playPhaseEffect(dest);
     }
 
     private boolean isDestinationAllowed(Player player, Location dest) {
@@ -388,67 +487,9 @@ public final class GratePassManager {
         w.spawnParticle(Particle.SPLASH, loc.clone().add(0, 0.4, 0), 8, 0.25, 0.2, 0.25, 0.04);
     }
 
-    /** Sends client-side AIR for nearby passable grates so the client doesn't block movement before phasing. */
-    private void updateGhostedAround(Player player) {
-        Location loc = player.getLocation();
-        World world = loc.getWorld();
-        if (world == null) return;
-        String wName = world.getName();
-        int px = loc.getBlockX();
-        int py = loc.getBlockY();
-        int pz = loc.getBlockZ();
-
-        Set<WorldPos> current = new HashSet<>();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    Block b = world.getBlockAt(px + dx, py + dy, pz + dz);
-                    if (canPhaseThrough(b)) {
-                        WorldPos wp = new WorldPos(wName, b.getX(), b.getY(), b.getZ());
-                        current.add(wp);
-                    }
-                }
-            }
-        }
-
-        Set<WorldPos> prev = ghostedBlocks.getOrDefault(player.getUniqueId(), Set.of());
-        // Restore blocks that are no longer adjacent
-        for (WorldPos old : prev) {
-            if (!current.contains(old)) {
-                World ow = Bukkit.getWorld(old.world());
-                if (ow != null && ow.equals(world)) {
-                    Block ob = ow.getBlockAt(old.x(), old.y(), old.z());
-                    player.sendBlockChange(ob.getLocation(), ob.getBlockData());
-                }
-            }
-        }
-        // Ghost newly adjacent passable blocks
-        for (WorldPos wp : current) {
-            if (!prev.contains(wp)) {
-                player.sendBlockChange(new Location(world, wp.x(), wp.y(), wp.z()),
-                        Material.AIR.createBlockData());
-            }
-        }
-        if (current.isEmpty()) {
-            ghostedBlocks.remove(player.getUniqueId());
-        } else {
-            ghostedBlocks.put(player.getUniqueId(), current);
-        }
-    }
-
+    /** Kept as no-op for caller compatibility (client-side AIR ghosting is no longer used). */
     public void restoreGhosted(Player player) {
-        if (player == null) return;
-        Set<WorldPos> prev = ghostedBlocks.remove(player.getUniqueId());
-        if (prev == null || prev.isEmpty() || !player.isOnline()) {
-            return;
-        }
-        World pw = player.getWorld();
-        for (WorldPos wp : prev) {
-            if (pw.getName().equals(wp.world())) {
-                Block b = pw.getBlockAt(wp.x(), wp.y(), wp.z());
-                player.sendBlockChange(b.getLocation(), b.getBlockData());
-            }
-        }
+        // No-op: grates/fences are never visually hidden on the client.
     }
 
     // ------------------------------------------------------------------
@@ -695,27 +736,11 @@ public final class GratePassManager {
     }
 
     public void handleQuit(Player player) {
-        restoreGhosted(player);
-        restorePhaseHitbox(player);
         wandStates.remove(player.getUniqueId());
         lastPhaseAt.remove(player.getUniqueId());
     }
 
     public void shutdown() {
-        for (UUID uuid : new ArrayList<>(ghostedBlocks.keySet())) {
-            Player p = Bukkit.getPlayer(uuid);
-            if (p != null) {
-                restoreGhosted(p);
-            }
-        }
-        for (UUID uuid : new ArrayList<>(phasingHitboxOff)) {
-            Player p = Bukkit.getPlayer(uuid);
-            if (p != null) {
-                restorePhaseHitbox(p);
-            }
-        }
-        ghostedBlocks.clear();
-        phasingHitboxOff.clear();
         wandStates.clear();
         lastPhaseAt.clear();
     }
