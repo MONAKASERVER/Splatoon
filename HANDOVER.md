@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 23:23
+- 最終更新日時（JST）: 2026-11-29 23:42
 - 使用していた AI / モデル: Codex（GPT-5系、正確なサブモデル名は環境から取得不可）
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -17,6 +17,8 @@
 - 採用プレースホルダー: `%splatoon_level%` / `%splatoon_udemae%`。
   BungeeTabListPlus側では`${player splatoon_level}` / `${player splatoon_udemae}`。
 - `PLACEHOLDERS.md`へBungeeTabListPlus 3.6.7用の条件分岐設定、必要プラグイン、同期順序を追記。
+- 追加要望により、TAB閲覧者がgameにいる場合だけMain経済の所持金をフッターから
+  非表示にする`${network_footer}`例も追記。Main・Hubでは従来表示を維持する。
 - `mvn -B test`: BUILD SUCCESS、7 tests、failure 0 / error 0。
 - 本番調査結果: BungeeTabListPlusのキャッシュに`hub`と`main`しかなく、`game`の
   BukkitBridge接続および`splatoon` PAPI prefixは未登録。未登録のまま設定を反映すると

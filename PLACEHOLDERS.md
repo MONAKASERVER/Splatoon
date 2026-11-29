@@ -198,12 +198,20 @@ BungeeTabListPlus 3.6.7では、PlaceholderAPIの `%splatoon_level%` と
 playerComponent: "${network_player_component}"
 
 customPlaceholders:
+  network_footer:
+    !conditional
+    condition: '${viewer server} == "game"'
+    true: "&f時間: &a${time H:mm:ss} &7/ &fﾌﾟﾚｲﾔｰ数: &a${playerset:all_players size} &7/ &fPing: &a${viewer_colored_ping}ms"
+    false: "&f時間: &a${time H:mm:ss} &7/ &fﾌﾟﾚｲﾔｰ数: &a${playerset:all_players size} &7/ &f所持金: &e${viewer vault_eco_balance_commas} &aMONA &7/ &fPing: &a${viewer_colored_ping}ms"
   network_player_component:
     !conditional
     condition: '${player server} == "game"'
     true: "&a&lLv${player splatoon_level} &f${player name} &7ｳﾃﾞﾏｴ ${player splatoon_udemae}"
     false: "${player luckperms_prefix}${player name}${afk_tag}"
 ```
+
+`footer: "${network_footer}"` とすると、gameに接続している閲覧者だけ
+Main経済の所持金を非表示にし、Main・Hubでは従来どおり表示できます。
 
 この設定にはgameサーバー側の `PlaceholderAPI`、
 `BungeeTabListPlus_BukkitBridge`、PlaceholderAPI対応版Splatoonが必要です。
