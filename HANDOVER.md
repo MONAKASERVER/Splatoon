@@ -2,7 +2,7 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 23:02
+- 最終更新日時（JST）: 2026-11-29 23:04
 - 使用していた AI / モデル: Codex（GPT-5系、正確なサブモデル名は環境から取得不可）
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
@@ -33,7 +33,7 @@
   - 全文書化プレースホルダー解決、既定値、未知値、ランキング1～100境界、3チーム曖昧敵値、高頻度20,000回並列評価、PAPIクラスを隠した状態でのメインクラスロードを自動検証。
   - JAR検査: Placeholder連携クラスを収録、`me/clip/placeholderapi/*`同梱0件、埋込`plugin.yml`のsoftdepend正常、`git diff --check`問題なし。
 - 未検証: Paper実サーバーでのPAPI有効/無効起動、`/papi reload`、TAB/DecentHolograms/DeluxeMenus実表示、実試合・Java/Bedrock回帰。成功したとは扱わない。本番デプロイは依頼どおり未実施。
-- Git状態: コミット・pushなし。開始前からのユーザー変更`src/main/java/jp/splatoon/Match.java`と`github-packs/Splatoon-Java-Ink-Pack.zip`は保持し、今回変更していない。
+- Git状態: PlaceholderAPI対応はコミット`a7296c0`として`origin/main`へpush済み。開始前からのユーザー変更`src/main/java/jp/splatoon/Match.java`と`github-packs/Splatoon-Java-Ink-Pack.zip`は未コミットのまま保持し、今回変更していない。
 - 次の作業: テスト用Paper 26.1.2サーバーでPAPI有無・reload・オンライン/オフライン・試合前/中/後を実機確認する。問題がなければユーザー判断でJARを配備する。本番自動デプロイは禁止。
 
 ---
