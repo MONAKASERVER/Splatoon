@@ -65,6 +65,7 @@ public final class Arena {
 
     private Location[] orangeSpawns = new Location[0];
     private Location[] blueSpawns = new Location[0];
+    private Location[] greenSpawns = new Location[0];
     private boolean built;
 
     public Arena(SplatoonPlugin plugin, Settings settings, StageManager stages) {
@@ -73,6 +74,9 @@ public final class Arena {
         this.stages = stages;
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
+        counts.put(GameTeam.GREEN, 0);
     }
 
     public void updateSettings(Settings settings) {
@@ -121,6 +125,12 @@ public final class Arena {
         return radius;
     }
 
+    /** Safe playable center location of the active stage/arena. */
+    public Location centerLocation() {
+        if (world == null) return null;
+        return safeLandingLocation(new Location(world, centerX + 0.5, floorY + 1.0, centerZ + 0.5));
+    }
+
     public int totalPaintable() {
         return original.size();
     }
@@ -132,11 +142,35 @@ public final class Arena {
 
     /** Spawn point for a team slot (0..team-size-1). */
     public Location spawn(GameTeam team, int slot) {
-        Location[] spawns = team == GameTeam.ORANGE ? orangeSpawns : blueSpawns;
+        Location[] spawns = switch (team) {
+            case ORANGE -> orangeSpawns;
+            case BLUE -> blueSpawns;
+            case GREEN -> (greenSpawns.length > 0 ? greenSpawns : computeTricolorSpawn());
+        };
         if (spawns.length == 0) {
             return null;
         }
         return spawns[Math.floorMod(slot, spawns.length)].clone();
+    }
+
+    /** Auto-computes a perpendicular flank spawn for Tricolor Attack Team B (GREEN). */
+    private Location[] computeTricolorSpawn() {
+        if (world == null || orangeSpawns.length == 0 || blueSpawns.length == 0) {
+            return orangeSpawns;
+        }
+        Location o = orangeSpawns[0];
+        Location b = blueSpawns[0];
+        double mx = (o.getX() + b.getX()) * 0.5;
+        double mz = (o.getZ() + b.getZ()) * 0.5;
+        double dx = b.getX() - o.getX();
+        double dz = b.getZ() - o.getZ();
+        double len = Math.max(1.0, Math.hypot(dx, dz));
+        double px = -dz / len;
+        double pz = dx / len;
+        double offset = Math.min(radius * 0.65, len * 0.42);
+        Location flank = safeLandingLocation(new Location(world, mx + px * offset, floorY + 1, mz + pz * offset));
+        greenSpawns = new Location[]{flank};
+        return greenSpawns;
     }
 
     /** Builds or loads the arena if it has not been prepared yet. Returns true on success. */
@@ -185,6 +219,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
         orangeSpawns = new Location[0];
         blueSpawns = new Location[0];
 
@@ -572,6 +608,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
 
         if (settings.configureWorld) {
             configureWorld();
@@ -924,6 +962,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
     }
 
     // ------------------------------------------------------------------
@@ -955,6 +995,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
         original.clear();
         floorPositions.clear();
         topSurface.clear();
@@ -1012,6 +1054,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
     }
 
     public boolean contains(Location location) {
@@ -1033,6 +1077,8 @@ public final class Arena {
         ink.clear();
         counts.put(GameTeam.ORANGE, 0);
         counts.put(GameTeam.BLUE, 0);
+        counts.put(GameTeam.GREEN, 0);
+        greenSpawns = new Location[0];
     }
 
     public int minX() {

@@ -482,7 +482,8 @@ public final class SpecialManager {
                 // Suck enemy ink on the floor in front
                 Location floorPt = p.getLocation().clone().add(horizontalDir(p).multiply(2.8));
                 Block b = floorPt.clone().subtract(0, 0.4, 0).getBlock();
-                if (arena.inkAt(b) == sp.session.team.opposite()) {
+                GameTeam bInk = arena.inkAt(b);
+                if (bInk != null && bInk != sp.session.team) {
                     arena.paint(floorPt, sp.session.team, 1.6);
                     sp.charge = Math.min(100.0, sp.charge + 4.0);
                 }

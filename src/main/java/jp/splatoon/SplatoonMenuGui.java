@@ -607,12 +607,27 @@ public final class SplatoonMenuGui {
         // Right Black Info Box: Rule + Stage + Big Join Button
         Stage st = plugin.stages().selected();
         String stName = st == null ? "組み込みアリーナ" : st.name();
-        inv.setItem(15, iconBtn("tab_stage", Material.BLACK_CONCRETE, "ルール: " + mode.ruleName(), mode.color(), List.of(
+        RuleType curRule = plugin.games().queueRule();
+        inv.setItem(15, iconBtn("tab_stage", Material.BLACK_CONCRETE,
+                "ルール: " + curRule.displayName() + " (クリックで切替)", curRule.color(), List.of(
+                curRule.description(),
                 "ステージ: " + stName,
                 "待機中: " + plugin.games().queueSize() + "/" + plugin.settings().maxPlayers + " 人",
-                mode == PrivateMatchManager.MatchMode.PRIVATE
-                        ? "フレンドと自由にチーム・ステージ・色を設定！"
-                        : "インクカラー: " + GameTeam.activePalette().displayName())));
+                "インクカラー: " + GameTeam.activePalette().displayName())));
+
+        // Row 4 (slots 37..42): Direct 1-click selector for all 6 Splatoon 3 rules!
+        RuleType[] allRules = RuleType.values();
+        for (int i = 0; i < allRules.length && i < 6; i++) {
+            RuleType r = allRules[i];
+            boolean sel = r == curRule;
+            inv.setItem(37 + i, iconBtn(
+                    r.isAnarchyObjective() ? "mode_anarchy" : (r.isTricolor() ? "mode_private" : "mode_regular"),
+                    sel ? Material.LIME_CONCRETE : Material.GRAY_CONCRETE,
+                    (sel ? "▶ " : "") + r.displayName(),
+                    sel ? r.color() : NamedTextColor.GRAY,
+                    List.of(r.description(), "制限時間: " + r.durationSeconds() + "秒",
+                            sel ? "選択中のルール" : "クリックで選択")));
+        }
 
         String actionLabel = switch (mode) {
             case REGULAR -> "▶ レギュラーマッチに参加！";
@@ -1170,6 +1185,28 @@ public final class SplatoonMenuGui {
         if (slot == 47) { openLobbyMatch(player, PrivateMatchManager.MatchMode.REGULAR); return; }
         if (slot == 48) { openLobbyMatch(player, PrivateMatchManager.MatchMode.PRIVATE); return; }
 
+        if (slot == 15) {
+            RuleType next = plugin.games().queueRule().next();
+            plugin.games().setQueueRule(next);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.4f);
+            player.sendActionBar(Component.text("ルール変更: " + next.displayName(), next.color(), TextDecoration.BOLD));
+            openLobbyMatch(player, holder.selectedMode);
+            return;
+        }
+        if (slot >= 37 && slot <= 42) {
+            int idx = slot - 37;
+            RuleType[] allRules = RuleType.values();
+            if (idx < allRules.length) {
+                RuleType chosen = allRules[idx];
+                plugin.games().setQueueRule(chosen);
+                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.5f);
+                player.sendActionBar(Component.text("ルール選択: " + chosen.displayName(), chosen.color(), TextDecoration.BOLD));
+                openLobbyMatch(player, chosen.isAnarchyObjective()
+                        ? PrivateMatchManager.MatchMode.ANARCHY
+                        : PrivateMatchManager.MatchMode.REGULAR);
+            }
+            return;
+        }
         if (slot == 10 || slot == 11) {
             if (holder.selectedMode == PrivateMatchManager.MatchMode.REGULAR) {
                 player.closeInventory();

@@ -76,6 +76,11 @@ public final class GameListener implements Listener {
                     return;
                 }
             }
+            if (!tacticalMap && event.getAction() != org.bukkit.event.block.Action.PHYSICAL
+                    && match.ruleEngine().handleClick(session)) {
+                event.setCancelled(true);
+                return;
+            }
             switch (event.getAction()) {
                 case RIGHT_CLICK_AIR -> {
                     if (tacticalMap) {
@@ -349,6 +354,9 @@ public final class GameListener implements Listener {
                 return;
             }
         }
+        if (match.ruleEngine().handleClick(session)) {
+            return;
+        }
         if (plugin.weapons().of(item) != null) {
             if (session.weapon.weaponCategory() == WeaponCategory.DUALIES
                     && (player.isHandRaised() || player.isSprinting())) {
@@ -468,6 +476,7 @@ public final class GameListener implements Listener {
         session.alive = false;
         match.exitMatchSquid(session);
         match.specials().onPlayerDeath(player.getUniqueId());
+        match.ruleEngine().onPlayerDeath(session);
         match.cancelSpawnLanding(session);
         match.cancelSuperJump(session);
 
@@ -631,6 +640,12 @@ public final class GameListener implements Listener {
                     && session.alive && !session.spawnLandingChoosing && !session.superJumping
                     && !match.specials().hasActiveSpecial(player.getUniqueId())) {
                 lastDropSubAt.put(player.getUniqueId(), System.currentTimeMillis());
+                if (match.ruleEngine().handleClamThrow(session)) {
+                    return;
+                }
+                if (match.ruleEngine().isRainmakerCarrier(player.getUniqueId())) {
+                    return;
+                }
                 plugin.combat().throwBomb(player, session);
             }
             return;

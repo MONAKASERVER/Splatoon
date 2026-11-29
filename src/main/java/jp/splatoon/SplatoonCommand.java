@@ -215,6 +215,21 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "arena" -> arena(sender, args);
             case "stage" -> stage(sender, args);
             case "color", "ink", "palette" -> color(sender, args);
+            case "rule" -> {
+                if (args.length < 2) {
+                    RuleType cur = plugin.games().queueRule();
+                    sender.sendMessage(Text.info("現在のルール: " + cur.displayName()
+                            + " (指定可能: turf / zones / tower / rainmaker / clam / tricolor)"));
+                    return true;
+                }
+                RuleType chosen = RuleType.byName(args[1]);
+                if (chosen == null) {
+                    sender.sendMessage(Text.error("不明なルールです。turf / zones / tower / rainmaker / clam / tricolor から選んでください。"));
+                    return true;
+                }
+                plugin.games().setQueueRule(chosen);
+                sender.sendMessage(Text.success("次回マッチのルールを「" + chosen.displayName() + "」に設定しました！"));
+            }
             case "shop", "store" -> shop(sender, args, null);
             case "buki", "weaponshop" -> shop(sender, args, ShopGuiManager.ShopKind.WEAPON);
             case "atama", "headshop" -> shop(sender, args, ShopGuiManager.ShopKind.HEAD);
@@ -2628,7 +2643,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(List.of("join", "leave", "status", "item",
-                    "menu", "customize", "match", "friend", "private", "panel", "ui", "shop", "balance", "hud",
+                    "menu", "customize", "match", "rule", "friend", "private", "panel", "ui", "shop", "balance", "hud",
                     "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
                 options.addAll(List.of("admin", "start", "stop", "setplaza", "setlobby", "arena", "stage",

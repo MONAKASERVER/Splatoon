@@ -21,7 +21,16 @@ public final class GameManager {
 
     private final LinkedHashMap<UUID, GameTeam> queue = new LinkedHashMap<>();
     private PrivateMatchManager.MatchMode queueMode = PrivateMatchManager.MatchMode.REGULAR;
+    private RuleType queueRule = RuleType.TURF_WAR;
     private Match active;
+
+    public RuleType queueRule() {
+        return queueRule;
+    }
+
+    public void setQueueRule(RuleType rule) {
+        this.queueRule = rule == null ? RuleType.TURF_WAR : rule;
+    }
     private int queueCountdownSeconds = -1;
     private int queueTicker;
 
@@ -221,7 +230,12 @@ public final class GameManager {
         }
 
         trimQueue();
-        balanceTeams();
+        RuleType rule = queueRule;
+        if (rule == RuleType.TRICOLOR) {
+            balanceTricolorTeams();
+        } else {
+            balanceTeams();
+        }
 
         Map<UUID, GameTeam> participants = new LinkedHashMap<>(queue);
         PrivateMatchManager.MatchMode mode = queueMode;
@@ -230,7 +244,7 @@ public final class GameManager {
         queueCountdownSeconds = -1;
         queueTicker = 0;
 
-        Match match = new Match(plugin, arena, settings, participants, mode, null);
+        Match match = new Match(plugin, arena, settings, participants, mode, null, rule);
         if (match.sessions().isEmpty()) {
             if (sender != null) {
                 sender.sendMessage(Text.error("オンラインの参加者がいません。"));
@@ -247,6 +261,11 @@ public final class GameManager {
     /** Launches an explicit Private Match with custom stage, teams, and ink palette. */
     public boolean startPrivateMatch(Player host, Map<UUID, GameTeam> participants,
                                      String stageName, String paletteSpec) {
+        return startPrivateMatch(host, participants, stageName, paletteSpec, RuleType.TURF_WAR);
+    }
+
+    public boolean startPrivateMatch(Player host, Map<UUID, GameTeam> participants,
+                                     String stageName, String paletteSpec, RuleType rule) {
         if (active != null) {
             host.sendMessage(Text.error("現在別の試合が進行中です。終了後に開始してください。"));
             return false;
@@ -262,7 +281,7 @@ public final class GameManager {
             return false;
         }
         Match match = new Match(plugin, arena, settings, participants,
-                PrivateMatchManager.MatchMode.PRIVATE, paletteSpec);
+                PrivateMatchManager.MatchMode.PRIVATE, paletteSpec, rule);
         if (match.sessions().isEmpty()) {
             host.sendMessage(Text.error("オンラインの参加者がいません。"));
             return false;
@@ -325,6 +344,18 @@ public final class GameManager {
             return GameTeam.BLUE;
         }
         return (queue.size() % 2 == 0) ? GameTeam.ORANGE : GameTeam.BLUE;
+    }
+
+    /** Assigns players to Tricolor 2v4v2 teams (ORANGE=攻撃A(2), BLUE=守備(4), GREEN=攻撃B(2)). */
+    private void balanceTricolorTeams() {
+        List<UUID> ids = new ArrayList<>(queue.keySet());
+        GameTeam[] pattern = {
+                GameTeam.BLUE, GameTeam.ORANGE, GameTeam.GREEN, GameTeam.BLUE,
+                GameTeam.ORANGE, GameTeam.BLUE, GameTeam.GREEN, GameTeam.BLUE
+        };
+        for (int i = 0; i < ids.size(); i++) {
+            queue.put(ids.get(i), pattern[i % pattern.length]);
+        }
     }
 
     /** Balances teams by player count and (when enabled) snake-drafts by Udemae rating. */

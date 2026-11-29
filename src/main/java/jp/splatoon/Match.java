@@ -134,19 +134,29 @@ public final class Match {
     private BossBar bossBar;
     private final Map<UUID, BossBar> playerBossBars = new LinkedHashMap<>();
     private final SpecialManager specials;
+    private final RuleType rule;
+    private final RuleEngine ruleEngine;
 
     public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants) {
-        this(plugin, arena, settings, participants, PrivateMatchManager.MatchMode.REGULAR, null);
+        this(plugin, arena, settings, participants, PrivateMatchManager.MatchMode.REGULAR, null, RuleType.TURF_WAR);
     }
 
     public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants,
                  PrivateMatchManager.MatchMode matchMode, String paletteOverride) {
+        this(plugin, arena, settings, participants, matchMode, paletteOverride, RuleType.TURF_WAR);
+    }
+
+    public Match(SplatoonPlugin plugin, Arena arena, Settings settings, Map<UUID, GameTeam> participants,
+                 PrivateMatchManager.MatchMode matchMode, String paletteOverride, RuleType rule) {
         this.plugin = plugin;
         this.arena = arena;
         this.settings = settings;
+        this.rule = rule == null ? RuleType.TURF_WAR : rule;
         this.specials = new SpecialManager(plugin, this, arena, settings);
+        this.ruleEngine = new RuleEngine(plugin, this, arena, this.rule);
         this.matchMode = matchMode == null ? PrivateMatchManager.MatchMode.REGULAR : matchMode;
-        this.durationTicks = settings.durationSeconds * 20;
+        this.durationTicks = (this.rule == RuleType.TURF_WAR
+                ? settings.durationSeconds : this.rule.durationSeconds()) * 20;
 
         String stageColorSpec = (paletteOverride != null && !paletteOverride.isBlank() && !"random".equalsIgnoreCase(paletteOverride))
                 ? paletteOverride
@@ -176,9 +186,17 @@ public final class Match {
                 org.bukkit.scoreboard.Team.OptionStatus.FOR_OWN_TEAM);
         blueTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
                 org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+        org.bukkit.scoreboard.Team greenTeam = board.registerNewTeam("green");
+        greenTeam.color(GameTeam.GREEN.textColor());
+        greenTeam.setCanSeeFriendlyInvisibles(false);
+        greenTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                org.bukkit.scoreboard.Team.OptionStatus.FOR_OWN_TEAM);
+        greenTeam.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
+                org.bukkit.scoreboard.Team.OptionStatus.NEVER);
 
         int orangeSlot = 0;
         int blueSlot = 0;
+        int greenSlot = 0;
         for (Map.Entry<UUID, GameTeam> entry : participants.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null || !player.isOnline()) {
@@ -214,9 +232,18 @@ public final class Match {
                     ? plugin.economy().equippedSubAbilities(player) : List.of();
             PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout, subAbilities);
             session.species = plugin.economy() != null ? plugin.economy().species(player) : PlayerSpecies.SQUID;
-            session.assignSpawn(arena.spawn(team, team == GameTeam.ORANGE ? orangeSlot++ : blueSlot++));
+            int teamSlot = switch (team) {
+                case ORANGE -> orangeSlot++;
+                case BLUE -> blueSlot++;
+                case GREEN -> greenSlot++;
+            };
+            session.assignSpawn(arena.spawn(team, teamSlot));
             sessions.put(player.getUniqueId(), session);
-            (team == GameTeam.ORANGE ? orangeTeam : blueTeam).addEntry(player.getName());
+            (switch (team) {
+                case ORANGE -> orangeTeam;
+                case BLUE -> blueTeam;
+                case GREEN -> greenTeam;
+            }).addEntry(player.getName());
         }
     }
 
@@ -281,15 +308,16 @@ public final class Match {
     private void beginPlaying() {
         state = State.PLAYING;
         elapsedTicks = 0;
+        ruleEngine.beginPlaying();
         for (PlayerSession session : sessions.values()) {
-            session.beginPlaying(settings.durationSeconds * 1000L);
+            session.beginPlaying(durationTicks * 50L);
             Player player = session.player;
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
             if (settings.spawnLandingEnabled && settings.spawnLandingOnMatchStart) {
                 beginSpawnLanding(session, true);
             } else {
                 showTitle(player, Component.text("GO!", NamedTextColor.GREEN, TextDecoration.BOLD),
-                        Component.text("ターフウォー開始！", NamedTextColor.WHITE));
+                        Component.text(rule.displayName() + " 開始！", rule.color()));
             }
         }
     }
@@ -346,7 +374,7 @@ public final class Match {
             updateSidebar();
             updateBossBar();
         }
-        if (elapsedTicks >= durationTicks) {
+        if (ruleEngine.tick(elapsedTicks, durationTicks)) {
             finish();
         }
     }
@@ -387,7 +415,7 @@ public final class Match {
         Block below = location.clone().subtract(0, 0.35, 0).getBlock();
         GameTeam ground = arena.inkAt(below);
         boolean ownInk = ground == session.team || session.climbingWall;
-        boolean enemyInk = !session.climbingWall && ground == session.team.opposite();
+        boolean enemyInk = !session.climbingWall && ground != null && ground != session.team;
 
         // Ink recovery: fast while submerged in own ink (~6s full tank),
         // very slow on normal/dry ground (~33s full tank so players never soft-lock at 0%), zero on enemy ink.
@@ -727,7 +755,18 @@ public final class Match {
                 .append(Component.text(bravoName + " ", GameTeam.BLUE.rgbTextColor()))
                 .append(Component.text(Text.percent(blue), NamedTextColor.WHITE));
 
-        if (Math.abs(orange - blue) < 0.05) {
+        if (rule != RuleType.TURF_WAR) {
+            String headline = ruleEngine.resultHeadline();
+            main = Component.text(headline, rule.color(), TextDecoration.BOLD);
+            if (rule.isAnarchyObjective()) {
+                sub = Component.text(alphaName + " " + ruleEngine.count(GameTeam.ORANGE)
+                        + "  /  " + bravoName + " " + ruleEngine.count(GameTeam.BLUE), NamedTextColor.WHITE);
+            } else if (rule == RuleType.TRICOLOR) {
+                sub = Component.text("攻撃A " + Text.percent(orange)
+                        + " / 守備 " + Text.percent(blue)
+                        + " / 攻撃B " + Text.percent(arena.percent(GameTeam.GREEN)), NamedTextColor.WHITE);
+            }
+        } else if (Math.abs(orange - blue) < 0.05) {
             main = Component.text("引き分け！", NamedTextColor.WHITE, TextDecoration.BOLD);
         } else if (orange > blue) {
             main = Component.text(alphaName + " チームの勝利！", GameTeam.ORANGE.rgbTextColor(), TextDecoration.BOLD);
@@ -790,6 +829,11 @@ public final class Match {
                 player.sendActionBar(spBar);
                 continue;
             }
+            Component ruleBar = ruleEngine.actionBarOverride(session);
+            if (ruleBar != null) {
+                player.sendActionBar(ruleBar);
+                continue;
+            }
             boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(player);
             player.sendActionBar(CustomHud.actionBar(session, settings, useCustomFont));
         }
@@ -800,6 +844,15 @@ public final class Match {
             return;
         }
         int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+        if (rule != RuleType.TURF_WAR) {
+            List<Component> lines = ruleEngine.sidebarLines(remaining);
+            for (int i = 0; i < lines.size(); i++) {
+                setLine(i, lines.get(i));
+            }
+            setLine(lines.size(), Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
+            setLine(lines.size() + 1, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
+            return;
+        }
         setLine(0, Component.text("残り時間  " + Text.time(remaining), NamedTextColor.WHITE));
         setLine(1, Component.text(" "));
         setLine(2, Component.text(GameTeam.ORANGE.displayName() + "  ", GameTeam.ORANGE.rgbTextColor())
@@ -995,6 +1048,14 @@ public final class Match {
         return specials;
     }
 
+    public RuleType rule() {
+        return rule;
+    }
+
+    public RuleEngine ruleEngine() {
+        return ruleEngine;
+    }
+
     public java.util.Collection<PlayerSession> allSessions() {
         return sessions.values();
     }
@@ -1003,7 +1064,8 @@ public final class Match {
     public boolean activateSpecial(PlayerSession session) {
         if (session == null || !session.alive || session.superJumping || session.spawnLandingChoosing
                 || !session.player.isOnline() || !session.specialFull()
-                || specials.hasActiveSpecial(session.uuid)) {
+                || specials.hasActiveSpecial(session.uuid)
+                || ruleEngine.isRainmakerCarrier(session.uuid)) {
             return false;
         }
         Player player = session.player;
@@ -1670,6 +1732,10 @@ public final class Match {
             jumper.player.sendActionBar(Component.text("すでにスーパージャンプ中です！", NamedTextColor.YELLOW));
             return false;
         }
+        if (ruleEngine.isRainmakerCarrier(jumper.uuid)) {
+            jumper.player.sendActionBar(Component.text("ガチホコ所持中はスーパージャンプできません！", NamedTextColor.RED));
+            return false;
+        }
         return true;
     }
 
@@ -2230,6 +2296,7 @@ public final class Match {
         }
         cleaned = true;
         specials.cleanup();
+        ruleEngine.cleanup();
         for (MatchSquidState st : matchSquids.values()) {
             if (st.stand != null && !st.stand.isDead()) {
                 st.stand.remove();

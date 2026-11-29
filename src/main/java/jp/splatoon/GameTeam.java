@@ -17,11 +17,27 @@ import org.bukkit.block.data.BlockData;
 public enum GameTeam {
 
     ORANGE,
-    BLUE;
+    BLUE,
+    GREEN;
 
     private static volatile InkPalette activePalette = InkPalette.DEFAULT;
     private static volatile InkColor activeAlpha = InkPalette.DEFAULT.alpha();
     private static volatile InkColor activeBravo = InkPalette.DEFAULT.bravo();
+    private static volatile InkColor activeCharlie = pickThirdColor(activeAlpha, activeBravo);
+
+    private static InkColor pickThirdColor(InkColor a, InkColor b) {
+        InkColor[] preferred = {
+                InkColor.LIME, InkColor.PINK, InkColor.TURQUOISE, InkColor.YELLOW,
+                InkColor.PURPLE, InkColor.MAGENTA, InkColor.RED
+        };
+        for (InkColor c : preferred) {
+            if (c != a && c != b) return c;
+        }
+        for (InkColor c : InkColor.values()) {
+            if (c != a && c != b) return c;
+        }
+        return InkColor.LIME;
+    }
 
     public static InkPalette activePalette() {
         return activePalette;
@@ -32,6 +48,7 @@ public enum GameTeam {
         activePalette = p;
         activeAlpha = p.alpha();
         activeBravo = p.bravo();
+        activeCharlie = pickThirdColor(activeAlpha, activeBravo);
     }
 
     public static void setActiveColors(InkColor alpha, InkColor bravo) {
@@ -39,6 +56,7 @@ public enum GameTeam {
         InkColor b = bravo == null ? InkPalette.DEFAULT.bravo() : bravo;
         activeAlpha = a;
         activeBravo = b;
+        activeCharlie = pickThirdColor(a, b);
         InkPalette matched = null;
         for (InkPalette p : InkPalette.values()) {
             if (p.alpha() == a && p.bravo() == b) {
@@ -57,6 +75,10 @@ public enum GameTeam {
         return activeBravo;
     }
 
+    public static InkColor activeCharlie() {
+        return activeCharlie;
+    }
+
     public static String activeColorLabel() {
         return activeAlpha.displayName() + " × " + activeBravo.displayName();
     }
@@ -67,7 +89,11 @@ public enum GameTeam {
     }
 
     public InkColor colorDef() {
-        return this == ORANGE ? activeAlpha : activeBravo;
+        return switch (this) {
+            case ORANGE -> activeAlpha;
+            case BLUE -> activeBravo;
+            case GREEN -> activeCharlie;
+        };
     }
 
     public String displayName() {

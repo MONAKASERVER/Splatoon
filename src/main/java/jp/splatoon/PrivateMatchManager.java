@@ -61,6 +61,7 @@ public final class PrivateMatchManager {
         public final Set<UUID> invited = new LinkedHashSet<>();
         public String stageName; // null = current arena/stage
         public String inkPalette = "random";
+        public RuleType rule = RuleType.TURF_WAR;
         public boolean friendsOnly = true;
         public String passcode = "";
         public int maxPlayers = 8;
@@ -340,7 +341,7 @@ public final class PrivateMatchManager {
             Player p = Bukkit.getPlayer(u);
             if (p != null) p.closeInventory();
         }
-        return plugin.games().startPrivateMatch(host, participants, room.stageName, room.inkPalette);
+        return plugin.games().startPrivateMatch(host, participants, room.stageName, room.inkPalette, room.rule);
     }
 
     public void handleQuit(Player player) {
