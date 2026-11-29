@@ -3092,6 +3092,28 @@
           "display_handheld": false,
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/clam_regular",
+        "bedrock_identifier": "splatoon:clam_regular",
+        "display_name": "アサリ",
+        "bedrock_options": {
+          "icon": "splatoon_clam_regular",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_weapons/clam_power",
+        "bedrock_identifier": "splatoon:clam_power",
+        "display_name": "ガチアサリ",
+        "bedrock_options": {
+          "icon": "splatoon_clam_power",
+          "display_handheld": true,
+          "allow_offhand": false
+        }
       }
     ],
     "minecraft:leather_helmet": [

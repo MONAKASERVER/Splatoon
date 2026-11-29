@@ -96,8 +96,10 @@ public final class RuleEngine {
     // 4. Clam Blitz state
     private final Map<UUID, Integer> regularClams = new HashMap<>();
     private final Map<UUID, Integer> powerClams = new HashMap<>();
+    private final Map<UUID, List<TrailingClam>> trailingClams = new HashMap<>();
     private final List<GroundClam> groundClams = new ArrayList<>();
     private final List<ThrownClam> thrownClams = new ArrayList<>();
+    private final List<ScatteringClam> scatteringClams = new ArrayList<>();
     private ArmorStand alphaBasketStand;
     private ArmorStand bravoBasketStand;
     private GameTeam chanceScoringTeam = null; // Team currently attacking open enemy basket
@@ -318,7 +320,7 @@ public final class RuleEngine {
         Player p = session.player;
         Location eye = p.getEyeLocation();
         Vector vel = eye.getDirection().clone().normalize().multiply(1.35).add(new Vector(0, 0.22, 0));
-        ArmorStand st = spawnMarker(eye, new ItemStack(isPower ? Material.GLOWSTONE : Material.NAUTILUS_SHELL));
+        ArmorStand st = spawnMarker(eye, clamItem(isPower));
         thrownClams.add(new ThrownClam(session, isPower, eye.clone().add(eye.getDirection().clone().multiply(0.8)), vel, st));
         p.getWorld().playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 0.9f, isPower ? 0.8f : 1.3f);
         return true;
@@ -331,17 +333,26 @@ public final class RuleEngine {
             dropRainmakerAt(victim.player.getLocation());
         }
         if (rule == RuleType.CLAM_BLITZ) {
-            int p = powerClams.remove(victim.uuid) != null ? 1 : 0;
+            clearTrailingClams(victim.uuid);
+            int p = powerClams.getOrDefault(victim.uuid, 0);
             int r = regularClams.getOrDefault(victim.uuid, 0);
+            powerClams.remove(victim.uuid);
             regularClams.remove(victim.uuid);
-            Location loc = victim.player.getLocation();
-            int dropReg = Math.min(4, r);
-            for (int i = 0; i < dropReg; i++) {
-                double a = i * (Math.PI * 2.0 / Math.max(1, dropReg));
-                spawnGroundClam(loc.clone().add(Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1), false, null);
+            Location loc = victim.player.getLocation().clone().add(0, 0.7, 0);
+            ThreadLocalRandom rnd = ThreadLocalRandom.current();
+            // Scatter ALL carried clams outward in parabolic arcs around the death spot!
+            for (int i = 0; i < r; i++) {
+                double ang = (i * Math.PI * 2.0 / Math.max(1, r)) + rnd.nextDouble(-0.35, 0.35);
+                double spd = rnd.nextDouble(0.18, 0.36);
+                Vector vel = new Vector(Math.cos(ang) * spd, rnd.nextDouble(0.24, 0.38), Math.sin(ang) * spd);
+                ArmorStand st = spawnMarker(loc, clamItem(false));
+                scatteringClams.add(new ScatteringClam(loc.clone(), vel, false, null, st));
             }
-            if (p > 0) {
-                spawnGroundClam(loc.clone().add(0, 0.4, 0), true, victim.team);
+            for (int i = 0; i < p; i++) {
+                double ang = rnd.nextDouble() * Math.PI * 2.0;
+                Vector vel = new Vector(Math.cos(ang) * 0.22, 0.36, Math.sin(ang) * 0.22);
+                ArmorStand st = spawnMarker(loc, clamItem(true));
+                scatteringClams.add(new ScatteringClam(loc.clone(), vel, true, victim.team, st));
             }
         }
         if (rule == RuleType.TRICOLOR && victim.uuid.equals(signalClaimer)) {
@@ -469,6 +480,12 @@ public final class RuleEngine {
         groundClams.clear();
         for (ThrownClam c : thrownClams) removeStand(c.stand);
         thrownClams.clear();
+        for (ScatteringClam c : scatteringClams) removeStand(c.stand);
+        scatteringClams.clear();
+        for (List<TrailingClam> list : trailingClams.values()) {
+            for (TrailingClam tc : list) removeStand(tc.stand);
+        }
+        trailingClams.clear();
         for (UltraSprinkler m : matoiSprinklers) removeStand(m.stand);
         matoiSprinklers.clear();
         rmShots.clear();
@@ -936,6 +953,8 @@ public final class RuleEngine {
     // ==================================================================
 
     private void tickClamBlitz() {
+        tickTrailingClams();
+        tickScatteringClams();
         // Periodic clam spawns
         clamSpawnTicker++;
         if (clamSpawnTicker >= 50 && groundClams.size() < 24) {
@@ -1103,8 +1122,127 @@ public final class RuleEngine {
     }
 
     private void spawnGroundClam(Location loc, boolean power, GameTeam teamOnly) {
-        ArmorStand st = spawnMarker(loc, new ItemStack(power ? Material.GLOWSTONE : Material.NAUTILUS_SHELL));
+        ArmorStand st = spawnMarker(loc, clamItem(power));
         groundClams.add(new GroundClam(loc.clone(), power, teamOnly, st));
+    }
+
+    /** Creates the 3D Gold-Bronze Striped Clam (or glowing Power Clam) item for both JE & BE. */
+    private ItemStack clamItem(boolean power) {
+        ItemStack item = new ItemStack(Material.STICK);
+        var meta = item.getItemMeta();
+        meta.displayName(Component.text(power ? "ガチアサリ" : "アサリ",
+                power ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GOLD, TextDecoration.BOLD));
+        item.setItemMeta(meta);
+        String modelId = power ? "clam_power" : "clam_regular";
+        item.setData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL,
+                org.bukkit.NamespacedKey.minecraft("splatoon_weapons/" + modelId));
+        return item;
+    }
+
+    /** Keeps picked-up clams smoothly trailing behind each player in a floating Splatoon 3 chain! */
+    private void tickTrailingClams() {
+        for (PlayerSession s : match.allSessions()) {
+            UUID id = s.uuid;
+            if (!s.alive || !s.player.isOnline()) {
+                clearTrailingClams(id);
+                continue;
+            }
+            int pCnt = Math.min(2, powerClams.getOrDefault(id, 0));
+            int rCnt = Math.min(7, regularClams.getOrDefault(id, 0));
+            int desired = pCnt + rCnt;
+            List<TrailingClam> chain = trailingClams.computeIfAbsent(id, k -> new ArrayList<>());
+
+            // Sync count & power flags
+            while (chain.size() > desired) {
+                TrailingClam rem = chain.remove(chain.size() - 1);
+                removeStand(rem.stand);
+            }
+            for (int i = 0; i < desired; i++) {
+                boolean wantPower = i < pCnt;
+                if (i >= chain.size()) {
+                    Location spawnLoc = s.player.getLocation().clone().add(0, 0.3, 0);
+                    ArmorStand st = spawnMarker(spawnLoc, clamItem(wantPower));
+                    chain.add(new TrailingClam(spawnLoc, wantPower, st));
+                } else if (chain.get(i).power != wantPower) {
+                    TrailingClam tc = chain.get(i);
+                    tc.power = wantPower;
+                    if (tc.stand != null && !tc.stand.isDead()) {
+                        tc.stand.setItem(EquipmentSlot.HEAD, clamItem(wantPower));
+                    }
+                }
+            }
+            if (chain.isEmpty()) continue;
+
+            // Smoothly follow behind the player (duckling chain!)
+            Location pLoc = s.player.getLocation();
+            Vector back = pLoc.getDirection().clone().setY(0);
+            if (back.lengthSquared() < 0.001) back = new Vector(0, 0, 1);
+            back.normalize().multiply(-1.0);
+            Location leader = pLoc.clone().add(back.multiply(0.85)).add(0, 0.25, 0);
+
+            for (int i = 0; i < chain.size(); i++) {
+                TrailingClam tc = chain.get(i);
+                Location target;
+                if (i == 0) {
+                    target = leader;
+                } else {
+                    Location prev = chain.get(i - 1).loc;
+                    Vector diff = tc.loc.toVector().subtract(prev.toVector());
+                    if (diff.lengthSquared() < 0.01) {
+                        diff = back.clone().multiply(0.62);
+                    } else {
+                        diff.normalize().multiply(0.62);
+                    }
+                    target = prev.clone().add(diff);
+                }
+                double bob = Math.sin(totalPlayingTicks * 0.18 + i * 0.9) * 0.08;
+                tc.loc.setX(tc.loc.getX() + (target.getX() - tc.loc.getX()) * 0.36);
+                tc.loc.setY(tc.loc.getY() + (target.getY() + bob - tc.loc.getY()) * 0.36);
+                tc.loc.setZ(tc.loc.getZ() + (target.getZ() - tc.loc.getZ()) * 0.36);
+                tc.loc.setYaw((totalPlayingTicks * 5f + i * 35f) % 360f);
+                if (tc.stand != null && !tc.stand.isDead()) {
+                    tc.stand.teleport(tc.loc);
+                }
+            }
+        }
+    }
+
+    private void tickScatteringClams() {
+        Iterator<ScatteringClam> it = scatteringClams.iterator();
+        while (it.hasNext()) {
+            ScatteringClam sc = it.next();
+            sc.ticks++;
+            World w = sc.loc.getWorld();
+            if (w == null || sc.ticks > 35) {
+                if (w != null) {
+                    spawnGroundClam(arena.safeLandingLocation(sc.loc), sc.power, sc.teamOnly);
+                }
+                removeStand(sc.stand);
+                it.remove();
+                continue;
+            }
+            sc.loc.add(sc.vel);
+            sc.vel.setY(sc.vel.getY() - 0.055);
+            sc.vel.multiply(0.96);
+            if (sc.stand != null && !sc.stand.isDead()) {
+                sc.loc.setYaw((sc.ticks * 18f) % 360f);
+                sc.stand.teleport(sc.loc);
+            }
+            Block below = sc.loc.clone().subtract(0, 0.25, 0).getBlock();
+            if (sc.ticks >= 6 && below.getType().isSolid() && sc.vel.getY() < 0) {
+                spawnGroundClam(sc.loc.clone().add(0, 0.1, 0), sc.power, sc.teamOnly);
+                w.playSound(sc.loc, Sound.ENTITY_ITEM_PICKUP, 0.4f, 0.9f);
+                removeStand(sc.stand);
+                it.remove();
+            }
+        }
+    }
+
+    private void clearTrailingClams(UUID uuid) {
+        List<TrailingClam> list = trailingClams.remove(uuid);
+        if (list != null) {
+            for (TrailingClam tc : list) removeStand(tc.stand);
+        }
     }
 
     // ==================================================================
@@ -1303,6 +1441,27 @@ public final class RuleEngine {
         final ArmorStand stand;
         UltraSprinkler(GameTeam team, Location loc, ArmorStand stand) {
             this.team = team; this.loc = loc; this.stand = stand;
+        }
+    }
+
+    private static final class TrailingClam {
+        final Location loc;
+        boolean power;
+        final ArmorStand stand;
+        TrailingClam(Location loc, boolean power, ArmorStand stand) {
+            this.loc = loc; this.power = power; this.stand = stand;
+        }
+    }
+
+    private static final class ScatteringClam {
+        final Location loc;
+        final Vector vel;
+        final boolean power;
+        final GameTeam teamOnly;
+        final ArmorStand stand;
+        int ticks;
+        ScatteringClam(Location loc, Vector vel, boolean power, GameTeam teamOnly, ArmorStand stand) {
+            this.loc = loc; this.vel = vel; this.power = power; this.teamOnly = teamOnly; this.stand = stand;
         }
     }
 }
