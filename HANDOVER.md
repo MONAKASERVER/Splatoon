@@ -2,12 +2,35 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 23:04
+- 最終更新日時（JST）: 2026-11-29 23:23
 - 使用していた AI / モデル: Codex（GPT-5系、正確なサブモデル名は環境から取得不可）
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
 - 最新成果物: `target/Splatoon-1.0.0.jar` (`7,553,410` bytes, SHA-256 `6B9C4509098F342F81230A721D48A3B30BCB4A805BC3FF82120354A39D52FA9E`) / `Splatoon-Java-Pack.zip` (`6,869,969` bytes, 4,940 files, SHA-1 `91dae2ef1e1331c3d2d0176b92ee9d5b53431685`) / `splatoon_weapons.json` (238 items)
 - 直近追加: 読み取り専用PlaceholderAPI連携（識別子`splatoon`）、全要求プレースホルダーのうち既存LeaderboardKindで安全に提供できるもの、非同期安全な不変スナップショット、テスト7件、`PLACEHOLDERS.md`。
+
+## 2026-11-29 BungeeTabListPlus向け表示設定（文書化完了・game配備待ち）
+
+- 依頼: `game`サーバーのプレイヤーをネットワーク共通TABで
+  `&a&lLv<level> &f<name> &7ｳﾃﾞﾏｴ <udemae>` と表示し、Main・Hubからも見えるようにする。
+- 利用枠: 公式に残量を取得できる機能がないため不明。推測していない。
+- 採用プレースホルダー: `%splatoon_level%` / `%splatoon_udemae%`。
+  BungeeTabListPlus側では`${player splatoon_level}` / `${player splatoon_udemae}`。
+- `PLACEHOLDERS.md`へBungeeTabListPlus 3.6.7用の条件分岐設定、必要プラグイン、同期順序を追記。
+- `mvn -B test`: BUILD SUCCESS、7 tests、failure 0 / error 0。
+- 本番調査結果: BungeeTabListPlusのキャッシュに`hub`と`main`しかなく、`game`の
+  BukkitBridge接続および`splatoon` PAPI prefixは未登録。未登録のまま設定を反映すると
+  `Unknown placeholder`で設定読み込みに失敗するため、本番Bungee設定はまだ変更していない。
+- game側の必要物: PlaceholderAPI 2.12.3、BungeeTabListPlus_BukkitBridge 3.6.7、
+  PlaceholderAPI対応版`Splatoon-1.0.0.jar`。gameは外部バックエンドで、現在の環境から
+  SSH/SFTPアクセスできないため配備待ち。
+- 配備パッケージ:
+  `C:/Users/tokyo/Documents/Codex/2026-10-17/files-pasted-by-the-user-monaindustry/.codex-work/deploy-btl-splatoon-20261129/`
+  （3 JAR、変更前/変更後BTL設定、導入手順、SHA-256を収録）。
+- 次の作業: gameへ3 JARを配備・再起動し、1人以上接続、`/papi parse`と
+  `/btlp status`を確認後、Bungeeの`default.yml`を反映して`/btlp reload`する。
+- 既存のユーザー変更`src/main/java/jp/splatoon/Match.java`と
+  `github-packs/Splatoon-Java-Ink-Pack.zip`は今回も変更・ステージ・破棄していない。
 
 ## 2026-11-29 PlaceholderAPI対応（実装・ビルド完了）
 

@@ -186,6 +186,32 @@ header-footer:
 
 コインの桁区切りは `%splatoon_coins_formatted%` を直接使うこともできます。
 
+### BungeeTabListPlus（ネットワーク共通TAB）
+
+BungeeTabListPlus 3.6.7では、PlaceholderAPIの `%splatoon_level%` と
+`%splatoon_udemae%` をそれぞれ `${player splatoon_level}` と
+`${player splatoon_udemae}` として参照します。`game` サーバーの
+プレイヤーだけ表示を切り替え、Main・Hubを含むプロキシ上の全閲覧者に
+同じ表示を見せる設定例は次のとおりです。
+
+```yaml
+playerComponent: "${network_player_component}"
+
+customPlaceholders:
+  network_player_component:
+    !conditional
+    condition: '${player server} == "game"'
+    true: "&a&lLv${player splatoon_level} &f${player name} &7ｳﾃﾞﾏｴ ${player splatoon_udemae}"
+    false: "${player luckperms_prefix}${player name}${afk_tag}"
+```
+
+この設定にはgameサーバー側の `PlaceholderAPI`、
+`BungeeTabListPlus_BukkitBridge`、PlaceholderAPI対応版Splatoonが必要です。
+Bridgeは少なくとも1人がgameへ接続した時点でプレースホルダー一覧を
+BungeeTabListPlusへ同期します。同期前に `${player splatoon_level}` を
+本番設定へ追加すると未知のプレースホルダーになるため、game側3プラグインの
+起動とBridge同期を先に確認してください。
+
 ### DecentHolograms
 
 ```text
