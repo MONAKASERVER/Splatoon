@@ -373,9 +373,11 @@ public final class Match {
             eliminateByDeathZone(session);
             return;
         }
-        if (location.getY() < arena.floorY() - 2.0) {
-            // Auto-return to spawn: use full respawn flow so Spawner Landing aim-and-dive activates!
+        double fallOutY = arena.stage() != null ? (arena.minY() - 3.0) : (arena.floorY() - 2.0);
+        if (location.getY() < fallOutY) {
+            // Auto-return to spawn only when falling below the entire stage region (or flat built-in floor)
             exitMatchSquid(session);
+            specials.onPlayerDeath(session.uuid);
             cancelSuperJump(session);
             onRespawn(session);
             return;

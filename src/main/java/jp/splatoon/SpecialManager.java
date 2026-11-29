@@ -777,7 +777,7 @@ public final class SpecialManager {
         } else {
             dest = eye.clone().add(dir.clone().multiply(12.0));
         }
-        dest.setY(Math.max(arena.floorY() + 0.5, dest.getY()));
+        dest.setY(Math.max(arena.minY() + 0.5, dest.getY()));
         dest.setYaw(p.getLocation().getYaw());
         dest.setPitch(p.getLocation().getPitch());
 
@@ -1548,7 +1548,7 @@ public final class SpecialManager {
         p.setVelocity(new Vector(0, 0.75, 0));
         p.setNoDamageTicks(20);
         Location target = p.getLocation().clone().add(dir.multiply(4.0));
-        target.setY(Math.max(arena.floorY() + 0.5, target.getY()));
+        target.setY(Math.max(arena.minY() + 0.5, target.getY()));
         Location[] centers = {
                 target.clone(),
                 target.clone().add(perp.clone().multiply(3.2)),
