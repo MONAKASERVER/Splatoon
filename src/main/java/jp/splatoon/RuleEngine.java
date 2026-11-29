@@ -1121,8 +1121,10 @@ public final class RuleEngine {
         spawnGroundClam(loc, false, null);
     }
 
+    private static final double CLAM_STAND_Y_OFFSET = -1.35;
+
     private void spawnGroundClam(Location loc, boolean power, GameTeam teamOnly) {
-        ArmorStand st = spawnMarker(loc, clamItem(power));
+        ArmorStand st = spawnMarker(loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0), clamItem(power));
         groundClams.add(new GroundClam(loc.clone(), power, teamOnly, st));
     }
 
@@ -1173,12 +1175,12 @@ public final class RuleEngine {
             }
             if (chain.isEmpty()) continue;
 
-            // Smoothly follow behind the player (duckling chain!)
+            // Smoothly follow right above the ground behind the player (duckling chain!)
             Location pLoc = s.player.getLocation();
             Vector back = pLoc.getDirection().clone().setY(0);
             if (back.lengthSquared() < 0.001) back = new Vector(0, 0, 1);
             back.normalize().multiply(-1.0);
-            Location leader = pLoc.clone().add(back.multiply(0.85)).add(0, 0.25, 0);
+            Location leader = pLoc.clone().add(back.multiply(0.85)).add(0, 0.22, 0);
 
             for (int i = 0; i < chain.size(); i++) {
                 TrailingClam tc = chain.get(i);
@@ -1189,19 +1191,19 @@ public final class RuleEngine {
                     Location prev = chain.get(i - 1).loc;
                     Vector diff = tc.loc.toVector().subtract(prev.toVector());
                     if (diff.lengthSquared() < 0.01) {
-                        diff = back.clone().multiply(0.62);
+                        diff = back.clone().multiply(0.58);
                     } else {
-                        diff.normalize().multiply(0.62);
+                        diff.normalize().multiply(0.58);
                     }
                     target = prev.clone().add(diff);
                 }
-                double bob = Math.sin(totalPlayingTicks * 0.18 + i * 0.9) * 0.08;
+                double bob = Math.sin(totalPlayingTicks * 0.16 + i * 0.85) * 0.05;
                 tc.loc.setX(tc.loc.getX() + (target.getX() - tc.loc.getX()) * 0.36);
                 tc.loc.setY(tc.loc.getY() + (target.getY() + bob - tc.loc.getY()) * 0.36);
                 tc.loc.setZ(tc.loc.getZ() + (target.getZ() - tc.loc.getZ()) * 0.36);
-                tc.loc.setYaw((totalPlayingTicks * 5f + i * 35f) % 360f);
+                tc.loc.setYaw(pLoc.getYaw());
                 if (tc.stand != null && !tc.stand.isDead()) {
-                    tc.stand.teleport(tc.loc);
+                    tc.stand.teleport(tc.loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0));
                 }
             }
         }
@@ -1226,7 +1228,7 @@ public final class RuleEngine {
             sc.vel.multiply(0.96);
             if (sc.stand != null && !sc.stand.isDead()) {
                 sc.loc.setYaw((sc.ticks * 18f) % 360f);
-                sc.stand.teleport(sc.loc);
+                sc.stand.teleport(sc.loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0));
             }
             Block below = sc.loc.clone().subtract(0, 0.25, 0).getBlock();
             if (sc.ticks >= 6 && below.getType().isSolid() && sc.vel.getY() < 0) {
