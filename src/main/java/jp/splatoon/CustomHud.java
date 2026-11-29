@@ -214,6 +214,52 @@ public final class CustomHud {
                 .append(Component.text(" ").font(DEFAULT_FONT));
     }
 
+    /**
+     * Invisible left-side balance spacer so the center [Alpha][Timer][Bravo] roster stays
+     * dead-center while the top-right paint score + circular Special Gauge sits cleanly on the right.
+     */
+    public static Component topRightBalanceSpacer(boolean useCustomFont) {
+        if (!useCustomFont) {
+            return Component.empty().font(DEFAULT_FONT);
+        }
+        return isolatedGlyph("\uE0F5", NamedTextColor.WHITE);
+    }
+
+    /**
+     * Splatoon 3 Top-Right Battle HUD for Java Edition:
+     * Paint points ("0024p") in custom Splatfont digits + 6-stage circular Special Gauge (\uE0D0..\uE0D5)
+     * with a translucent rainbow halo overlay (\uE0D6) when Special is 100% MAX.
+     */
+    public static Component topRightSpecialGauge(PlayerSession viewer, boolean useCustomFont) {
+        if (!useCustomFont || viewer == null) {
+            return Component.empty().font(DEFAULT_FONT);
+        }
+        int pts = Math.max(0, Math.min(9999, viewer.paintedBlocks));
+        String ptsStr = String.format(java.util.Locale.ROOT, "%04d", pts);
+        StringBuilder digitGlyphs = new StringBuilder();
+        for (int i = 0; i < ptsStr.length(); i++) {
+            char ch = ptsStr.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                digitGlyphs.append((char) (0xE0C0 + (ch - '0')));
+            }
+        }
+        int spStep = viewer.specialFull()
+                ? 5
+                : Math.max(0, Math.min(4, (int) Math.floor(Math.max(0.0, viewer.special) / 20.0)));
+        char circleChar = (char) (0xE0D0 + spStep);
+
+        Component out = Component.empty().font(DEFAULT_FONT)
+                .append(glyph("\uE0F4", NamedTextColor.WHITE))
+                .append(glyph(digitGlyphs.toString(), NamedTextColor.WHITE))
+                .append(Component.text("p ", NamedTextColor.WHITE, TextDecoration.BOLD).font(DEFAULT_FONT))
+                .append(glyph(String.valueOf(circleChar), NamedTextColor.WHITE));
+        if (viewer.specialFull()) {
+            out = out.append(glyph("\uE0F3", NamedTextColor.WHITE))
+                    .append(glyph("\uE0D6", NamedTextColor.WHITE));
+        }
+        return out;
+    }
+
     public static Component actionBar(PlayerSession session, Settings settings, boolean useCustomFont) {
         double inkRatio = Math.max(0.0, Math.min(1.0, session.ink / settings.inkMax));
         int inkPercent = (int) Math.round(inkRatio * 100.0);

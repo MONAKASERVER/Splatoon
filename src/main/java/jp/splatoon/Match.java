@@ -333,6 +333,7 @@ public final class Match {
         }
         if (elapsedTicks % 5 == 0) {
             updateActionBars();
+            updateBossBar();
         }
         if (elapsedTicks % 20 == 0) {
             double orange = arena.percent(GameTeam.ORANGE);
@@ -843,11 +844,14 @@ public final class Match {
             String spTag = spStep >= 5 ? "[SP MAX!]" : ("[SP " + (spStep * 20) + "%]");
 
             Component title = Component.empty().font(CustomHud.DEFAULT_FONT)
+                    .append(CustomHud.topRightBalanceSpacer(useCustomFont))
                     .append(leftRoster)
                     .append(CustomHud.splatTimer(remaining, useCustomFont))
                     .append(rightRoster);
-            // Keep [SP xx%] tag for Bedrock players so Bedrock JSON UI drives the top-right 6-stage + rainbow SP gauge
-            if (!useCustomFont) {
+            if (useCustomFont) {
+                title = title.append(CustomHud.topRightSpecialGauge(viewer, true));
+            } else {
+                // Keep [SP xx%] tag for Bedrock players so Bedrock JSON UI drives the top-right 6-stage + rainbow SP gauge
                 title = title.append(Component.text("  " + spTag,
                         spStep >= 5 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
                         spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC).font(CustomHud.DEFAULT_FONT));
