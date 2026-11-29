@@ -64,6 +64,7 @@ public final class Settings {
     public final boolean giveJoinItem;
     public final boolean giveLoadoutItem;
     public final String lobbyRaw;
+    public final String plazaRaw;
     public final String floodgateFallbackPrefix;
     public final String geyserProxyMode;
 
@@ -186,6 +187,7 @@ public final class Settings {
         giveJoinItem = config.getBoolean("hub.give-join-item", true);
         giveLoadoutItem = config.getBoolean("hub.give-loadout-item", true);
         lobbyRaw = config.getString("hub.lobby", "");
+        plazaRaw = config.getString("hub.plaza", "");
         floodgateFallbackPrefix = config.getString("integrations.floodgate.fallback-prefix", ".");
         geyserProxyMode = config.getString("integrations.geyser.proxy-mode", "auto").trim();
 
@@ -268,10 +270,19 @@ public final class Settings {
 
     /** Parses a "world,x,y,z,yaw,pitch" lobby string, or null when unset/invalid. */
     public Location lobby() {
-        if (lobbyRaw == null || lobbyRaw.isBlank()) {
+        return parseLocation(lobbyRaw);
+    }
+
+    /** Parses the Plaza spawn ("hub.plaza"), or null when unset/invalid. */
+    public Location plaza() {
+        return parseLocation(plazaRaw);
+    }
+
+    private Location parseLocation(String raw) {
+        if (raw == null || raw.isBlank()) {
             return null;
         }
-        String[] parts = lobbyRaw.split(",");
+        String[] parts = raw.split(",");
         if (parts.length < 4) {
             return null;
         }

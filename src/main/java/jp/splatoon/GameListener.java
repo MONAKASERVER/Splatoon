@@ -287,8 +287,7 @@ public final class GameListener implements Listener {
             return;
         }
         if (item != null && item.getItemMeta() != null) {
-            if (item.getType() == Material.COMPASS
-                    && item.getItemMeta().getPersistentDataContainer()
+            if (item.getItemMeta().getPersistentDataContainer()
                     .has(plugin.hubItemKey(), PersistentDataType.BYTE)) {
                 event.setCancelled(true);
                 if (plugin.games().isPlaying(player)) {

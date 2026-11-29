@@ -178,7 +178,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.games().stop(sender);
             }
-            case "setlobby", "setplaza" -> {
+            case "setlobby" -> {
                 if (!requireAdmin(sender)) {
                     return true;
                 }
@@ -193,7 +193,24 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 plugin.getConfig().set("hub.lobby", value);
                 plugin.saveConfig();
                 plugin.reloadPlugin(sender, false);
-                sender.sendMessage(Text.success("広場・ロビーのスポーン位置を現在地に保存しました。"));
+                sender.sendMessage(Text.success("ロビーのスポーン位置を現在地に保存しました。"));
+            }
+            case "setplaza" -> {
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                Location location = player.getLocation();
+                String value = location.getWorld().getName() + ","
+                        + location.getX() + "," + location.getY() + "," + location.getZ() + ","
+                        + location.getYaw() + "," + location.getPitch();
+                plugin.getConfig().set("hub.plaza", value);
+                plugin.saveConfig();
+                plugin.reloadPlugin(sender, false);
+                sender.sendMessage(Text.success("広場のスポーン位置を現在地に保存しました。"));
             }
             case "arena" -> arena(sender, args);
             case "stage" -> stage(sender, args);

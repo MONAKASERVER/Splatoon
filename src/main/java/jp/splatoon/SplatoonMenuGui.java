@@ -160,6 +160,16 @@ public final class SplatoonMenuGui {
             p.teleport(dst);
             p.sendMessage(Text.success("ロビーへワープしました！"));
         }));
+        btns.add(new CrossPlatformUi.MenuButton("広場へワープ", NamedTextColor.AQUA,
+                "バンカラ街の広場", beIcon("loc_plaza"), p -> {
+            org.bukkit.Location dst = plugin.settings().plaza();
+            if (dst == null) {
+                p.sendMessage(Text.error("広場のスポーンが未設定です。/spl setplaza で設定してください。"));
+                return;
+            }
+            p.teleport(dst);
+            p.sendMessage(Text.success("広場へ移動しました！"));
+        }));
         btns.add(new CrossPlatformUi.MenuButton("ランキング TOP 10", NamedTextColor.GOLD,
                 "ランキング", beIcon("ranking"), p -> plugin.panels().openRanking(p, RankManager.LeaderboardKind.UDEMAE)));
         btns.add(new CrossPlatformUi.MenuButton("詳細メニュー (チェストUI)", NamedTextColor.GRAY,
@@ -1033,8 +1043,11 @@ public final class SplatoonMenuGui {
                 player.sendMessage(Text.success("ロビーへワープしました！"));
             } else if (slot == 19) {
                 player.closeInventory();
-                org.bukkit.Location dst = plugin.settings().lobby();
-                if (dst == null) dst = plugin.fallbackHub();
+                org.bukkit.Location dst = plugin.settings().plaza();
+                if (dst == null) {
+                    player.sendMessage(Text.error("広場のスポーンが未設定です。/spl setplaza で設定してください。"));
+                    return;
+                }
                 player.teleport(dst);
                 player.sendMessage(Text.success("広場へ移動しました！"));
             } else if (slot == 28) {
