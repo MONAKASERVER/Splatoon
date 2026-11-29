@@ -211,6 +211,7 @@ public final class Match {
             List<GearAbility> subAbilities = plugin.economy() != null
                     ? plugin.economy().equippedSubAbilities(player) : List.of();
             PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout, subAbilities);
+            session.species = plugin.economy() != null ? plugin.economy().species(player) : PlayerSpecies.SQUID;
             session.assignSpawn(arena.spawn(team, team == GameTeam.ORANGE ? orangeSlot++ : blueSlot++));
             sessions.put(player.getUniqueId(), session);
             (team == GameTeam.ORANGE ? orangeTeam : blueTeam).addEntry(player.getName());
@@ -806,67 +807,38 @@ public final class Match {
             bar.progress(clampedProg);
             bar.color(leadColor);
 
+            boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(viewer.player);
             GameTeam myTeam = viewer.team;
             GameTeam enemyTeam = myTeam.opposite();
-            Component leftRoster = buildTeamRosterComponent(myTeam);
-            Component rightRoster = buildTeamRosterComponent(enemyTeam);
+            Component leftRoster = buildTeamRosterComponent(myTeam, useCustomFont);
+            Component rightRoster = buildTeamRosterComponent(enemyTeam, useCustomFont);
 
             int spStep = viewer.specialFull() ? 5 : Math.max(0, Math.min(4, (int) Math.floor(viewer.special / 20.0)));
             String spTag = spStep >= 5 ? "[SP MAX!]" : ("[SP " + (spStep * 20) + "%]");
 
-            Component title = Component.empty()
+            Component title = Component.empty().font(CustomHud.DEFAULT_FONT)
                     .append(leftRoster)
-                    .append(Component.text("  残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE, TextDecoration.BOLD))
+                    .append(Component.text("  残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
                     .append(rightRoster)
                     .append(Component.text("  " + spTag,
                             spStep >= 5 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
-                            spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC));
+                            spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC).font(CustomHud.DEFAULT_FONT));
             bar.name(title);
         }
     }
 
-    private Component buildTeamRosterComponent(GameTeam team) {
-        Component out = Component.empty();
+    private Component buildTeamRosterComponent(GameTeam team, boolean useCustomFont) {
+        Component out = Component.empty().font(CustomHud.DEFAULT_FONT);
         boolean first = true;
         for (PlayerSession s : sessions.values()) {
             if (s.team != team) continue;
             if (!first) {
-                out = out.append(Component.text(" ", NamedTextColor.DARK_GRAY));
+                out = out.append(Component.text(" ", NamedTextColor.DARK_GRAY).font(CustomHud.DEFAULT_FONT));
             }
             first = false;
-            String shortWeapon = shortWeaponLabel(s.weapon);
-            if (!s.alive) {
-                // Dead player: grayed out with strikethrough + ×
-                out = out.append(Component.text("×" + shortWeapon, NamedTextColor.DARK_GRAY)
-                        .decorate(TextDecoration.STRIKETHROUGH));
-            } else if (s.specialFull()) {
-                // Alive + Special MAX: team color + bold glowing gold ★
-                out = out.append(Component.text(shortWeapon, team.rgbTextColor(), TextDecoration.BOLD))
-                        .append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD));
-            } else {
-                // Alive normal
-                out = out.append(Component.text(shortWeapon, team.rgbTextColor()));
-            }
+            out = out.append(CustomHud.rosterPlayerBadge(s, useCustomFont));
         }
         return out;
-    }
-
-    private static String shortWeaponLabel(WeaponType w) {
-        if (w == null) return "ブキ";
-        return switch (w.weaponCategory()) {
-            case SHOOTER -> "シューター";
-            case ROLLER -> "ローラー";
-            case CHARGER -> "チャージャー";
-            case SLOSHER -> "スロッシャー";
-            case SPLATLING -> "スピナー";
-            case DUALIES -> "マニューバー";
-            case BRELLA -> "シェルター";
-            case BLASTER -> "ブラスター";
-            case BRUSH -> "フデ";
-            case STRINGER -> "弓";
-            case SPLATANA -> "ワイパー";
-            case GRIZZCO -> "クマサン";
-        };
     }
 
     public void damage(PlayerSession victim, double amount, Player attacker) {

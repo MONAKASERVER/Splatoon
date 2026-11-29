@@ -123,6 +123,67 @@ public final class CustomHud {
                 .append(Component.text(" ").font(DEFAULT_FONT));
     }
 
+    /**
+     * Splatoon 3 Top-Center Match Roster Badge for a single player:
+     * <ul>
+     *   <li>Java: Squid (\uE0A0) or Octo (\uE0A1) silhouette dynamically tinted in the stage's active team ink color
+     *       (or gray when dead), overlaid with Rainbow SP-MAX Halo (\uE0A2), centered Weapon-Class icon (\uE0B0..\uE0BB),
+     *       and Dead X (\uE0A3) via negative-advance space (\uE0F0).</li>
+     *   <li>Bedrock: Team-ink-colored Squid/Octo + Weapon label, gray strikethrough when dead, gold ★ when SP MAX.</li>
+     * </ul>
+     */
+    public static Component rosterPlayerBadge(PlayerSession s, boolean useCustomFont) {
+        PlayerSpecies sp = s.species == null ? PlayerSpecies.SQUID : s.species;
+        WeaponCategory cat = s.weapon == null ? WeaponCategory.SHOOTER : s.weapon.weaponCategory();
+        if (useCustomFont) {
+            char baseGlyph = sp == PlayerSpecies.OCTO ? '\uE0A1' : '\uE0A0';
+            char wepGlyph = (char) (0xE0B0 + Math.min(11, cat.ordinal()));
+            TextColor baseColor = s.alive ? s.team.rgbTextColor() : NamedTextColor.DARK_GRAY;
+            Component badge = Component.empty().font(DEFAULT_FONT)
+                    .append(glyph(String.valueOf(baseGlyph), baseColor));
+            if (s.alive && s.specialFull()) {
+                badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
+                        .append(glyph("\uE0A2", NamedTextColor.WHITE));
+            }
+            badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
+                    .append(glyph(String.valueOf(wepGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY));
+            if (!s.alive) {
+                badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
+                        .append(glyph("\uE0A3", NamedTextColor.WHITE));
+            }
+            return badge;
+        }
+        String label = sp.displayName() + ":" + shortWeaponLabel(cat);
+        if (!s.alive) {
+            return Component.text("×" + label, NamedTextColor.DARK_GRAY)
+                    .font(DEFAULT_FONT).decorate(TextDecoration.STRIKETHROUGH);
+        }
+        if (s.specialFull()) {
+            return Component.empty().font(DEFAULT_FONT)
+                    .append(Component.text(label, s.team.rgbTextColor(), TextDecoration.BOLD).font(DEFAULT_FONT))
+                    .append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT));
+        }
+        return Component.text(label, s.team.rgbTextColor()).font(DEFAULT_FONT);
+    }
+
+    public static String shortWeaponLabel(WeaponCategory cat) {
+        if (cat == null) return "ブキ";
+        return switch (cat) {
+            case SHOOTER -> "シューター";
+            case ROLLER -> "ローラー";
+            case CHARGER -> "チャージャー";
+            case SLOSHER -> "スロッシャー";
+            case SPLATLING -> "スピナー";
+            case DUALIES -> "マニューバー";
+            case BRELLA -> "シェルター";
+            case BLASTER -> "ブラスター";
+            case BRUSH -> "フデ";
+            case STRINGER -> "弓";
+            case SPLATANA -> "ワイパー";
+            case GRIZZCO -> "クマサン";
+        };
+    }
+
     public static Component actionBar(PlayerSession session, Settings settings, boolean useCustomFont) {
         double inkRatio = Math.max(0.0, Math.min(1.0, session.ink / settings.inkMax));
         int inkPercent = (int) Math.round(inkRatio * 100.0);
