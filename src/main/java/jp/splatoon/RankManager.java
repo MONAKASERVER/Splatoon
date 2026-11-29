@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -248,6 +249,14 @@ public final class RankManager {
 
     public Record record(UUID uuid) {
         return records.get(uuid);
+    }
+
+    /**
+     * Read-only view of already loaded records. This method never creates player data.
+     * Callers must copy required fields on the server thread before exposing them elsewhere.
+     */
+    public Map<UUID, Record> records() {
+        return Collections.unmodifiableMap(records);
     }
 
     public Record findByName(String name) {

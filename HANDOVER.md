@@ -2,12 +2,39 @@
 
 ## 最終更新
 
-- 最終更新日時（JST）: 2026-11-29 02:44
-- 使用していた AI / モデル: Gemini 4 Neon (Medium)
+- 最終更新日時（JST）: 2026-11-29 23:02
+- 使用していた AI / モデル: Codex（GPT-5系、正確なサブモデル名は環境から取得不可）
 - 利用枠の残量: 不明（残量を取得できる機能がこの環境にないため。推測値は記載しない）
 - 対象期間: 不明
-- 最新成果物: `target/Splatoon-1.0.0.jar` (`5,732,932` bytes) / `Splatoon-Java-Pack.zip` (`6,869,969` bytes, 4,940 files, SHA-1 `91dae2ef1e1331c3d2d0176b92ee9d5b53431685`) / `splatoon_weapons.json` (238 items)
-- 直近追加: 全メニュー項目43種のカスタム32×32テクスチャ (`splatoon_menu/*`)、タコ（オクタリング）全12色3Dモデル (`octo_<color>`)＋`PlayerSpecies` 永続化 (`economy.yml`)、初参加時のイカ／タコ選択GUI＋オプションからの切替対応。
+- 最新成果物: `target/Splatoon-1.0.0.jar` (`7,553,410` bytes, SHA-256 `6B9C4509098F342F81230A721D48A3B30BCB4A805BC3FF82120354A39D52FA9E`) / `Splatoon-Java-Pack.zip` (`6,869,969` bytes, 4,940 files, SHA-1 `91dae2ef1e1331c3d2d0176b92ee9d5b53431685`) / `splatoon_weapons.json` (238 items)
+- 直近追加: 読み取り専用PlaceholderAPI連携（識別子`splatoon`）、全要求プレースホルダーのうち既存LeaderboardKindで安全に提供できるもの、非同期安全な不変スナップショット、テスト7件、`PLACEHOLDERS.md`。
+
+## 2026-11-29 PlaceholderAPI対応（実装・ビルド完了）
+
+- 最新依頼: 識別子`splatoon`の読み取り専用PlaceholderExpansionを追加し、ランク・戦績・経済・装備・キュー・試合・チーム・対応済みランキングをTAB/DecentHolograms/DeluxeMenus等から参照可能にする。
+- 利用枠: 公式に残量を取得できる機能がないため不明。推測していない。
+- Git: `main`=`origin/main`（`cafb9fe`）。作業開始時からの未コミット変更として`src/main/java/jp/splatoon/Match.java`と`github-packs/Splatoon-Java-Ink-Pack.zip`が存在し、今回も保持する。
+- 変更前ビルド: JDK 25 / `mvn -o -B clean test`でBUILD SUCCESS。52ソースをコンパイル、既存テストは0件。既存のPaper非推奨API警告のみ。
+- 調査結果:
+  - `RankManager.record(Player)`と`EconomyManager.wallet(...)`はデータ生成・初期装備付与を伴うため、プレースホルダー評価経路では使用禁止。
+  - `RankManager.record(UUID)`と`EconomyManager.wallets()`は既存データ参照に利用可能。ランク一覧用の副作用なしビューとLoadoutの読み取り専用ビューのみ最小追加する予定。
+  - PAPI公式仕様に従い、内部Expansionは`persist() == true`、手動`register()`、`softdepend: [PlaceholderAPI]`、provided依存とする。
+  - 高頻度評価・非同期呼び出し対策として、Bukkit APIや可変Mapを評価時に触らず、主スレッド上の単一スケジューラーが不変スナップショットを更新する設計にする。
+- 実装内容:
+  - `pom.xml`へPlaceholderAPI 2.12.2（provided）・JUnit 5・Surefireを追加し、`plugin.yml`の既存softdependへPlaceholderAPIだけを追加。depend/loadbeforeは維持。
+  - `SplatoonExpansion` / `PlaceholderIntegration` / `PlaceholderSnapshot`を追加。単一タスクで試合5 tick、プロフィール20 tick、ランキング200 tickごとに主スレッド上で不変スナップショットを発行し、評価時はBukkit API・可変Map・ファイル・ソート・待機を一切使わない。
+  - `RankManager.records()`と`LoadoutManager.readOnlyViews()`を副作用なしgetterとして最小追加。`record(Player)`や`wallet(...)`は評価経路で使用していない。
+  - 起動時の任意登録、`persist() == true`、停止時解除、二重enable防止、Splatoon既存reload後の即時更新、初期化失敗時の本体継続を実装。
+  - 現行`LeaderboardKind`に存在するランク・ウデマエ・勝利・塗装ランキングのみ1～100位対応。キル・勝率・K/D・最高連勝・独立レーティングは独自ロジックを作らず未対応。
+  - 全プレースホルダー、既定値、3チーム時の曖昧値、TAB/DecentHolograms/DeluxeMenus例を`PLACEHOLDERS.md`へ記載。
+- 変更ファイル: `pom.xml`、`src/main/resources/plugin.yml`、`SplatoonPlugin.java`、`RankManager.java`、`LoadoutManager.java`、`src/main/java/jp/splatoon/integration/placeholder/*.java`、`src/test/java/jp/splatoon/integration/placeholder/*.java`、`PLACEHOLDERS.md`、本節の`HANDOVER.md`。
+- テスト結果:
+  - `mvn -B clean verify`: BUILD SUCCESS、7 tests / failures 0 / errors 0 / skipped 0。
+  - 全文書化プレースホルダー解決、既定値、未知値、ランキング1～100境界、3チーム曖昧敵値、高頻度20,000回並列評価、PAPIクラスを隠した状態でのメインクラスロードを自動検証。
+  - JAR検査: Placeholder連携クラスを収録、`me/clip/placeholderapi/*`同梱0件、埋込`plugin.yml`のsoftdepend正常、`git diff --check`問題なし。
+- 未検証: Paper実サーバーでのPAPI有効/無効起動、`/papi reload`、TAB/DecentHolograms/DeluxeMenus実表示、実試合・Java/Bedrock回帰。成功したとは扱わない。本番デプロイは依頼どおり未実施。
+- Git状態: コミット・pushなし。開始前からのユーザー変更`src/main/java/jp/splatoon/Match.java`と`github-packs/Splatoon-Java-Ink-Pack.zip`は保持し、今回変更していない。
+- 次の作業: テスト用Paper 26.1.2サーバーでPAPI有無・reload・オンライン/オフライン・試合前/中/後を実機確認する。問題がなければユーザー判断でJARを配備する。本番自動デプロイは禁止。
 
 ---
 

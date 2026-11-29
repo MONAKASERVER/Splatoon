@@ -3,7 +3,7 @@ version: '1.0.0'
 main: jp.splatoon.SplatoonPlugin
 api-version: '26.1.2'
 depend: [WorldGuard]
-softdepend: [Citizens, floodgate]
+softdepend: [Citizens, floodgate, PlaceholderAPI]
 loadbefore: [Geyser-Spigot]
 description: ハブサーバーで遊べるスプラトゥーン風ターフウォー・ミニゲーム
 author: Splatoon

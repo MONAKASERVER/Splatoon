@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -16,6 +17,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +66,10 @@ public final class LoadoutManager {
         private Loadout active() {
             return sets[active];
         }
+    }
+
+    /** Immutable, side-effect-free projection used by read-only integrations. */
+    public record LoadoutView(WeaponType weapon, int activeSet) {
     }
 
     public LoadoutManager(SplatoonPlugin plugin, Weapons weapons) {
@@ -122,6 +128,34 @@ public final class LoadoutManager {
         }
         profile.active = clampSet(data.getInt(base + "active-set", 0));
         return profile;
+    }
+
+    /**
+     * Returns immutable views of loadouts that already exist in memory or loadouts.yml.
+     * It does not populate the runtime cache and never writes player data.
+     */
+    public Map<UUID, LoadoutView> readOnlyViews() {
+        Map<UUID, LoadoutView> result = new HashMap<>();
+        ConfigurationSection players = data.getConfigurationSection("players");
+        if (players != null) {
+            for (String key : players.getKeys(false)) {
+                try {
+                    UUID uuid = UUID.fromString(key);
+                    Profile profile = cache.get(uuid);
+                    if (profile == null) {
+                        profile = read(uuid);
+                    }
+                    result.put(uuid, new LoadoutView(profile.active().weapon(), profile.active));
+                } catch (IllegalArgumentException ignored) {
+                    // Preserve existing invalid sections without surfacing them through the API.
+                }
+            }
+        }
+        for (Map.Entry<UUID, Profile> entry : cache.entrySet()) {
+            Profile profile = entry.getValue();
+            result.put(entry.getKey(), new LoadoutView(profile.active().weapon(), profile.active));
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private void apply(Loadout loadout, String base) {

@@ -1,5 +1,6 @@
 package jp.splatoon;
 
+import jp.splatoon.integration.placeholder.PlaceholderIntegration;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -42,6 +43,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private PrivateMatchManager privateMatches;
     private SplatoonMenuGui menuGui;
     private NpcManager npcs;
+    private PlaceholderIntegration placeholders;
     private NamespacedKey hubItemKey;
     private NamespacedKey loadoutItemKey;
     private NamespacedKey bombKey;
@@ -97,6 +99,16 @@ public final class SplatoonPlugin extends JavaPlugin {
         privateMatches = new PrivateMatchManager(this);
         menuGui = new SplatoonMenuGui(this);
 
+        // Keep the optional integration behind a runtime check so Splatoon also starts without PAPI.
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            placeholders = new PlaceholderIntegration(this);
+            if (!placeholders.enable()) {
+                placeholders = null;
+            }
+        } else {
+            getLogger().info("PlaceholderAPI が見つからないためプレースホルダー連携は無効です。");
+        }
+
         if (Bukkit.getPluginManager().isPluginEnabled("Citizens")) {
             npcs = new CitizensNpcManager(this);
             npcs.enable();
@@ -151,6 +163,10 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (placeholders != null) {
+            placeholders.disable();
+            placeholders = null;
+        }
         if (games != null) {
             games.shutdown();
         }
@@ -220,6 +236,9 @@ public final class SplatoonPlugin extends JavaPlugin {
                 sender.sendMessage(Text.error("アリーナの再建築に失敗しました。コンソールを確認してください。"));
                 return false;
             }
+        }
+        if (placeholders != null) {
+            placeholders.refreshNow();
         }
         sender.sendMessage(Text.success("設定をリロードしました。"));
         return true;
