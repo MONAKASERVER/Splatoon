@@ -874,8 +874,12 @@ public final class Match {
         if (state != State.PLAYING) {
             return;
         }
-        int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
-        float progress = durationTicks <= 0 ? 0f : (float) (durationTicks - elapsedTicks) / durationTicks;
+        int remaining = ruleEngine.isOvertime()
+                ? ruleEngine.overtimeRemainingSeconds()
+                : Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+        float progress = ruleEngine.isOvertime()
+                ? 1.0f
+                : (durationTicks <= 0 ? 0f : (float) (durationTicks - elapsedTicks) / durationTicks);
         float clampedProg = Math.max(0f, Math.min(1f, progress));
         double alphaPct = arena.percent(GameTeam.ORANGE);
         double bravoPct = arena.percent(GameTeam.BLUE);

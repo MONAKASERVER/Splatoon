@@ -97,9 +97,11 @@ public final class RuleEngine {
     private final Map<UUID, Integer> regularClams = new HashMap<>();
     private final Map<UUID, Integer> powerClams = new HashMap<>();
     private final Map<UUID, List<TrailingClam>> trailingClams = new HashMap<>();
+    private final Map<UUID, Location> lastSafeGround = new HashMap<>();
     private final List<GroundClam> groundClams = new ArrayList<>();
     private final List<ThrownClam> thrownClams = new ArrayList<>();
     private final List<ScatteringClam> scatteringClams = new ArrayList<>();
+    private GameTeam overtimeInitialLeader = null;
     private ArmorStand alphaBasketStand;
     private ArmorStand bravoBasketStand;
     private GameTeam chanceScoringTeam = null; // Team currently attacking open enemy basket
@@ -129,6 +131,21 @@ public final class RuleEngine {
 
     public boolean isOvertime() {
         return overtime;
+    }
+
+    /** Remaining overtime seconds to display on the HUD timer instead of stuck 0:00. */
+    public int overtimeRemainingSeconds() {
+        if (!overtime) return 0;
+        int maxOtTicks = switch (rule) {
+            case CLAM_BLITZ -> (alphaCount == 100 && bravoCount == 100)
+                    ? 3600
+                    : (chanceScoringTeam != null ? Math.max(chanceTicksLeft, 400 - overtimeTicks) : 400);
+            default -> 6000;
+        };
+        int remTicks = (rule == RuleType.CLAM_BLITZ && chanceScoringTeam != null)
+                ? chanceTicksLeft
+                : Math.max(0, maxOtTicks - overtimeTicks);
+        return Math.max(1, (remTicks + 19) / 20);
     }
 
     public boolean isKnockout() {
@@ -274,6 +291,8 @@ public final class RuleEngine {
                 if (shouldEnterOvertime()) {
                     overtime = true;
                     overtimeTicks = 0;
+                    overtimeInitialLeader = alphaCount < bravoCount ? GameTeam.ORANGE
+                            : (bravoCount < alphaCount ? GameTeam.BLUE : null);
                     broadcastRuleTitle("延長戦！", "逆転のチャンス！", NamedTextColor.RED);
                     return false;
                 }
@@ -338,20 +357,27 @@ public final class RuleEngine {
             int r = regularClams.getOrDefault(victim.uuid, 0);
             powerClams.remove(victim.uuid);
             regularClams.remove(victim.uuid);
-            Location loc = victim.player.getLocation().clone().add(0, 0.7, 0);
+            Location deathLoc = victim.player.getLocation().clone();
+            Location baseLoc = isHazardOrWater(deathLoc)
+                    ? lastSafeGround.getOrDefault(victim.uuid, centerLoc)
+                    : deathLoc;
+            if (baseLoc == null || isHazardOrWater(baseLoc)) {
+                baseLoc = centerLoc != null ? centerLoc.clone() : deathLoc;
+            }
+            Location loc = baseLoc.clone().add(0, 0.7, 0);
             ThreadLocalRandom rnd = ThreadLocalRandom.current();
-            // Scatter ALL carried clams outward in parabolic arcs around the death spot!
+            // Scatter ALL carried clams outward in parabolic arcs around safe dry ground!
             for (int i = 0; i < r; i++) {
                 double ang = (i * Math.PI * 2.0 / Math.max(1, r)) + rnd.nextDouble(-0.35, 0.35);
-                double spd = rnd.nextDouble(0.18, 0.36);
-                Vector vel = new Vector(Math.cos(ang) * spd, rnd.nextDouble(0.24, 0.38), Math.sin(ang) * spd);
-                ArmorStand st = spawnMarker(loc, clamItem(false));
+                double spd = rnd.nextDouble(0.14, 0.28);
+                Vector vel = new Vector(Math.cos(ang) * spd, rnd.nextDouble(0.24, 0.36), Math.sin(ang) * spd);
+                ArmorStand st = spawnMarker(loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0), clamItem(false));
                 scatteringClams.add(new ScatteringClam(loc.clone(), vel, false, null, st));
             }
             for (int i = 0; i < p; i++) {
                 double ang = rnd.nextDouble() * Math.PI * 2.0;
-                Vector vel = new Vector(Math.cos(ang) * 0.22, 0.36, Math.sin(ang) * 0.22);
-                ArmorStand st = spawnMarker(loc, clamItem(true));
+                Vector vel = new Vector(Math.cos(ang) * 0.18, 0.34, Math.sin(ang) * 0.18);
+                ArmorStand st = spawnMarker(loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0), clamItem(true));
                 scatteringClams.add(new ScatteringClam(loc.clone(), vel, true, victim.team, st));
             }
         }
@@ -386,7 +412,9 @@ public final class RuleEngine {
     /** Sidebar lines customized per rule (replaces turf % lines when playing Anarchy / Tricolor). */
     public List<Component> sidebarLines(int remainingSeconds) {
         List<Component> lines = new ArrayList<>();
-        String timeStr = overtime ? "延長戦！" : Text.time(remainingSeconds);
+        String timeStr = overtime
+                ? ("延長戦 " + Text.time(overtimeRemainingSeconds()))
+                : Text.time(remainingSeconds);
         lines.add(Component.text("ルール: " + rule.displayName(), rule.color(), TextDecoration.BOLD));
         lines.add(Component.text("残り時間  " + timeStr, overtime ? NamedTextColor.RED : NamedTextColor.WHITE));
 
@@ -491,6 +519,7 @@ public final class RuleEngine {
         rmShots.clear();
         regularClams.clear();
         powerClams.clear();
+        lastSafeGround.clear();
     }
 
     // ==================================================================
@@ -953,6 +982,15 @@ public final class RuleEngine {
     // ==================================================================
 
     private void tickClamBlitz() {
+        // Record each player's last safe dry ground location (so dying in water never traps clams!)
+        for (PlayerSession s : match.allSessions()) {
+            if (!s.alive || !s.player.isOnline()) continue;
+            Location pl = s.player.getLocation();
+            Block under = pl.clone().subtract(0, 0.3, 0).getBlock();
+            if (under.getType().isSolid() && !isHazardOrWater(pl)) {
+                lastSafeGround.put(s.uuid, pl.clone());
+            }
+        }
         tickTrailingClams();
         tickScatteringClams();
         // Periodic clam spawns
@@ -1115,17 +1153,35 @@ public final class RuleEngine {
         if (centerLoc == null || centerLoc.getWorld() == null) return;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         double rad = Math.max(6.0, arena.radius() * 0.65);
-        double ang = r.nextDouble() * Math.PI * 2.0;
-        double d = r.nextDouble() * rad;
-        Location loc = arena.safeLandingLocation(centerLoc.clone().add(Math.cos(ang) * d, 0, Math.sin(ang) * d));
-        spawnGroundClam(loc, false, null);
+        for (int attempt = 0; attempt < 8; attempt++) {
+            double ang = r.nextDouble() * Math.PI * 2.0;
+            double d = r.nextDouble() * rad;
+            Location loc = arena.safeLandingLocation(centerLoc.clone().add(Math.cos(ang) * d, 0, Math.sin(ang) * d));
+            if (!isHazardOrWater(loc)) {
+                spawnGroundClam(loc, false, null);
+                return;
+            }
+        }
+    }
+
+    private boolean isHazardOrWater(Location loc) {
+        if (loc == null || loc.getWorld() == null) return true;
+        if (loc.getY() < arena.minY() - 0.5) return true;
+        Stage st = arena.stage();
+        if (st != null && st.deathZoneAt(loc) != null) return true;
+        Material m = loc.getBlock().getType();
+        Material below = loc.clone().subtract(0, 0.5, 0).getBlock().getType();
+        return m == Material.WATER || m == Material.LAVA || below == Material.WATER || below == Material.LAVA;
     }
 
     private static final double CLAM_STAND_Y_OFFSET = -1.35;
 
     private void spawnGroundClam(Location loc, boolean power, GameTeam teamOnly) {
-        ArmorStand st = spawnMarker(loc.clone().add(0, CLAM_STAND_Y_OFFSET, 0), clamItem(power));
-        groundClams.add(new GroundClam(loc.clone(), power, teamOnly, st));
+        Location safe = isHazardOrWater(loc)
+                ? (centerLoc != null ? centerLoc.clone() : loc.clone())
+                : loc.clone();
+        ArmorStand st = spawnMarker(safe.clone().add(0, CLAM_STAND_Y_OFFSET, 0), clamItem(power));
+        groundClams.add(new GroundClam(safe, power, teamOnly, st));
     }
 
     /** Creates the 3D Gold-Bronze Striped Clam (or glowing Power Clam) item for both JE & BE. */
@@ -1341,6 +1397,10 @@ public final class RuleEngine {
         if (overtimeTicks >= 6000) return true; // 5 min cap
         GameTeam leading = alphaCount < bravoCount ? GameTeam.ORANGE
                 : (bravoCount < alphaCount ? GameTeam.BLUE : null);
+        // Instant reversal victory! (previously losing team took the lead, or 100-100 sudden death scored)
+        if (leading != null && leading != overtimeInitialLeader) {
+            return true;
+        }
         return switch (rule) {
             case SPLAT_ZONES -> (leading != null && zoneOwner == leading) || zoneNeutralOvertimeTicks >= 200;
             case TOWER_CONTROL -> (leading != null && towerRiderTeam == leading) || towerRiderTeam == null;
