@@ -230,6 +230,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 plugin.games().setQueueRule(chosen);
                 sender.sendMessage(Text.success("次回マッチのルールを「" + chosen.displayName() + "」に設定しました！"));
             }
+            case "setup" -> handleRuleSetup(sender, args);
             case "shop", "store" -> shop(sender, args, null);
             case "buki", "weaponshop" -> shop(sender, args, ShopGuiManager.ShopKind.WEAPON);
             case "atama", "headshop" -> shop(sender, args, ShopGuiManager.ShopKind.HEAD);
@@ -2631,6 +2632,79 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleRuleSetup(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender)) return;
+        Stage st = plugin.stages().selected();
+        if (st == null) {
+            sender.sendMessage(Text.error("ステージが選択されていません。先に /spl stage select <ステージ名> を実行してください。"));
+            return;
+        }
+        if (args.length < 2 || args[1].equalsIgnoreCase("help")) {
+            sender.sendMessage(Text.info("=== ルール座標設定 (/spl setup) [" + st.name() + "] ==="));
+            sender.sendMessage(Text.info("ガチエリア: /spl setup zone [半径] | /spl setup zone2 [clear]"));
+            sender.sendMessage(Text.info("ガチヤグラ: /spl setup tower_center | tower_alpha | tower_bravo"));
+            sender.sendMessage(Text.info("ガチホコ: /spl setup hoko_center | hoko_alpha_goal | hoko_bravo_goal | hoko_alpha_cp | hoko_bravo_cp"));
+            sender.sendMessage(Text.info("ガチアサリ: /spl setup clam_alpha | clam_bravo"));
+            sender.sendMessage(Text.info("トリカラ: /spl setup signal | tricolor_spawn"));
+            sender.sendMessage(Text.info("確認/初期化: /spl setup info | /spl setup clear [キー]"));
+            return;
+        }
+        String key = args[1].toLowerCase(java.util.Locale.ROOT);
+        if (key.equals("info") || key.equals("list")) {
+            sender.sendMessage(Text.info("ステージ [" + st.name() + "] のルール設定:"));
+            sender.sendMessage(Text.info("  ガチエリア半径: " + (st.ruleZoneRadius() != null ? st.ruleZoneRadius() : "自動")));
+            if (st.rulePoints().isEmpty()) {
+                sender.sendMessage(Text.info("  カスタム座標: 未設定（すべて自動配置）"));
+            } else {
+                for (var e : st.rulePoints().entrySet()) {
+                    sender.sendMessage(Text.info("  " + e.getKey() + " = " + e.getValue()));
+                }
+            }
+            return;
+        }
+        if (key.equals("clear") || key.equals("reset")) {
+            if (args.length >= 3) {
+                st.setRulePoint(args[2], null);
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ [" + st.name() + "] の " + args[2] + " を自動配置へ戻しました。"));
+            } else {
+                st.clearRulePoints();
+                plugin.stages().save();
+                sender.sendMessage(Text.success("ステージ [" + st.name() + "] の全ルール座標を初期化しました。"));
+            }
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+            return;
+        }
+        List<String> validKeys = List.of("zone", "zone2", "tower_center", "tower_alpha", "tower_bravo",
+                "hoko_center", "hoko_alpha_goal", "hoko_bravo_goal", "hoko_alpha_cp", "hoko_bravo_cp",
+                "clam_alpha", "clam_bravo", "signal", "tricolor_spawn");
+        if (!validKeys.contains(key)) {
+            sender.sendMessage(Text.error("不明な項目です: " + key + " （/spl setup help で一覧を確認）"));
+            return;
+        }
+        if (key.equals("zone2") && args.length >= 3 && args[2].equalsIgnoreCase("clear")) {
+            st.setRulePoint("zone2", null);
+            plugin.stages().save();
+            sender.sendMessage(Text.success("ステージ [" + st.name() + "] の第2ガチエリアを削除しました（1エリア化）。"));
+            return;
+        }
+        if (key.equals("zone") && args.length >= 3) {
+            try {
+                double rad = Double.parseDouble(args[2]);
+                st.setRuleZoneRadius(Math.max(2.5, Math.min(20.0, rad)));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        st.setRulePoint(key, player.getLocation());
+        plugin.stages().save();
+        String extra = (key.equals("zone") && st.ruleZoneRadius() != null)
+                ? " (半径 " + st.ruleZoneRadius() + ")" : "";
+        sender.sendMessage(Text.success("ステージ [" + st.name() + "] の「" + key + "」を現在地に設定しました！" + extra));
+    }
+
     private boolean requireAdmin(CommandSender sender) {
         if (!sender.hasPermission("splatoon.admin")) {
             sender.sendMessage(Text.error("このコマンドには splatoon.admin 権限が必要です。"));
@@ -2647,9 +2721,24 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     "lobby", "jump", "color", "loadout", "weapon", "gear", "pack", "rank", "top", "help"));
             if (sender.hasPermission("splatoon.admin")) {
                 options.addAll(List.of("admin", "start", "stop", "setplaza", "setlobby", "arena", "stage",
-                        "wand", "lobbywand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
+                        "setup", "wand", "lobbywand", "plaza", "grate", "deathzone", "npc", "eco", "reload"));
             }
             return filter(options, args[0]);
+        }
+        if (args[0].equalsIgnoreCase("rule") && args.length == 2) {
+            return filter(List.of("turf", "zones", "tower", "rainmaker", "clam", "tricolor"), args[1]);
+        }
+        if (args[0].equalsIgnoreCase("setup") && sender.hasPermission("splatoon.admin")) {
+            if (args.length == 2) {
+                return filter(List.of("zone", "zone2", "tower_center", "tower_alpha", "tower_bravo",
+                        "hoko_center", "hoko_alpha_goal", "hoko_bravo_goal", "hoko_alpha_cp", "hoko_bravo_cp",
+                        "clam_alpha", "clam_bravo", "signal", "tricolor_spawn", "info", "clear"), args[1]);
+            }
+            if (args.length == 3 && (args[1].equalsIgnoreCase("zone2") || args[1].equalsIgnoreCase("clear"))) {
+                return filter(List.of("clear", "zone", "zone2", "tower_center", "tower_alpha", "tower_bravo",
+                        "hoko_center", "hoko_alpha_goal", "hoko_bravo_goal", "hoko_alpha_cp", "hoko_bravo_cp",
+                        "clam_alpha", "clam_bravo", "signal", "tricolor_spawn"), args[2]);
+            }
         }
         if (args[0].equalsIgnoreCase("friend") || args[0].equalsIgnoreCase("friends")) {
             if (args.length == 2) {

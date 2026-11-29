@@ -153,8 +153,15 @@ public final class Arena {
         return spawns[Math.floorMod(slot, spawns.length)].clone();
     }
 
-    /** Auto-computes a perpendicular flank spawn for Tricolor Attack Team B (GREEN). */
+    /** Auto-computes a perpendicular flank spawn for Tricolor Attack Team B (GREEN), or uses custom tricolor_spawn. */
     private Location[] computeTricolorSpawn() {
+        if (stage != null) {
+            Location custom = stage.rulePoint("tricolor_spawn");
+            if (custom != null) {
+                greenSpawns = new Location[]{custom};
+                return greenSpawns;
+            }
+        }
         if (world == null || orangeSpawns.length == 0 || blueSpawns.length == 0) {
             return orangeSpawns;
         }

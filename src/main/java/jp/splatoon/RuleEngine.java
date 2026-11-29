@@ -55,6 +55,8 @@ public final class RuleEngine {
     private Location bravoGoalLoc; // Where Alpha tries to score (near Bravo spawn)
 
     // 1. Splat Zones state
+    private Location zone1Loc;
+    private Location zone2Loc; // Optional 2nd zone for 2-zone stages
     private double zoneRadius = 6.5;
     private GameTeam zoneOwner = null;
     private int zoneTickAccum = 0;
@@ -165,7 +167,8 @@ public final class RuleEngine {
         }
         if (centerLoc == null) return;
 
-        // Place goals ~72% of the way from center toward each team's spawn
+        Stage st = arena.stage();
+        // Place goals ~72% of the way from center toward each team's spawn (overridable via /spl setup)
         if (aSpawn != null) {
             alphaGoalLoc = lerpSafe(centerLoc, aSpawn, 0.72);
             alphaRmCpLoc = lerpSafe(centerLoc, bSpawn != null ? bSpawn : centerLoc, 0.42);
@@ -183,17 +186,48 @@ public final class RuleEngine {
 
         switch (rule) {
             case SPLAT_ZONES -> {
-                zoneRadius = Math.max(4.5, Math.min(7.5, arena.radius() * 0.24));
+                zoneRadius = (st != null && st.ruleZoneRadius() != null)
+                        ? st.ruleZoneRadius()
+                        : Math.max(4.5, Math.min(7.5, arena.radius() * 0.24));
+                Location z1 = st != null ? st.rulePoint("zone") : null;
+                zone1Loc = z1 != null ? z1 : centerLoc.clone();
+                zone2Loc = st != null ? st.rulePoint("zone2") : null;
             }
             case TOWER_CONTROL -> {
+                if (st != null) {
+                    Location tc = st.rulePoint("tower_center");
+                    if (tc != null) centerLoc = tc;
+                    Location ta = st.rulePoint("tower_alpha");
+                    if (ta != null) alphaGoalLoc = ta;
+                    Location tb = st.rulePoint("tower_bravo");
+                    if (tb != null) bravoGoalLoc = tb;
+                }
                 towerProgress = 0.0;
                 towerLoc = centerLoc.clone().add(0, 1.3, 0);
                 towerStand = spawnMarker(towerLoc, new ItemStack(Material.BEACON));
             }
             case RAINMAKER -> {
+                if (st != null) {
+                    Location hc = st.rulePoint("hoko_center");
+                    if (hc != null) centerLoc = hc;
+                    Location ha = st.rulePoint("hoko_alpha_goal");
+                    if (ha != null) alphaGoalLoc = ha;
+                    Location hb = st.rulePoint("hoko_bravo_goal");
+                    if (hb != null) bravoGoalLoc = hb;
+                    Location hca = st.rulePoint("hoko_alpha_cp");
+                    if (hca != null) alphaRmCpLoc = hca;
+                    Location hcb = st.rulePoint("hoko_bravo_cp");
+                    if (hcb != null) bravoRmCpLoc = hcb;
+                }
                 resetRainmakerToCenter();
             }
             case CLAM_BLITZ -> {
+                if (st != null) {
+                    Location ca = st.rulePoint("clam_alpha");
+                    if (ca != null) alphaGoalLoc = ca;
+                    Location cb = st.rulePoint("clam_bravo");
+                    if (cb != null) bravoGoalLoc = cb;
+                }
                 alphaBasketStand = spawnMarker(alphaGoalLoc.clone().add(0, 2.2, 0), new ItemStack(Material.GLASS));
                 bravoBasketStand = spawnMarker(bravoGoalLoc.clone().add(0, 2.2, 0), new ItemStack(Material.GLASS));
                 for (int i = 0; i < 16; i++) {
@@ -201,6 +235,10 @@ public final class RuleEngine {
                 }
             }
             case TRICOLOR -> {
+                if (st != null) {
+                    Location sig = st.rulePoint("signal");
+                    if (sig != null) centerLoc = sig;
+                }
                 // Super Signal appears 30s into the match (at 2:30 remaining)
             }
             default -> {
@@ -443,57 +481,29 @@ public final class RuleEngine {
     // ==================================================================
 
     private void tickSplatZones() {
-        World w = centerLoc.getWorld();
+        Location z1 = zone1Loc != null ? zone1Loc : centerLoc;
+        World w = z1.getWorld();
         if (w == null) return;
-        // Draw glowing zone perimeter ring
+        // Draw glowing zone perimeter ring(s)
         if (totalPlayingTicks % 4 == 0) {
             Color col = zoneOwner == null ? Color.WHITE : zoneOwner.inkColor();
-            Particle.DustOptions dust = new Particle.DustOptions(col, 1.5f);
-            int pts = 24;
-            for (int i = 0; i < pts; i++) {
-                double a = i * (Math.PI * 2.0 / pts);
-                w.spawnParticle(Particle.DUST,
-                        centerLoc.clone().add(Math.cos(a) * zoneRadius, 0.25, Math.sin(a) * zoneRadius),
-                        1, 0, 0, 0, 0, dust);
+            drawZoneRing(w, z1, col);
+            if (zone2Loc != null) {
+                drawZoneRing(w, zone2Loc, col);
             }
         }
-        // Evaluate zone ink coverage every 5 ticks
+        // Evaluate zone ink coverage every 5 ticks (supports both 1-zone and 2-zone stages!)
         if (totalPlayingTicks % 5 == 0) {
-            int total = 0, aCnt = 0, bCnt = 0;
-            int r = (int) Math.ceil(zoneRadius);
-            int cx = centerLoc.getBlockX();
-            int cy = centerLoc.getBlockY();
-            int cz = centerLoc.getBlockZ();
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (dx * dx + dz * dz > zoneRadius * zoneRadius) continue;
-                    for (int dy = -2; dy <= 2; dy++) {
-                        Block b = w.getBlockAt(cx + dx, cy + dy, cz + dz);
-                        if (!b.getType().isSolid() || b.getRelative(0, 1, 0).getType().isSolid()) continue;
-                        total++;
-                        GameTeam t = arena.inkAt(b);
-                        if (t == GameTeam.ORANGE) aCnt++;
-                        else if (t == GameTeam.BLUE) bCnt++;
-                        break;
-                    }
-                }
+            GameTeam o1 = evaluateSingleZone(w, z1, zoneOwner);
+            GameTeam next = o1;
+            if (zone2Loc != null) {
+                GameTeam o2 = evaluateSingleZone(w, zone2Loc, zoneOwner);
+                next = (o1 != null && o1 == o2) ? o1 : null;
             }
-            if (total > 0) {
-                double aFrac = (double) aCnt / total;
-                double bFrac = (double) bCnt / total;
+            if (next != zoneOwner) {
                 GameTeam prev = zoneOwner;
-                if (aFrac >= 0.72) {
-                    zoneOwner = GameTeam.ORANGE;
-                } else if (bFrac >= 0.72) {
-                    zoneOwner = GameTeam.BLUE;
-                } else if (zoneOwner == GameTeam.ORANGE && aFrac < 0.50) {
-                    zoneOwner = null;
-                } else if (zoneOwner == GameTeam.BLUE && bFrac < 0.50) {
-                    zoneOwner = null;
-                }
-                if (zoneOwner != prev) {
-                    onZoneOwnerChanged(prev, zoneOwner);
-                }
+                zoneOwner = next;
+                onZoneOwnerChanged(prev, zoneOwner);
             }
         }
         // Advance count (1 count per 12 ticks = 60s for 100 counts)
@@ -544,9 +554,53 @@ public final class RuleEngine {
             alphaPenalty = Math.min(99, alphaPenalty + pen);
             zoneStreakAlpha = 0;
         }
-        // Snap-paint whole zone in capturer's color!
-        arena.paint(centerLoc, next, zoneRadius);
+        // Snap-paint whole zone(s) in capturer's color!
+        arena.paint(zone1Loc != null ? zone1Loc : centerLoc, next, zoneRadius);
+        if (zone2Loc != null) {
+            arena.paint(zone2Loc, next, zoneRadius);
+        }
         broadcastRuleTitle("ガチエリア確保！", next.displayName() + " がエリアを確保！", next.textColor());
+    }
+
+    private void drawZoneRing(World w, Location center, Color col) {
+        Particle.DustOptions dust = new Particle.DustOptions(col, 1.5f);
+        int pts = 24;
+        for (int i = 0; i < pts; i++) {
+            double a = i * (Math.PI * 2.0 / pts);
+            w.spawnParticle(Particle.DUST,
+                    center.clone().add(Math.cos(a) * zoneRadius, 0.25, Math.sin(a) * zoneRadius),
+                    1, 0, 0, 0, 0, dust);
+        }
+    }
+
+    private GameTeam evaluateSingleZone(World w, Location center, GameTeam curOwner) {
+        int total = 0, aCnt = 0, bCnt = 0;
+        int r = (int) Math.ceil(zoneRadius);
+        int cx = center.getBlockX();
+        int cy = center.getBlockY();
+        int cz = center.getBlockZ();
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                if (dx * dx + dz * dz > zoneRadius * zoneRadius) continue;
+                for (int dy = -2; dy <= 2; dy++) {
+                    Block b = w.getBlockAt(cx + dx, cy + dy, cz + dz);
+                    if (!b.getType().isSolid() || b.getRelative(0, 1, 0).getType().isSolid()) continue;
+                    total++;
+                    GameTeam t = arena.inkAt(b);
+                    if (t == GameTeam.ORANGE) aCnt++;
+                    else if (t == GameTeam.BLUE) bCnt++;
+                    break;
+                }
+            }
+        }
+        if (total <= 0) return curOwner;
+        double aFrac = (double) aCnt / total;
+        double bFrac = (double) bCnt / total;
+        if (aFrac >= 0.72) return GameTeam.ORANGE;
+        if (bFrac >= 0.72) return GameTeam.BLUE;
+        if (curOwner == GameTeam.ORANGE && aFrac < 0.50) return null;
+        if (curOwner == GameTeam.BLUE && bFrac < 0.50) return null;
+        return curOwner;
     }
 
     // ==================================================================

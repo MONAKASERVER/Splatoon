@@ -147,6 +147,8 @@ public final class Stage {
     private final Set<BlockPos> paintableBlocks = new LinkedHashSet<>();
     private final Set<BlockPos> unpaintableBlocks = new LinkedHashSet<>();
     private boolean onlySelectedPaintable;
+    private final java.util.Map<String, String> rulePoints = new java.util.LinkedHashMap<>();
+    private Double ruleZoneRadius;
 
     public Stage(String name, String worldName, String regionId, Integer floorY) {
         this.name = name;
@@ -606,6 +608,48 @@ public final class Stage {
         } else {
             section.set("paint-rules", null);
         }
+        section.set("rule-zone-radius", ruleZoneRadius);
+        if (!rulePoints.isEmpty()) {
+            for (java.util.Map.Entry<String, String> e : rulePoints.entrySet()) {
+                section.set("rule-points." + e.getKey(), e.getValue());
+            }
+        } else {
+            section.set("rule-points", null);
+        }
+    }
+
+    public Location rulePoint(String key) {
+        if (key == null) return null;
+        String raw = rulePoints.get(key.toLowerCase(Locale.ROOT));
+        World w = Bukkit.getWorld(worldName);
+        return w == null ? null : decode(raw, w);
+    }
+
+    public void setRulePoint(String key, Location loc) {
+        if (key == null) return;
+        String k = key.toLowerCase(Locale.ROOT);
+        if (loc == null) {
+            rulePoints.remove(k);
+        } else {
+            rulePoints.put(k, encode(loc));
+        }
+    }
+
+    public void clearRulePoints() {
+        rulePoints.clear();
+        ruleZoneRadius = null;
+    }
+
+    public java.util.Map<String, String> rulePoints() {
+        return Collections.unmodifiableMap(rulePoints);
+    }
+
+    public Double ruleZoneRadius() {
+        return ruleZoneRadius;
+    }
+
+    public void setRuleZoneRadius(Double radius) {
+        this.ruleZoneRadius = radius;
     }
 
     private static List<String> serializeSpawnSlots(String[] slots) {
@@ -664,6 +708,18 @@ public final class Stage {
             BlockPos pos = BlockPos.decode(raw);
             if (pos != null) {
                 stage.unpaintableBlocks.add(pos);
+            }
+        }
+        if (section.isDouble("rule-zone-radius") || section.isInt("rule-zone-radius")) {
+            stage.ruleZoneRadius = section.getDouble("rule-zone-radius");
+        }
+        ConfigurationSection rp = section.getConfigurationSection("rule-points");
+        if (rp != null) {
+            for (String key : rp.getKeys(false)) {
+                String val = rp.getString(key);
+                if (val != null && !val.isBlank()) {
+                    stage.rulePoints.put(key.toLowerCase(Locale.ROOT), val);
+                }
             }
         }
         return stage;
