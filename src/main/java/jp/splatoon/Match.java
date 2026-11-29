@@ -818,11 +818,14 @@ public final class Match {
 
             Component title = Component.empty().font(CustomHud.DEFAULT_FONT)
                     .append(leftRoster)
-                    .append(Component.text("  残り " + Text.time(remaining) + "  ", NamedTextColor.WHITE, TextDecoration.BOLD).font(CustomHud.DEFAULT_FONT))
-                    .append(rightRoster)
-                    .append(Component.text("  " + spTag,
-                            spStep >= 5 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
-                            spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC).font(CustomHud.DEFAULT_FONT));
+                    .append(CustomHud.splatTimer(remaining, useCustomFont))
+                    .append(rightRoster);
+            // Keep [SP xx%] tag for Bedrock players so Bedrock JSON UI drives the top-right 6-stage + rainbow SP gauge
+            if (!useCustomFont) {
+                title = title.append(Component.text("  " + spTag,
+                        spStep >= 5 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
+                        spStep >= 5 ? TextDecoration.BOLD : TextDecoration.ITALIC).font(CustomHud.DEFAULT_FONT));
+            }
             bar.name(title);
         }
     }

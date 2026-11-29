@@ -184,6 +184,36 @@ public final class CustomHud {
         };
     }
 
+    /**
+     * Renders the match remaining time ("2:57") using our custom Splatoon 3 chunky Splatfont
+     * numerals (\uE0C0..\uE0CA) overlaid onto the jagged black Splatoon 3 timer box (\uE0CB) on Java Edition.
+     */
+    public static Component splatTimer(int remainingSeconds, boolean useCustomFont) {
+        String formatted = Text.time(Math.max(0, remainingSeconds));
+        NamedTextColor numColor = remainingSeconds <= 10
+                ? NamedTextColor.RED
+                : (remainingSeconds <= 30 ? NamedTextColor.YELLOW : NamedTextColor.WHITE);
+        if (!useCustomFont) {
+            return Component.text("  残り " + formatted + "  ", numColor, TextDecoration.BOLD).font(DEFAULT_FONT);
+        }
+        StringBuilder glyphs = new StringBuilder();
+        for (int i = 0; i < formatted.length(); i++) {
+            char ch = formatted.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                glyphs.append((char) (0xE0C0 + (ch - '0')));
+            } else if (ch == ':') {
+                glyphs.append('\uE0CA');
+            }
+        }
+        return Component.empty().font(DEFAULT_FONT)
+                .append(Component.text(" ").font(DEFAULT_FONT))
+                .append(glyph("\uE0CB", NamedTextColor.WHITE))
+                .append(glyph("\uE0F1", NamedTextColor.WHITE))
+                .append(glyph(glyphs.toString(), numColor))
+                .append(glyph("\uE0F2", NamedTextColor.WHITE))
+                .append(Component.text(" ").font(DEFAULT_FONT));
+    }
+
     public static Component actionBar(PlayerSession session, Settings settings, boolean useCustomFont) {
         double inkRatio = Math.max(0.0, Math.min(1.0, session.ink / settings.inkMax));
         int inkPercent = (int) Math.round(inkRatio * 100.0);
