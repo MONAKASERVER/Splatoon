@@ -142,11 +142,11 @@ public final class CustomHud {
 
     public static Component rosterPlayerBadge(PlayerSession s, boolean useCustomFont) {
         PlayerSpecies sp = s.species == null ? PlayerSpecies.SQUID : s.species;
-        WeaponCategory cat = s.weapon == null ? WeaponCategory.SHOOTER : s.weapon.weaponCategory();
+        WeaponType wep = s.weapon == null ? WeaponType.SPLATTERSHOT : s.weapon;
+        char wepItemGlyph = (char) (0xE100 + wep.ordinal());
         if (useCustomFont) {
             char baseGlyph = sp == PlayerSpecies.OCTO ? '\uE0A1' : '\uE0A0';
             char rainbowGlyph = sp == PlayerSpecies.OCTO ? '\uE0A4' : '\uE0A2';
-            char wepGlyph = (char) (0xE0B0 + Math.min(11, cat.ordinal()));
             TextColor baseColor = s.alive ? s.team.rgbTextColor() : NamedTextColor.DARK_GRAY;
             Component badge = Component.empty().font(DEFAULT_FONT)
                     .append(glyph(String.valueOf(baseGlyph), baseColor));
@@ -155,7 +155,7 @@ public final class CustomHud {
                         .append(glyph(String.valueOf(rainbowGlyph), NamedTextColor.WHITE));
             }
             badge = badge.append(glyph("\uE0F6", NamedTextColor.WHITE))
-                    .append(glyph(String.valueOf(wepGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY))
+                    .append(glyph(String.valueOf(wepItemGlyph), s.alive ? NamedTextColor.WHITE : NamedTextColor.GRAY))
                     .append(glyph("\uE0F7", NamedTextColor.WHITE));
             if (!s.alive) {
                 badge = badge.append(glyph("\uE0F0", NamedTextColor.WHITE))
@@ -163,15 +163,23 @@ public final class CustomHud {
             }
             return badge;
         }
-        String label = sp.displayName() + ":" + shortWeaponLabel(cat);
+        // Bedrock Edition: renders the exact 181-weapon hotbar icon via font/glyph_E1.png (\uE100..\uE1B4)
+        String spLabel = sp.displayName();
+        String iconStr = String.valueOf(wepItemGlyph);
         if (!s.alive) {
-            return Component.text("×" + label, NamedTextColor.DARK_GRAY)
-                    .font(DEFAULT_FONT).decorate(TextDecoration.STRIKETHROUGH);
+            return Component.empty().font(DEFAULT_FONT)
+                    .append(Component.text("×" + spLabel, NamedTextColor.DARK_GRAY)
+                            .font(DEFAULT_FONT).decorate(TextDecoration.STRIKETHROUGH))
+                    .append(Component.text(iconStr, NamedTextColor.GRAY).font(DEFAULT_FONT));
         }
         if (s.specialFull()) {
-            return rainbowText(label).append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT));
+            return rainbowText(spLabel)
+                    .append(Component.text(iconStr, NamedTextColor.WHITE).font(DEFAULT_FONT))
+                    .append(Component.text("★", NamedTextColor.YELLOW, TextDecoration.BOLD).font(DEFAULT_FONT));
         }
-        return Component.text(label, s.team.rgbTextColor()).font(DEFAULT_FONT);
+        return Component.empty().font(DEFAULT_FONT)
+                .append(Component.text(spLabel, s.team.rgbTextColor()).font(DEFAULT_FONT))
+                .append(Component.text(iconStr, NamedTextColor.WHITE).font(DEFAULT_FONT));
     }
 
     private static Component rainbowText(String text) {
