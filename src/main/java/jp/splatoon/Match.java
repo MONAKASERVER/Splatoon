@@ -450,7 +450,8 @@ public final class Match {
         boolean swimmingOwnInk = session.squidForm && ownInk;
         float targetWalk;
         if (swimmingOwnInk) {
-            float swimMult = 4.15f + Math.min(0.85f, swimCount * 0.28f) - (ninjaSquid ? 0.25f : 0.0f);
+            float flowSwim = session.isInkFlowActive() ? 0.45f : 0.0f;
+            float swimMult = 4.15f + Math.min(0.85f, swimCount * 0.28f) + flowSwim - (ninjaSquid ? 0.25f : 0.0f);
             targetWalk = Math.min(1.0f, baseWalk * swimMult);
         } else if (usingWeaponMotion) {
             targetWalk = Math.min(1.0f, baseWalk * 5.0f);
@@ -459,6 +460,13 @@ public final class Match {
         }
         if (Math.abs(player.getWalkSpeed() - targetWalk) > 0.002f) {
             player.setWalkSpeed(targetWalk);
+        }
+
+        if (session.isInkFlowActive() && !session.submergedInInk && elapsedTicks % 5 == 0) {
+            Location auraLoc = location.clone().add(0, 0.9, 0);
+            auraLoc.getWorld().spawnParticle(Particle.DUST, auraLoc, 3, 0.35, 0.45, 0.35, 0,
+                    new Particle.DustOptions(session.team.inkColor(), 1.15f));
+            auraLoc.getWorld().spawnParticle(Particle.END_ROD, auraLoc, 1, 0.25, 0.35, 0.25, 0.01);
         }
 
         if (elapsedTicks % 10 == 0) {
@@ -513,6 +521,9 @@ public final class Match {
                 enterOrUpdateMatchSquid(session);
             }
         } else if (session.squidForm || matchSquids.containsKey(session.uuid)) {
+            if (session.climbingWall && session.wallSurgeReady) {
+                triggerSquidSurge(session);
+            }
             exitMatchSquid(session);
         }
     }
@@ -577,20 +588,43 @@ public final class Match {
         session.submergedInInk = inOwnInk;
         session.climbingWall = onOwnWall;
 
-        // 1. Authentic Inked Wall-Climbing (壁上り) when facing & touching an adjacent vertical block painted in own ink!
+        // 1. Authentic Inked Wall-Climbing (壁上り) + Squid Surge (イカノボリ) charge when facing & touching an inked wall!
         if (onOwnWall) {
             player.setFallDistance(0);
             double yawRad = Math.toRadians(loc.getYaw());
             double fwdDot = (-Math.sin(yawRad)) * wallDir.getX() + Math.cos(yawRad) * wallDir.getZ();
             double pitch = loc.getPitch();
-            double swimBonus = Math.min(0.10, session.count(GearAbility.SWIM_SPEED) * 0.03);
+            double swimBonus = Math.min(0.10, session.count(GearAbility.SWIM_SPEED) * 0.03)
+                    + (session.isInkFlowActive() ? 0.04 : 0.0);
             Vector vel = player.getVelocity();
             // Check if player reached top lip of wall (inked wall at feet/waist, air at chest/head)
             Block wallChest = loc.clone().add(wallDir.getX() * 0.65, 1.45, wallDir.getZ() * 0.65).getBlock();
             boolean atTopLip = !wallChest.getType().isSolid();
 
+            // Squid Surge charge: builds while clinging or climbing steadily on own inked wall
+            int intensify = session.count(GearAbility.INTENSIFY_ACTION);
+            int surgeNeed = Math.max(10, 17 - intensify * 2 - (session.isInkFlowActive() ? 2 : 0));
+            if (pitch <= 48.0f && Math.abs(dy) < 0.25) {
+                session.wallChargeTicks++;
+                if (session.wallChargeTicks < surgeNeed && session.wallChargeTicks % 4 == 0) {
+                    loc.getWorld().spawnParticle(Particle.DUST, loc.clone().add(0, 0.5, 0), 4,
+                            0.25, 0.25, 0.25, 0, new Particle.DustOptions(session.team.inkColor(), 1.25f));
+                    player.playSound(loc, Sound.BLOCK_NOTE_BLOCK_HAT, 0.35f,
+                            0.9f + (session.wallChargeTicks / (float) surgeNeed) * 0.7f);
+                } else if (session.wallChargeTicks >= surgeNeed && !session.wallSurgeReady) {
+                    session.wallSurgeReady = true;
+                    player.playSound(loc, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8f, 1.7f);
+                    loc.getWorld().spawnParticle(Particle.END_ROD, loc.clone().add(0, 0.6, 0), 8,
+                            0.25, 0.3, 0.25, 0.04);
+                    flashActionHint(session, Component.text("⚡ イカノボリ準備完了！(スニーク解除で飛び出し)",
+                            NamedTextColor.AQUA, TextDecoration.BOLD), 1100L);
+                }
+            }
+
             if (pitch > 48.0f) {
                 // Looking down -> controlled slide down wall
+                session.wallChargeTicks = 0;
+                session.wallSurgeReady = false;
                 player.setVelocity(new Vector(vel.getX() * 0.5, -0.10, vel.getZ() * 0.5));
             } else if (atTopLip && (fwdDot > 0.35 || dx * wallDir.getX() + dz * wallDir.getZ() > 0.01)) {
                 // Vault smoothly over the top lip onto the ledge!
@@ -601,6 +635,13 @@ public final class Match {
             } else {
                 // Cling & ambush stealthily on the inked wall without falling!
                 player.setVelocity(new Vector(vel.getX() * 0.4, 0.04, vel.getZ() * 0.4));
+            }
+        } else {
+            session.wallChargeTicks = 0;
+            session.wallSurgeReady = false;
+            // Squid Roll (イカロール): sharp direction reversal + jump while swimming fast on own ink!
+            if (onOwnFloor) {
+                checkAndTriggerSquidRoll(session, loc, dx, dy, dz);
             }
         }
 
@@ -882,9 +923,14 @@ public final class Match {
     }
 
     public void updateActionBars() {
+        long now = System.currentTimeMillis();
         for (PlayerSession session : sessions.values()) {
             Player player = session.player;
             if (!player.isOnline() || session.spawnLandingChoosing) {
+                continue;
+            }
+            if (now < session.actionHintUntil && session.actionHint != null) {
+                player.sendActionBar(session.actionHint);
                 continue;
             }
             Component spBar = specials.actionBarOverride(session);
@@ -898,7 +944,12 @@ public final class Match {
                 continue;
             }
             boolean useCustomFont = settings.uiCustomHudFont && !plugin.bedrock().isBedrock(player);
-            player.sendActionBar(CustomHud.actionBar(session, settings, useCustomFont));
+            Component bar = CustomHud.actionBar(session, settings, useCustomFont);
+            if (session.isInkFlowActive()) {
+                long remSec = Math.max(1L, (session.flowUntil - now + 999L) / 1000L);
+                bar = bar.append(Component.text("  ✦FLOW " + remSec + "s", NamedTextColor.AQUA, TextDecoration.BOLD));
+            }
+            player.sendActionBar(bar);
         }
     }
 
@@ -1053,6 +1104,12 @@ public final class Match {
         }
         if (now < victim.shieldUntil && !shredder) {
             amount *= 0.3;
+        }
+        if (now < victim.squidArmorUntil && !shredder) {
+            amount *= 0.30;
+            victim.player.getWorld().playSound(victim.player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.7f, 1.65f);
+            victim.player.getWorld().spawnParticle(Particle.END_ROD,
+                    victim.player.getLocation().add(0, 0.9, 0), 8, 0.35, 0.35, 0.35, 0.05);
         }
         if (amount <= 0) {
             return;
@@ -2383,6 +2440,139 @@ public final class Match {
         applyRespawnExtras(session);
         if (doLanding) {
             beginSpawnLanding(session, false);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Squid Roll (イカロール), Squid Surge (イカノボリ) & Ink Flow State (イカフロー)
+    // ------------------------------------------------------------------
+
+    private void flashActionHint(PlayerSession session, Component text, long durationMs) {
+        session.actionHint = text;
+        session.actionHintUntil = System.currentTimeMillis() + durationMs;
+        if (session.player.isOnline()) {
+            session.player.sendActionBar(text);
+        }
+    }
+
+    /** Detects a sharp direction reversal + jump while swimming on own ink and performs Squid Roll. */
+    private void checkAndTriggerSquidRoll(PlayerSession session, Location loc, double dx, double dy, double dz) {
+        long now = System.currentTimeMillis();
+        double speed = Math.hypot(dx, dz);
+        double yawRad = Math.toRadians(loc.getYaw());
+        double fwdX = -Math.sin(yawRad);
+        double fwdZ = Math.cos(yawRad);
+
+        int intensify = session.count(GearAbility.INTENSIFY_ACTION);
+        long cooldownMs = Math.max(850L, 1600L - intensify * 200L - (session.isInkFlowActive() ? 250L : 0L));
+
+        if (dy > 0.12 && now - session.prevSwimAt <= 550L && now - session.lastSquidRollAt >= cooldownMs) {
+            double lookDot = fwdX * session.prevSwimDirX + fwdZ * session.prevSwimDirZ;
+            double moveDot = speed > 0.03
+                    ? (dx * session.prevSwimDirX + dz * session.prevSwimDirZ) / speed
+                    : lookDot;
+            if (lookDot < -0.20 || moveDot < -0.20) {
+                session.lastSquidRollAt = now;
+                long armorMs = 600L + intensify * 100L + (session.isInkFlowActive() ? 150L : 0L);
+                session.squidArmorUntil = Math.max(session.squidArmorUntil, now + armorMs);
+                double launchX = (moveDot < -0.20 && speed > 0.03) ? (dx / speed) : fwdX;
+                double launchZ = (moveDot < -0.20 && speed > 0.03) ? (dz / speed) : fwdZ;
+                session.player.setVelocity(new Vector(launchX * 0.78, 0.48, launchZ * 0.78));
+                session.player.setFallDistance(0);
+                World world = loc.getWorld();
+                if (world != null) {
+                    world.playSound(loc, Sound.ENTITY_DOLPHIN_SPLASH, 0.85f, 1.55f);
+                    world.playSound(loc, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.65f, 1.4f);
+                    Particle.DustOptions dust = new Particle.DustOptions(session.team.inkColor(), 1.35f);
+                    world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.45, 0), 16, 0.4, 0.25, 0.4, 0, dust);
+                    world.spawnParticle(Particle.END_ROD, loc.clone().add(0, 0.6, 0), 10, 0.35, 0.3, 0.35, 0.06);
+                }
+                flashActionHint(session, Component.text("↺ イカロール！(アーマー付与)",
+                        NamedTextColor.AQUA, TextDecoration.BOLD), 900L);
+                session.prevSwimAt = 0L;
+                return;
+            }
+        }
+
+        if (speed >= 0.14) {
+            session.prevSwimDirX = dx / speed;
+            session.prevSwimDirZ = dz / speed;
+            session.prevSwimAt = now;
+        }
+    }
+
+    /** Launches the player sharply upward off a charged inked wall with temporary Squid Armor. */
+    private void triggerSquidSurge(PlayerSession session) {
+        Player player = session.player;
+        Location loc = player.getLocation();
+        long now = System.currentTimeMillis();
+        int intensify = session.count(GearAbility.INTENSIFY_ACTION);
+        long armorMs = 750L + intensify * 120L + (session.isInkFlowActive() ? 150L : 0L);
+        session.squidArmorUntil = Math.max(session.squidArmorUntil, now + armorMs);
+        session.wallChargeTicks = 0;
+        session.wallSurgeReady = false;
+
+        double yawRad = Math.toRadians(loc.getYaw());
+        double fwdX = -Math.sin(yawRad);
+        double fwdZ = Math.cos(yawRad);
+        player.setFallDistance(0);
+        player.setVelocity(new Vector(fwdX * 0.30, 0.84, fwdZ * 0.30));
+
+        World world = loc.getWorld();
+        if (world != null) {
+            world.playSound(loc, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.8f, 1.45f);
+            world.playSound(loc, Sound.ENTITY_DOLPHIN_SPLASH, 0.85f, 1.6f);
+            Particle.DustOptions dust = new Particle.DustOptions(session.team.inkColor(), 1.45f);
+            world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.6, 0), 20, 0.35, 0.5, 0.35, 0, dust);
+            world.spawnParticle(Particle.END_ROD, loc.clone().add(0, 0.8, 0), 12, 0.3, 0.5, 0.3, 0.08);
+        }
+        flashActionHint(session, Component.text("⚡ イカノボリ！(アーマー付与)",
+                NamedTextColor.AQUA, TextDecoration.BOLD), 1000L);
+    }
+
+    /**
+     * Ink Flow State (イカフロー状態 — Ver.11.0.0): triggered by rapid multi-kills/assists within 12s.
+     * Grants 30s boost to run speed, swim speed, enemy ink resistance, and action cooldowns,
+     * auto-paints around feet on activation, and extends duration on further kills/assists.
+     */
+    public void recordFlowCredit(PlayerSession session, boolean isKill) {
+        if (cleaned || state != State.PLAYING || session == null || !session.alive || !session.player.isOnline()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (session.isInkFlowActive()) {
+            long addMs = isKill ? 8_000L : 4_000L;
+            session.flowUntil = Math.min(now + 30_000L, session.flowUntil + addMs);
+            flashActionHint(session, Component.text("✦ イカフロー延長！(+" + (addMs / 1000L) + "秒)",
+                    NamedTextColor.AQUA, TextDecoration.BOLD), 1100L);
+            return;
+        }
+        if (now - session.lastFlowCreditAt > 12_000L) {
+            session.recentFlowCredit = 0;
+        }
+        session.lastFlowCreditAt = now;
+        session.recentFlowCredit += isKill ? 2 : 1;
+        if (session.recentFlowCredit >= 4) {
+            session.recentFlowCredit = 0;
+            session.flowUntil = now + 30_000L;
+            Player player = session.player;
+            Location loc = player.getLocation();
+            int painted = arena.paint(loc, session.team, 2.4);
+            if (painted > 0) {
+                session.paintedBlocks += painted;
+                session.addSpecial(painted * 0.4);
+            }
+            World world = loc.getWorld();
+            if (world != null) {
+                world.playSound(loc, Sound.BLOCK_BEACON_POWER_SELECT, 0.85f, 1.55f);
+                world.playSound(loc, Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.6f);
+                Particle.DustOptions dust = new Particle.DustOptions(session.team.inkColor(), 1.5f);
+                world.spawnParticle(Particle.DUST, loc.clone().add(0, 0.9, 0), 26, 0.65, 0.65, 0.65, 0, dust);
+                world.spawnParticle(Particle.END_ROD, loc.clone().add(0, 1.0, 0), 16, 0.55, 0.55, 0.55, 0.08);
+            }
+            player.sendMessage(Text.success("✦ イカフロー状態発動！(30秒 — 移動・イカ速・耐性・アクション強化)"));
+            flashActionHint(session, Component.text("✦ イカフロー状態発動！(30秒)",
+                    NamedTextColor.AQUA, TextDecoration.BOLD), 1600L);
         }
     }
 

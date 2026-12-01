@@ -502,12 +502,14 @@ public final class GameListener implements Listener {
                 killer.maxKillStreak = killer.currentKillStreak;
             }
             killer.addSpecial(6.0);
+            match.recordFlowCredit(killer, true);
             // Credit assists to teammates of the killer who damaged the victim within 8s
             for (java.util.Map.Entry<java.util.UUID, Long> entry : session.recentDamagers.entrySet()) {
                 if (now - entry.getValue() <= 8000L && !entry.getKey().equals(killer.uuid)) {
                     PlayerSession assister = match.session(entry.getKey());
                     if (assister != null && assister.team == killer.team) {
                         assister.assists++;
+                        match.recordFlowCredit(assister, false);
                     }
                 }
             }
@@ -527,6 +529,11 @@ public final class GameListener implements Listener {
                     .append(Component.text(" が倒れた", NamedTextColor.GRAY)));
         }
         session.currentKillStreak = 0;
+        session.flowUntil = 0L;
+        session.recentFlowCredit = 0;
+        session.squidArmorUntil = 0L;
+        session.wallChargeTicks = 0;
+        session.wallSurgeReady = false;
         session.recentDamagers.clear();
         session.lastAttacker = null;
         session.lastAttackerAt = 0L;

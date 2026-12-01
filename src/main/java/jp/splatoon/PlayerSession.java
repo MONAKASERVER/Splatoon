@@ -51,6 +51,20 @@ public final class PlayerSession {
     public int maxKillStreak;
     public long lastSignalAt;
     public final java.util.Map<UUID, Long> recentDamagers = new java.util.HashMap<>();
+    /** Temporary damage-reduction armor granted by Squid Roll / Squid Surge. */
+    public long squidArmorUntil;
+    public long lastSquidRollAt;
+    public int wallChargeTicks;
+    public boolean wallSurgeReady;
+    public double prevSwimDirX;
+    public double prevSwimDirZ;
+    public long prevSwimAt;
+    /** Ink Flow State (Ver.11.0.0) expiry timestamp and recent kill/assist credit. */
+    public long flowUntil;
+    public int recentFlowCredit;
+    public long lastFlowCreditAt;
+    public Component actionHint;
+    public long actionHintUntil;
     public boolean damageAllowed;
     public boolean restoring;
     public boolean alive = true;
@@ -231,6 +245,10 @@ public final class PlayerSession {
         return multiplier;
     }
 
+    public boolean isInkFlowActive() {
+        return System.currentTimeMillis() < flowUntil;
+    }
+
     public double walkSpeedMultiplier() {
         double multiplier = 1.0 + 0.08 * count(GearAbility.RUN_SPEED);
         if (comebackActive()) {
@@ -239,7 +257,10 @@ public final class PlayerSession {
         if (openingActive()) {
             multiplier *= 1.0 + 0.15 * count(GearAbility.OPENING_GAMBIT);
         }
-        return Math.min(1.60, multiplier);
+        if (isInkFlowActive()) {
+            multiplier *= 1.15;
+        }
+        return Math.min(1.75, multiplier);
     }
 
     public double bombPowerMultiplier() {
@@ -252,7 +273,11 @@ public final class PlayerSession {
     }
 
     public double inkResistance() {
-        return Math.min(1.0, 0.5 * count(GearAbility.INK_RESIST));
+        double base = 0.5 * count(GearAbility.INK_RESIST);
+        if (isInkFlowActive()) {
+            base += 0.45;
+        }
+        return Math.min(1.0, base);
     }
 
     public int protectionBonusTicks() {
@@ -381,6 +406,18 @@ public final class PlayerSession {
         maxKillStreak = 0;
         lastSignalAt = 0L;
         recentDamagers.clear();
+        squidArmorUntil = 0L;
+        lastSquidRollAt = 0L;
+        wallChargeTicks = 0;
+        wallSurgeReady = false;
+        prevSwimDirX = 0.0;
+        prevSwimDirZ = 0.0;
+        prevSwimAt = 0L;
+        flowUntil = 0L;
+        recentFlowCredit = 0;
+        lastFlowCreditAt = 0L;
+        actionHint = null;
+        actionHintUntil = 0L;
         lastShotAt = 0L;
         lastBombAt = 0L;
         lastInkDamageAt = 0L;
