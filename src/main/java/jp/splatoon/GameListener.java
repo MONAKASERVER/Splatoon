@@ -702,6 +702,10 @@ public final class GameListener implements Listener {
             plugin.tableturf().handleClick(event);
             return;
         }
+        if (plugin.resultGui() != null && plugin.resultGui().isResultInventory(event.getView().getTopInventory())) {
+            plugin.resultGui().handleClick(event);
+            return;
+        }
         if (event.getView().getTopInventory().getHolder() instanceof SplatoonMenuGui.MenuHolder holder) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player

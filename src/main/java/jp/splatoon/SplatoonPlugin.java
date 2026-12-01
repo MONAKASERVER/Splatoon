@@ -42,6 +42,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private EventMatchManager events;
     private TableturfManager tableturf;
     private ClanManager clans;
+    private MatchResultGui resultGui;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
     private EconomyManager economy;
@@ -114,6 +115,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         events = new EventMatchManager(this);
         tableturf = new TableturfManager(this);
         clans = new ClanManager(this);
+        resultGui = new MatchResultGui(this);
 
         // Keep the optional integration behind a runtime check so Splatoon also starts without PAPI.
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
@@ -656,5 +658,9 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public ClanManager clans() {
         return clans;
+    }
+
+    public MatchResultGui resultGui() {
+        return resultGui;
     }
 }

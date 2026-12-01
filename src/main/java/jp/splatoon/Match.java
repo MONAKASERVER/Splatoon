@@ -2935,6 +2935,68 @@ public final class Match {
             }
             player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.GOLD));
         }
+
+        // Record Splatoon 3-style 2-page Result GUI snapshot & auto-open after 2.5s
+        if (plugin.resultGui() != null) {
+            GameTeam guiWinner;
+            if (rule.isAnarchyObjective()) {
+                GameTeam ko = ruleEngine.knockoutWinner();
+                if (ko != null) guiWinner = ko;
+                else {
+                    int oc = ruleEngine.count(GameTeam.ORANGE);
+                    int bc = ruleEngine.count(GameTeam.BLUE);
+                    guiWinner = oc == bc ? null : (oc < bc ? GameTeam.ORANGE : GameTeam.BLUE);
+                }
+            } else if (rule == RuleType.TRICOLOR) {
+                double green = arena.percent(GameTeam.GREEN);
+                guiWinner = (blue >= orange && blue >= green) ? GameTeam.BLUE : GameTeam.ORANGE;
+            } else {
+                guiWinner = Math.abs(orange - blue) < 0.05 ? null : (orange > blue ? GameTeam.ORANGE : GameTeam.BLUE);
+            }
+            List<MatchResultGui.PlayerRow> guiRows = new ArrayList<>();
+            for (PlayerSession ps : sorted) {
+                List<MatchAward> rawAwards = awardsByPlayer.getOrDefault(ps.uuid, List.of());
+                List<MatchResultGui.AwardEntry> guiAwards = new ArrayList<>();
+                long bonus = 0L;
+                for (MatchAward aw : rawAwards) {
+                    guiAwards.add(new MatchResultGui.AwardEntry(aw.label(), aw.gold()));
+                    bonus += aw.gold() ? 150L : 75L;
+                }
+                List<GearAbility> subs = plugin.economy() != null
+                        ? plugin.economy().equippedSubAbilities(ps.player) : List.of();
+                guiRows.add(new MatchResultGui.PlayerRow(
+                        ps.uuid,
+                        plugin.bedrock().displayName(ps.player),
+                        ps.team,
+                        ps.weapon,
+                        ps.paintedBlocks,
+                        ps.kills,
+                        ps.assists,
+                        ps.deaths,
+                        ps.specialUses,
+                        guiAwards,
+                        bonus,
+                        ps.loadout.gear(GearSlot.HEAD),
+                        ps.loadout.gear(GearSlot.CLOTHING),
+                        ps.loadout.gear(GearSlot.SHOES),
+                        subs
+                ));
+            }
+            String stName = arena.stage() != null ? arena.stage().name() : "組み込みアリーナ";
+            MatchResultGui.MatchSnapshot snap = new MatchResultGui.MatchSnapshot(
+                    MatchResultGui.nowTimestamp(),
+                    stName,
+                    matchMode.displayName(),
+                    rule,
+                    alphaName,
+                    bravoName,
+                    orange,
+                    blue,
+                    guiWinner,
+                    guiRows
+            );
+            plugin.resultGui().recordMatch(snap, true);
+        }
     }
 
     private static void assignRankedAward(List<PlayerSession> roster, Map<UUID, List<MatchAward>> awards,

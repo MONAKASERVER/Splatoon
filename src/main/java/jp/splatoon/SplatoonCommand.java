@@ -104,6 +104,17 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 if (!requireAdmin(sender)) return true;
                 plugin.clans().sendPerfReport(sender);
             }
+            case "results", "result", "history", "log", "リザルト" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (args.length >= 2 && (args[1].equalsIgnoreCase("history") || args[1].equalsIgnoreCase("list"))) {
+                    plugin.resultGui().openHistory(player);
+                } else {
+                    plugin.resultGui().openLatest(player);
+                }
+            }
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
