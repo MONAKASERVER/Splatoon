@@ -368,6 +368,43 @@ public final class Weapons {
                 .decoration(TextDecoration.ITALIC, false);
     }
 
+    /** Creates an in-match Splatoon 3 team signal item ("カモン！" or "ナイス！"). */
+    public ItemStack createSignalItem(boolean nice) {
+        ItemStack item = new ItemStack(nice ? Material.SUNFLOWER : Material.LIME_DYE);
+        ItemMeta meta = item.getItemMeta();
+        if (nice) {
+            meta.displayName(Component.text("ナイス！", NamedTextColor.GOLD, TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    Component.text("クリックで味方に「ナイス！」を送信", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("ナイスダマ発動中の味方を応援できます", NamedTextColor.YELLOW)
+                            .decoration(TextDecoration.ITALIC, false)));
+        } else {
+            meta.displayName(Component.text("カモン！ / やられた！", NamedTextColor.AQUA, TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+            meta.lore(List.of(
+                    Component.text("生存中: 味方に「カモン！」＋位置ビーコン", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false),
+                    Component.text("やられ中: 味方に「やられた！」を通知", NamedTextColor.RED)
+                            .decoration(TextDecoration.ITALIC, false)));
+        }
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        meta.getPersistentDataContainer().set(plugin.signalKey(), PersistentDataType.STRING,
+                nice ? "nice" : "comeon");
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    /** Returns "nice", "comeon", or null if the item is not a match signal item. */
+    public String signalOf(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) {
+            return null;
+        }
+        return item.getItemMeta().getPersistentDataContainer()
+                .get(plugin.signalKey(), PersistentDataType.STRING);
+    }
+
     private static String trim(double value) {
         return String.format(java.util.Locale.ROOT, "%.1f", value);
     }

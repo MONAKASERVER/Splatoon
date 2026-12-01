@@ -264,6 +264,20 @@ public final class SpecialManager {
         }
     }
 
+    /** Called when an ally sends "ナイス！" — boosts any teammate's charging Booyah Bomb! */
+    public boolean cheerBooyahBomb(PlayerSession ally) {
+        if (ally == null) return false;
+        boolean boosted = false;
+        for (ActiveSpecial sp : activePlayers.values()) {
+            if (sp.type == SpecialType.BOOYAH_BOMB && sp.phase == 0
+                    && sp.session.team == ally.team && !sp.session.uuid.equals(ally.uuid)) {
+                boostBooyahCharge(sp);
+                boosted = true;
+            }
+        }
+        return boosted;
+    }
+
     /**
      * Intercepts incoming damage for Big Bubbler domes, Ink Vac suction cones,
      * Crab Tank / Booyah Bomb / Ultra Stamp / Reefslider / Kraken armor.

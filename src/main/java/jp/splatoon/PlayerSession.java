@@ -41,9 +41,16 @@ public final class PlayerSession {
     public long lastAttackerAt;
     public UUID lastAttacker;
     public int kills;
+    public int assists;
     public int deaths;
     public int paintedBlocks;
     public int specialUses;
+    public int jumpTargets;
+    public int niceCount;
+    public int currentKillStreak;
+    public int maxKillStreak;
+    public long lastSignalAt;
+    public final java.util.Map<UUID, Long> recentDamagers = new java.util.HashMap<>();
     public boolean damageAllowed;
     public boolean restoring;
     public boolean alive = true;
@@ -364,9 +371,16 @@ public final class PlayerSession {
 
         ink = maxInk;
         kills = 0;
+        assists = 0;
         deaths = 0;
         paintedBlocks = 0;
         specialUses = 0;
+        jumpTargets = 0;
+        niceCount = 0;
+        currentKillStreak = 0;
+        maxKillStreak = 0;
+        lastSignalAt = 0L;
+        recentDamagers.clear();
         lastShotAt = 0L;
         lastBombAt = 0L;
         lastInkDamageAt = 0L;
@@ -510,7 +524,7 @@ public final class PlayerSession {
         }
     }
 
-    /** Equips main (slot 0), sub (slot 1), special (slot 2), and tactical map (slot 3). */
+    /** Equips main (slot 0), sub (slot 1), special (slot 2), tactical map (slot 3), and team signals (slots 7-8). */
     public void giveMatchHotbar(PlayerInventory inventory) {
         inventory.setItem(0, weapons.create(weapon, team));
         inventory.setItem(1, weapons.createSubItem(weapon.subWeapon(), team));
@@ -518,6 +532,8 @@ public final class PlayerSession {
         if (tacticalMapItem != null) {
             inventory.setItem(3, tacticalMapItem.clone());
         }
+        inventory.setItem(7, weapons.createSignalItem(false));
+        inventory.setItem(8, weapons.createSignalItem(true));
     }
 
     /** Updates the slot 2 special weapon indicator when readiness changes. */

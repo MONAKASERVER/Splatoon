@@ -55,6 +55,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private NamespacedKey lobbyWeaponKey;
     private NamespacedKey noPhaseWandKey;
     private NamespacedKey deathZoneWandKey;
+    private NamespacedKey signalKey;
 
     @Override
     public void onEnable() {
@@ -73,6 +74,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         lobbyWeaponKey = new NamespacedKey(this, "lobby_weapon");
         noPhaseWandKey = new NamespacedKey(this, "no_phase_wand");
         deathZoneWandKey = new NamespacedKey(this, "death_zone_wand");
+        signalKey = new NamespacedKey(this, "match_signal");
         weapons = new Weapons(this);
 
         stages = new StageManager(this);
@@ -586,5 +588,9 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public NamespacedKey deathZoneWandKey() {
         return deathZoneWandKey;
+    }
+
+    public NamespacedKey signalKey() {
+        return signalKey;
     }
 }

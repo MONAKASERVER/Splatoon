@@ -119,6 +119,8 @@ public final class Match {
     private final Map<UUID, MatchSquidState> matchSquids = new LinkedHashMap<>();
     /** Remaining respawn wait ticks per eliminated player (Spectator killcam -> respawn). */
     private final Map<UUID, Integer> pendingRespawns = new LinkedHashMap<>();
+    /** Cooldown per team so WIPEOUT never double-fires on simultaneous deaths. */
+    private final Map<GameTeam, Long> lastWipeoutAt = new java.util.EnumMap<>(GameTeam.class);
     private final int durationTicks;
     private org.bukkit.inventory.ItemStack tacticalMapItem;
 
@@ -853,11 +855,9 @@ public final class Match {
         for (PlayerSession session : sessions.values()) {
             Player player = session.player;
             showTitle(player, main, sub);
-            player.sendMessage(Text.success("試合終了！ " + alphaName + " " + Text.percent(orange)
-                    + " vs " + bravoName + " " + Text.percent(blue)
-                    + " (塗り " + session.paintedBlocks + " / K" + session.kills + " D" + session.deaths + ")"));
             player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 1.0f);
         }
+        deliverMatchResultsAndAwards(alphaName, bravoName, orange, blue);
 
         if (plugin.ranks() != null) {
             plugin.ranks().processMatch(this, orange, blue);
@@ -1060,6 +1060,7 @@ public final class Match {
         if (attacker != null) {
             victim.lastAttacker = attacker.getUniqueId();
             victim.lastAttackerAt = now;
+            victim.recentDamagers.put(attacker.getUniqueId(), now);
         }
         victim.damageAllowed = true;
         victim.player.setNoDamageTicks(0);
@@ -1735,7 +1736,11 @@ public final class Match {
             return false;
         }
         String label = plugin.bedrock().displayName(ally.player);
-        return beginSuperJump(jumper, allyUuid, null, label, ally.player.getLocation(), 0);
+        boolean started = beginSuperJump(jumper, allyUuid, null, label, ally.player.getLocation(), 0);
+        if (started) {
+            ally.jumpTargets++;
+        }
+        return started;
     }
 
     public boolean startSuperJumpToBeakon(PlayerSession jumper, UUID beakonId) {
@@ -2378,6 +2383,287 @@ public final class Match {
         applyRespawnExtras(session);
         if (doLanding) {
             beginSpawnLanding(session, false);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Team Signals (カモン！ / ナイス！ / やられた！), WIPEOUT & Match Awards
+    // ------------------------------------------------------------------
+
+    /** Sends a Splatoon 3 team signal ("カモン！", "ナイス！", or "やられた！") to all teammates. */
+    public void sendSignal(PlayerSession sender, boolean nice) {
+        if (cleaned || sender == null || !sender.player.isOnline()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - sender.lastSignalAt < 1500L) {
+            return;
+        }
+        sender.lastSignalAt = now;
+
+        boolean ouch = !nice && !sender.alive;
+        String senderName = plugin.bedrock().displayName(sender.player);
+        Location loc = sender.player.getLocation().clone();
+
+        Component badge;
+        Sound sound;
+        float pitch;
+        if (ouch) {
+            badge = Component.text("✖ やられた！", NamedTextColor.RED, TextDecoration.BOLD);
+            sound = Sound.BLOCK_NOTE_BLOCK_BASS;
+            pitch = 0.75f;
+        } else if (nice) {
+            sender.niceCount++;
+            badge = Component.text("★ ナイス！", NamedTextColor.GOLD, TextDecoration.BOLD);
+            sound = Sound.ENTITY_EXPERIENCE_ORB_PICKUP;
+            pitch = 1.85f;
+            if (specials.cheerBooyahBomb(sender)) {
+                sender.addSpecial(3.5);
+                sender.player.sendActionBar(Component.text("★ ナイス！ ナイスダマを応援！（SP +3.5%）",
+                        NamedTextColor.GOLD, TextDecoration.BOLD));
+            }
+        } else {
+            badge = Component.text("▶ カモン！", NamedTextColor.AQUA, TextDecoration.BOLD);
+            sound = Sound.BLOCK_NOTE_BLOCK_CHIME;
+            pitch = 1.45f;
+        }
+
+        String posHint = " (" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")";
+        Component msg = Component.empty()
+                .append(badge)
+                .append(Component.text(" ", NamedTextColor.GRAY))
+                .append(sender.team.colored(senderName))
+                .append(ouch || !nice ? Component.text(posHint, NamedTextColor.DARK_GRAY) : Component.empty());
+
+        for (PlayerSession ally : sessions.values()) {
+            if (ally.team == sender.team && ally.player.isOnline()) {
+                ally.player.sendMessage(msg);
+                ally.player.playSound(ally.player.getLocation(), sound, 0.85f, pitch);
+                if (!ally.uuid.equals(sender.uuid)) {
+                    ally.player.sendActionBar(msg);
+                }
+            }
+        }
+        spawnSignalBeacon(loc, sender.team, ouch ? org.bukkit.Color.RED : (nice ? org.bukkit.Color.YELLOW : sender.team.inkColor()));
+    }
+
+    private void spawnSignalBeacon(Location origin, GameTeam team, org.bukkit.Color color) {
+        World world = origin.getWorld();
+        if (world == null) {
+            return;
+        }
+        Particle.DustOptions dust = new Particle.DustOptions(color, 1.4f);
+        for (int wave = 0; wave < 4; wave++) {
+            final int step = wave;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (cleaned) return;
+                double radius = 0.65 + step * 0.35;
+                for (int i = 0; i < 12; i++) {
+                    double angle = (Math.PI * 2.0 * i) / 12.0;
+                    Location ring = origin.clone().add(Math.cos(angle) * radius, 0.4 + step * 0.25, Math.sin(angle) * radius);
+                    world.spawnParticle(Particle.DUST, ring, 1, 0, 0, 0, 0, dust);
+                }
+                for (double y = 0.5; y <= 4.5; y += 0.7) {
+                    world.spawnParticle(Particle.DUST, origin.clone().add(0, y, 0), 1, 0.05, 0.05, 0.05, 0, dust);
+                }
+            }, wave * 6L);
+        }
+    }
+
+    /** Called right after a player is eliminated: notifies teammates of the death spot and checks WIPEOUT. */
+    public void onPlayerEliminatedSignals(PlayerSession victim, GameTeam killerTeam) {
+        if (cleaned || state != State.PLAYING || victim == null) {
+            return;
+        }
+        // Subtle "やられた！" death marker for teammates
+        Location deathLoc = victim.player.getLocation().clone();
+        String victimName = plugin.bedrock().displayName(victim.player);
+        Component ouchMsg = Component.text("✖ やられた！ ", NamedTextColor.RED, TextDecoration.BOLD)
+                .append(victim.team.colored(victimName))
+                .append(Component.text(" (" + deathLoc.getBlockX() + ", " + deathLoc.getBlockY() + ", " + deathLoc.getBlockZ() + ")",
+                        NamedTextColor.DARK_GRAY));
+        for (PlayerSession ally : sessions.values()) {
+            if (ally.team == victim.team && !ally.uuid.equals(victim.uuid) && ally.player.isOnline()) {
+                ally.player.sendActionBar(ouchMsg);
+            }
+        }
+        spawnSignalBeacon(deathLoc, victim.team, org.bukkit.Color.RED);
+        checkWipeout(victim.team, killerTeam);
+    }
+
+    /** Triggers a dramatic Splatoon 3 WIPEOUT! announcement when every member of a team (2+ players) is down. */
+    private void checkWipeout(GameTeam victimTeam, GameTeam killerTeam) {
+        if (victimTeam == null || state != State.PLAYING) {
+            return;
+        }
+        int totalOnTeam = 0;
+        int aliveOnTeam = 0;
+        for (PlayerSession ps : sessions.values()) {
+            if (ps.team == victimTeam) {
+                totalOnTeam++;
+                if (ps.alive) {
+                    aliveOnTeam++;
+                }
+            }
+        }
+        if (totalOnTeam < 2 || aliveOnTeam > 0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long prev = lastWipeoutAt.getOrDefault(victimTeam, 0L);
+        if (now - prev < 4000L) {
+            return;
+        }
+        lastWipeoutAt.put(victimTeam, now);
+
+        GameTeam winnerTeam = killerTeam != null && killerTeam != victimTeam ? killerTeam : victimTeam.opposite();
+        Component titleMain = Component.text("WIPEOUT!", NamedTextColor.GOLD, TextDecoration.BOLD);
+        Component winnerSub = Component.text(victimTeam.displayName() + " チームを全員たおした！",
+                winnerTeam.rgbTextColor(), TextDecoration.BOLD);
+        Component victimSub = Component.text("味方が全員やられてしまった…！",
+                NamedTextColor.RED, TextDecoration.BOLD);
+
+        broadcast(Component.text("★ ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                .append(Component.text("WIPEOUT! ", NamedTextColor.YELLOW, TextDecoration.BOLD))
+                .append(victimTeam.colored(victimTeam.displayName() + " チームが全滅！")));
+
+        for (PlayerSession ps : sessions.values()) {
+            if (!ps.player.isOnline()) continue;
+            if (ps.team == victimTeam) {
+                showTitle(ps.player, titleMain, victimSub);
+                ps.player.playSound(ps.player.getLocation(), Sound.BLOCK_ANVIL_LAND, 0.7f, 0.65f);
+            } else {
+                showTitle(ps.player, titleMain, winnerSub);
+                ps.player.playSound(ps.player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1.25f);
+                ps.player.playSound(ps.player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 0.7f, 1.3f);
+            }
+        }
+    }
+
+    private record MatchAward(String label, boolean gold) {}
+
+    /** Computes Splatoon 3-style Gold/Silver match awards per team, grants bonus Geso, and prints the results table. */
+    private void deliverMatchResultsAndAwards(String alphaName, String bravoName, double orange, double blue) {
+        Map<UUID, List<MatchAward>> awardsByPlayer = new LinkedHashMap<>();
+        for (PlayerSession ps : sessions.values()) {
+            awardsByPlayer.put(ps.uuid, new ArrayList<>());
+        }
+
+        for (GameTeam team : GameTeam.values()) {
+            List<PlayerSession> roster = new ArrayList<>();
+            for (PlayerSession ps : sessions.values()) {
+                if (ps.team == team) {
+                    roster.add(ps);
+                }
+            }
+            if (roster.isEmpty()) continue;
+
+            assignRankedAward(roster, awardsByPlayer, "バトル", s -> s.kills, 1);
+            assignRankedAward(roster, awardsByPlayer, "塗りポイント", s -> s.paintedBlocks, 1);
+            assignRankedAward(roster, awardsByPlayer, "アシスト", s -> s.assists, 1);
+            assignRankedAward(roster, awardsByPlayer, "スペシャルウェポン", s -> s.specialUses, 1);
+            assignRankedAward(roster, awardsByPlayer, "味方のジャンプ先", s -> s.jumpTargets, 1);
+            assignTopOnlyAward(roster, awardsByPlayer, "連続撃破 No.1", s -> s.maxKillStreak, 2);
+            assignTopOnlyAward(roster, awardsByPlayer, "ナイス！ No.1", s -> s.niceCount, 2);
+            for (PlayerSession ps : roster) {
+                List<MatchAward> list = awardsByPlayer.get(ps.uuid);
+                if (list.size() < 3 && ps.deaths == 0 && (ps.kills > 0 || ps.paintedBlocks >= 30)) {
+                    list.add(new MatchAward("無敗サバイバー", true));
+                }
+            }
+        }
+
+        // Build compact scoreboard rows sorted by team then paint
+        List<PlayerSession> sorted = new ArrayList<>(sessions.values());
+        sorted.sort((a, b) -> {
+            int tc = Integer.compare(a.team.ordinal(), b.team.ordinal());
+            return tc != 0 ? tc : Integer.compare(b.paintedBlocks, a.paintedBlocks);
+        });
+
+        Component header = Component.text("━━━━━━━━ 試合リザルト ━━━━━━━━", NamedTextColor.GOLD, TextDecoration.BOLD);
+        Component summary = Component.text(" " + alphaName + " " + Text.percent(orange)
+                + "  vs  " + bravoName + " " + Text.percent(blue), NamedTextColor.WHITE);
+
+        for (PlayerSession viewer : sessions.values()) {
+            Player player = viewer.player;
+            if (!player.isOnline()) continue;
+
+            player.sendMessage(header);
+            player.sendMessage(summary);
+            for (PlayerSession row : sorted) {
+                String name = plugin.bedrock().displayName(row.player);
+                boolean self = row.uuid.equals(viewer.uuid);
+                player.sendMessage(Component.text(self ? "▶ " : "  ", NamedTextColor.YELLOW)
+                        .append(row.team.colored(name))
+                        .append(Component.text("  塗り " + row.paintedBlocks + "p", NamedTextColor.WHITE))
+                        .append(Component.text(" | K" + row.kills + " A" + row.assists + " D" + row.deaths
+                                + " SP" + row.specialUses, NamedTextColor.GRAY)));
+            }
+
+            List<MatchAward> earned = awardsByPlayer.getOrDefault(viewer.uuid, List.of());
+            if (!earned.isEmpty()) {
+                long bonusGeso = 0L;
+                Component awardLine = Component.text("表彰: ", NamedTextColor.YELLOW, TextDecoration.BOLD);
+                for (int i = 0; i < earned.size(); i++) {
+                    MatchAward aw = earned.get(i);
+                    bonusGeso += aw.gold() ? 150L : 75L;
+                    if (i > 0) {
+                        awardLine = awardLine.append(Component.text(" / ", NamedTextColor.DARK_GRAY));
+                    }
+                    awardLine = awardLine.append(Component.text((aw.gold() ? "🥇" : "🥈") + aw.label(),
+                            aw.gold() ? NamedTextColor.GOLD : NamedTextColor.GRAY, TextDecoration.BOLD));
+                }
+                if (plugin.economy() != null && bonusGeso > 0) {
+                    EconomyManager.Wallet wallet = plugin.economy().wallet(player);
+                    plugin.economy().addCoins(wallet, bonusGeso);
+                    awardLine = awardLine.append(Component.text("  (+" + bonusGeso + " ゲソ)", NamedTextColor.GREEN));
+                }
+                player.sendMessage(awardLine);
+            }
+            player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.GOLD));
+        }
+    }
+
+    private static void assignRankedAward(List<PlayerSession> roster, Map<UUID, List<MatchAward>> awards,
+                                          String baseName, java.util.function.ToIntFunction<PlayerSession> metric,
+                                          int minValue) {
+        int best = minValue - 1;
+        int second = minValue - 1;
+        for (PlayerSession ps : roster) {
+            int v = metric.applyAsInt(ps);
+            if (v > best) {
+                second = best;
+                best = v;
+            } else if (v > second && v < best) {
+                second = v;
+            }
+        }
+        if (best < minValue) return;
+        for (PlayerSession ps : roster) {
+            List<MatchAward> list = awards.get(ps.uuid);
+            if (list.size() >= 3) continue;
+            int v = metric.applyAsInt(ps);
+            if (v == best) {
+                list.add(new MatchAward(baseName + " No.1", true));
+            } else if (second >= minValue && v == second) {
+                list.add(new MatchAward(baseName + " No.2", false));
+            }
+        }
+    }
+
+    private static void assignTopOnlyAward(List<PlayerSession> roster, Map<UUID, List<MatchAward>> awards,
+                                           String label, java.util.function.ToIntFunction<PlayerSession> metric,
+                                           int minValue) {
+        int best = minValue - 1;
+        for (PlayerSession ps : roster) {
+            best = Math.max(best, metric.applyAsInt(ps));
+        }
+        if (best < minValue) return;
+        for (PlayerSession ps : roster) {
+            List<MatchAward> list = awards.get(ps.uuid);
+            if (list.size() < 3 && metric.applyAsInt(ps) == best) {
+                list.add(new MatchAward(label, true));
+            }
         }
     }
 

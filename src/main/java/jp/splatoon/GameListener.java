@@ -58,6 +58,12 @@ public final class GameListener implements Listener {
             boolean subWeapon = plugin.weapons().subOf(item) != null;
             boolean specialWeapon = plugin.weapons().specialOf(item) != null;
             boolean tacticalMap = TacticalMapRenderer.isTacticalMap(plugin, item);
+            String signalType = plugin.weapons().signalOf(item);
+            if (signalType != null && event.getAction() != org.bukkit.event.block.Action.PHYSICAL) {
+                event.setCancelled(true);
+                match.sendSignal(session, "nice".equals(signalType));
+                return;
+            }
             if (session.spawnLandingChoosing) {
                 event.setCancelled(true);
                 if (tacticalMap) {
@@ -491,14 +497,27 @@ public final class GameListener implements Listener {
 
         if (validKill) {
             killer.kills++;
+            killer.currentKillStreak++;
+            if (killer.currentKillStreak > killer.maxKillStreak) {
+                killer.maxKillStreak = killer.currentKillStreak;
+            }
             killer.addSpecial(6.0);
+            // Credit assists to teammates of the killer who damaged the victim within 8s
+            for (java.util.Map.Entry<java.util.UUID, Long> entry : session.recentDamagers.entrySet()) {
+                if (now - entry.getValue() <= 8000L && !entry.getKey().equals(killer.uuid)) {
+                    PlayerSession assister = match.session(entry.getKey());
+                    if (assister != null && assister.team == killer.team) {
+                        assister.assists++;
+                    }
+                }
+            }
             if (session.has(GearAbility.HAUNT)) {
                 match.glow(killer, 160);
             }
             match.broadcast(Component.text("☠ ", NamedTextColor.RED)
-                    .append(session.team.colored(plugin.bedrock().displayName(player)))
-                    .append(Component.text(" が ", NamedTextColor.GRAY))
                     .append(killer.team.colored(plugin.bedrock().displayName(killer.player)))
+                    .append(Component.text(" が ", NamedTextColor.GRAY))
+                    .append(session.team.colored(plugin.bedrock().displayName(player)))
                     .append(Component.text(" を倒した！", NamedTextColor.GRAY)));
             killer.player.playSound(killer.player.getLocation(),
                     Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
@@ -507,8 +526,11 @@ public final class GameListener implements Listener {
                     .append(session.team.colored(plugin.bedrock().displayName(player)))
                     .append(Component.text(" が倒れた", NamedTextColor.GRAY)));
         }
+        session.currentKillStreak = 0;
+        session.recentDamagers.clear();
         session.lastAttacker = null;
         session.lastAttackerAt = 0L;
+        match.onPlayerEliminatedSignals(session, validKill ? killer.team : null);
 
         Location spawn = session.spawnLocation() != null
                 ? session.spawnLocation()
