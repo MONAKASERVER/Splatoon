@@ -156,9 +156,9 @@ public final class MatchResultGui {
         holder.inventory = inv;
 
         // Top summary banner (slots 0..8)
-        fill(inv, 0, 8, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
-        inv.setItem(4, icon(Material.BOOK, "最近のバトル履歴 (" + deque.size() + "試合)",
-                NamedTextColor.AQUA, List.of("WIN: " + totalW + "  /  LOSE: " + totalL,
+        fill(inv, 0, 8, menuIcon("res_panel_bg", " ", NamedTextColor.DARK_GRAY, List.of()));
+        inv.setItem(4, menuIcon("res_history", "最近のバトル履歴 (" + deque.size() + "試合)",
+                NamedTextColor.LIGHT_PURPLE, List.of("WIN: " + totalW + "  /  LOSE: " + totalL,
                         "試合をクリックするとリザルト詳細を開きます")));
 
         int slot = 9;
@@ -167,7 +167,7 @@ public final class MatchResultGui {
             PlayerRow me = snap.rowOf(player.getUniqueId());
             boolean draw = snap.winnerTeam() == null;
             boolean won = me != null && !draw && isRowWinner(snap, me);
-            Material mat = draw ? Material.LIGHT_GRAY_CONCRETE : (won ? Material.LIME_CONCRETE : Material.GRAY_CONCRETE);
+            String badgeIcon = draw ? "res_draw_badge" : (won ? "res_win_badge" : "res_lose_badge");
             String badge = draw ? "DRAW" : (won ? "WIN!" : "LOSE...");
             NamedTextColor col = draw ? NamedTextColor.WHITE : (won ? NamedTextColor.GREEN : NamedTextColor.GRAY);
             List<String> lore = new ArrayList<>();
@@ -178,11 +178,11 @@ public final class MatchResultGui {
                 lore.add("ブキ: " + me.weapon().displayName());
             }
             lore.add("▶ クリックで詳細リザルトを開く");
-            inv.setItem(slot++, icon(mat, badge + "  " + snap.stageName(), col, lore));
+            inv.setItem(slot++, menuIcon(badgeIcon, badge + "  " + snap.stageName(), col, lore));
         }
 
-        fill(inv, 45, 53, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
-        inv.setItem(49, icon(Material.PAPER, "最新リザルトを見る", NamedTextColor.YELLOW, List.of("直近の試合スコア表を開きます")));
+        fill(inv, 45, 53, menuIcon("res_panel_bg", " ", NamedTextColor.DARK_GRAY, List.of()));
+        inv.setItem(49, menuIcon("res_tab_score", "最新リザルトを見る", NamedTextColor.AQUA, List.of("直近の試合スコア表を開きます")));
         inv.setItem(53, icon(Material.BARRIER, "とじる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
     }
@@ -202,18 +202,20 @@ public final class MatchResultGui {
         double botPct = bottomTeam == GameTeam.ORANGE ? snap.alphaPercent() : snap.bravoPercent();
         String topLabel = snap.winnerTeam() == null ? "DRAW" : "WIN!";
         String botLabel = snap.winnerTeam() == null ? "DRAW" : "LOSE...";
-        Material topGlass = teamGlass(topTeam);
-        Material botGlass = teamGlass(bottomTeam);
+        String topBarIcon = teamBarIcon(topTeam);
+        String botBarIcon = teamBarIcon(bottomTeam);
+        ItemStack bg = menuIcon("res_panel_bg", " ", NamedTextColor.DARK_GRAY, List.of());
 
-        // Row 0 (slots 0..8): Percentage tug-of-war bar + Match Header at slot 4
+        // Row 0 (slots 0..8): Splatoon 3 Ink Wave Percentage Tug-of-War Bar + Match Header at slot 4
         int topSlots = Math.max(1, Math.min(8, (int) Math.round((topPct / Math.max(1.0, topPct + botPct)) * 9.0)));
         for (int i = 0; i < 9; i++) {
             boolean isTopSide = i < topSlots;
-            inv.setItem(i, pane(isTopSide ? topGlass : botGlass,
+            inv.setItem(i, menuIcon(isTopSide ? topBarIcon : botBarIcon,
                     (isTopSide ? topTeam.displayName() + " " + Text.percent(topPct)
-                            : bottomTeam.displayName() + " " + Text.percent(botPct))));
+                            : bottomTeam.displayName() + " " + Text.percent(botPct)),
+                    isTopSide ? NamedTextColor.GREEN : NamedTextColor.AQUA, List.of()));
         }
-        inv.setItem(4, icon(Material.MAP, snap.stageName() + " (" + snap.timestamp() + ")",
+        inv.setItem(4, menuIcon("res_history", snap.stageName() + " (" + snap.timestamp() + ")",
                 NamedTextColor.YELLOW, List.of(
                         snap.modeName() + " / " + snap.rule().displayName(),
                         snap.alphaName() + " " + Text.percent(snap.alphaPercent())
@@ -223,40 +225,42 @@ public final class MatchResultGui {
         List<PlayerRow> botRows = teamRows(snap, bottomTeam);
 
         // Row 1 (9..17): WIN! team players (weapon icon + paint/K/A/D/SP)
-        fill(inv, 9, 17, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
+        fill(inv, 9, 17, bg);
         int topTotalPaint = topRows.stream().mapToInt(PlayerRow::paint).sum();
-        inv.setItem(9, icon(teamConcrete(topTeam), topLabel + "  " + topTeam.displayName(),
+        inv.setItem(9, menuIcon(snap.winnerTeam() == null ? "res_draw_badge" : "res_win_badge",
+                topLabel + "  " + topTeam.displayName(),
                 NamedTextColor.GREEN, List.of("チーム合計塗り: " + topTotalPaint + "p",
                         "塗装率: " + Text.percent(topPct))));
         for (int i = 0; i < Math.min(4, topRows.size()); i++) {
             inv.setItem(11 + i, playerCard(topRows.get(i), player.getUniqueId()));
         }
-        inv.setItem(17, icon(Material.GOLD_INGOT, topTotalPaint + "p", NamedTextColor.GOLD,
+        inv.setItem(17, menuIcon("shop_stats", topTotalPaint + "p", NamedTextColor.GOLD,
                 List.of(topLabel + " チーム合計塗りポイント")));
 
-        // Row 2 (18..26): Team divider bar
-        fill(inv, 18, 26, pane(topGlass, " "));
+        // Row 2 (18..26): Team ink wave divider bar
+        fill(inv, 18, 26, menuIcon(topBarIcon, " ", NamedTextColor.GRAY, List.of()));
 
         // Row 3 (27..35): LOSE... team players
-        fill(inv, 27, 35, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
+        fill(inv, 27, 35, bg);
         int botTotalPaint = botRows.stream().mapToInt(PlayerRow::paint).sum();
-        inv.setItem(27, icon(teamConcrete(bottomTeam), botLabel + "  " + bottomTeam.displayName(),
+        inv.setItem(27, menuIcon(snap.winnerTeam() == null ? "res_draw_badge" : "res_lose_badge",
+                botLabel + "  " + bottomTeam.displayName(),
                 NamedTextColor.GRAY, List.of("チーム合計塗り: " + botTotalPaint + "p",
                         "塗装率: " + Text.percent(botPct))));
         for (int i = 0; i < Math.min(4, botRows.size()); i++) {
             inv.setItem(29 + i, playerCard(botRows.get(i), player.getUniqueId()));
         }
-        inv.setItem(35, icon(Material.IRON_INGOT, botTotalPaint + "p", NamedTextColor.GRAY,
+        inv.setItem(35, menuIcon("shop_stats", botTotalPaint + "p", NamedTextColor.GRAY,
                 List.of(botLabel + " チーム合計塗りポイント")));
 
-        // Row 4 (36..44): Bottom team divider bar
-        fill(inv, 36, 44, pane(botGlass, " "));
+        // Row 4 (36..44): Bottom team ink wave divider bar
+        fill(inv, 36, 44, menuIcon(botBarIcon, " ", NamedTextColor.GRAY, List.of()));
 
         // Row 5 (45..53): Navigation bar
-        fill(inv, 45, 53, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
-        inv.setItem(45, icon(Material.BOOK, "◀ 最近のバトル履歴", NamedTextColor.AQUA,
+        fill(inv, 45, 53, bg);
+        inv.setItem(45, menuIcon("res_history", "◀ 最近のバトル履歴", NamedTextColor.LIGHT_PURPLE,
                 List.of("過去の試合リザルト一覧を見る")));
-        inv.setItem(49, icon(Material.NETHER_STAR, "ゲットした表彰・装備を見る ▶", NamedTextColor.GOLD,
+        inv.setItem(49, menuIcon("res_tab_awards", "ゲットした表彰・装備を見る ▶", NamedTextColor.GOLD,
                 List.of("この試合の表彰プレートと装備を確認")));
         inv.setItem(53, icon(Material.BARRIER, "とじる", NamedTextColor.RED, List.of()));
 
@@ -270,32 +274,32 @@ public final class MatchResultGui {
                 Component.text("ゲットした表彰 — " + snap.stageName(), NamedTextColor.GOLD, TextDecoration.BOLD));
         holder.inventory = inv;
 
-        fill(inv, 0, 53, pane(Material.BLACK_STAINED_GLASS_PANE, " "));
+        fill(inv, 0, 53, menuIcon("res_panel_bg", " ", NamedTextColor.DARK_GRAY, List.of()));
 
         // Header (slot 4)
-        inv.setItem(4, icon(Material.MAP, snap.stageName() + " (" + snap.timestamp() + ")",
+        inv.setItem(4, menuIcon("res_history", snap.stageName() + " (" + snap.timestamp() + ")",
                 NamedTextColor.YELLOW, List.of(snap.modeName() + " / " + snap.rule().displayName())));
 
         PlayerRow me = snap.rowOf(player.getUniqueId());
         if (me != null) {
-            // Earned Awards (up to 3 at slots 11, 13, 15)
+            // Earned Awards (up to 3 at slots 11, 13, 15) with Gold/Silver Squid Ribbon Icons!
             int[] awardSlots = {11, 13, 15};
             List<AwardEntry> awards = me.awards();
             if (awards.isEmpty()) {
-                inv.setItem(13, icon(Material.GRAY_DYE, "獲得した表彰なし", NamedTextColor.GRAY,
+                inv.setItem(13, menuIcon("res_lose_badge", "獲得した表彰なし", NamedTextColor.GRAY,
                         List.of("次の試合で No.1 を目指そう！")));
             } else {
                 for (int i = 0; i < Math.min(3, awards.size()); i++) {
                     AwardEntry aw = awards.get(i);
-                    inv.setItem(awardSlots[i], icon(
-                            aw.gold() ? Material.GOLD_BLOCK : Material.IRON_BLOCK,
+                    inv.setItem(awardSlots[i], menuIcon(
+                            aw.gold() ? "res_award_gold" : "res_award_silver",
                             (aw.gold() ? "🥇 " : "🥈 ") + aw.label(),
                             aw.gold() ? NamedTextColor.GOLD : NamedTextColor.WHITE,
                             List.of(aw.gold() ? "金表彰 (+150 ゲソ)" : "銀表彰 (+75 ゲソ)")));
                 }
             }
 
-            // Splashtag Nameplate (slot 22)
+            // Splashtag Nameplate (slot 22) with custom Splashtag banner icon!
             ProfileManager.PlayerProfile prof = plugin.profiles() != null ? plugin.profiles().profile(player) : null;
             List<String> tagLore = new ArrayList<>();
             if (prof != null) {
@@ -306,7 +310,7 @@ public final class MatchResultGui {
             if (me.bonusGeso() > 0) {
                 tagLore.add("表彰ボーナス合計: +" + me.bonusGeso() + " ゲソ");
             }
-            inv.setItem(22, icon(Material.NAME_TAG, "ネームプレート: " + me.name(), NamedTextColor.AQUA, tagLore));
+            inv.setItem(22, menuIcon("res_nameplate", "ネームプレート: " + me.name(), NamedTextColor.AQUA, tagLore));
 
             // Used Weapon + Head / Clothing / Shoes Gear Cards (slots 37, 39, 41, 43)
             ItemStack wItem = plugin.weapons().create(me.weapon(), me.team());
@@ -320,15 +324,15 @@ public final class MatchResultGui {
             wItem.setItemMeta(wm);
             inv.setItem(37, wItem);
 
-            inv.setItem(39, gearCard(Material.LEATHER_HELMET, "アタマ", me.headMain(), me.subAbilities(), 0));
-            inv.setItem(41, gearCard(Material.LEATHER_CHESTPLATE, "フク", me.clothingMain(), me.subAbilities(), 3));
-            inv.setItem(43, gearCard(Material.LEATHER_BOOTS, "クツ", me.shoesMain(), me.subAbilities(), 6));
+            inv.setItem(39, gearCard("shop_keeper_head", "アタマ", me.headMain(), me.subAbilities(), 0));
+            inv.setItem(41, gearCard("shop_keeper_clothing", "フク", me.clothingMain(), me.subAbilities(), 3));
+            inv.setItem(43, gearCard("shop_keeper_shoes", "クツ", me.shoesMain(), me.subAbilities(), 6));
         }
 
         // Bottom navigation (45..53)
-        inv.setItem(45, icon(Material.ARROW, "◀ スコア表に戻る", NamedTextColor.YELLOW,
+        inv.setItem(45, menuIcon("res_tab_score", "◀ スコア表に戻る", NamedTextColor.AQUA,
                 List.of("チーム別スコア・K/D/SP表へ戻る")));
-        inv.setItem(49, icon(Material.BOOK, "最近のバトル履歴", NamedTextColor.AQUA,
+        inv.setItem(49, menuIcon("res_history", "最近のバトル履歴", NamedTextColor.LIGHT_PURPLE,
                 List.of("直近20試合の履歴一覧を開く")));
         inv.setItem(53, icon(Material.BARRIER, "とじる", NamedTextColor.RED, List.of()));
 
@@ -411,7 +415,7 @@ public final class MatchResultGui {
         return item;
     }
 
-    private static ItemStack gearCard(Material mat, String slotLabel, GearAbility main, List<GearAbility> subs, int offset) {
+    private static ItemStack gearCard(String menuIconId, String slotLabel, GearAbility main, List<GearAbility> subs, int offset) {
         List<String> lore = new ArrayList<>();
         lore.add("メイン: " + (main != null ? main.displayName() : "なし"));
         StringBuilder sb = new StringBuilder("追加: ");
@@ -423,7 +427,7 @@ public final class MatchResultGui {
         }
         if (shown == 0) sb.append("?");
         lore.add(sb.toString());
-        return icon(mat, slotLabel + "ギア", NamedTextColor.AQUA, lore);
+        return menuIcon(menuIconId, slotLabel + "ギア", NamedTextColor.AQUA, lore);
     }
 
     private static List<PlayerRow> teamRows(MatchSnapshot snap, GameTeam team) {
@@ -443,28 +447,24 @@ public final class MatchResultGui {
         return row.team() == snap.winnerTeam();
     }
 
-    private static Material teamGlass(GameTeam team) {
+    private static String teamBarIcon(GameTeam team) {
         return switch (team) {
-            case ORANGE -> Material.ORANGE_STAINED_GLASS_PANE;
-            case BLUE -> Material.LIGHT_BLUE_STAINED_GLASS_PANE;
-            case GREEN -> Material.LIME_STAINED_GLASS_PANE;
+            case ORANGE -> "res_bar_pink";
+            case BLUE -> "res_bar_cyan";
+            case GREEN -> "res_bar_green";
         };
     }
 
-    private static Material teamConcrete(GameTeam team) {
-        return switch (team) {
-            case ORANGE -> Material.ORANGE_CONCRETE;
-            case BLUE -> Material.LIGHT_BLUE_CONCRETE;
-            case GREEN -> Material.LIME_CONCRETE;
-        };
+    private static ItemStack menuIcon(String menuIconId, String title, NamedTextColor color, List<String> loreLines) {
+        ItemStack item = icon(Material.STICK, title, color, loreLines);
+        ItemMeta meta = item.getItemMeta();
+        Weapons.applyMenuIcon(meta, menuIconId);
+        item.setItemMeta(meta);
+        return item;
     }
 
     private static void fill(Inventory inv, int from, int to, ItemStack item) {
         for (int i = from; i <= to; i++) inv.setItem(i, item);
-    }
-
-    private static ItemStack pane(Material mat, String name) {
-        return icon(mat, name, NamedTextColor.GRAY, List.of());
     }
 
     private static ItemStack icon(Material mat, String title, NamedTextColor color, List<String> loreLines) {

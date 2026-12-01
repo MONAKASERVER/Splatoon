@@ -3268,6 +3268,160 @@
           "display_handheld": false,
           "allow_offhand": false
         }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_win_badge",
+        "bedrock_identifier": "splatoon:menu_res_win_badge",
+        "display_name": "res_win_badge",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_win_badge",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_lose_badge",
+        "bedrock_identifier": "splatoon:menu_res_lose_badge",
+        "display_name": "res_lose_badge",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_lose_badge",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_draw_badge",
+        "bedrock_identifier": "splatoon:menu_res_draw_badge",
+        "display_name": "res_draw_badge",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_draw_badge",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_bar_pink",
+        "bedrock_identifier": "splatoon:menu_res_bar_pink",
+        "display_name": "res_bar_pink",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_bar_pink",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_bar_green",
+        "bedrock_identifier": "splatoon:menu_res_bar_green",
+        "display_name": "res_bar_green",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_bar_green",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_bar_cyan",
+        "bedrock_identifier": "splatoon:menu_res_bar_cyan",
+        "display_name": "res_bar_cyan",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_bar_cyan",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_bar_orange",
+        "bedrock_identifier": "splatoon:menu_res_bar_orange",
+        "display_name": "res_bar_orange",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_bar_orange",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_award_gold",
+        "bedrock_identifier": "splatoon:menu_res_award_gold",
+        "display_name": "res_award_gold",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_award_gold",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_award_silver",
+        "bedrock_identifier": "splatoon:menu_res_award_silver",
+        "display_name": "res_award_silver",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_award_silver",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_nameplate",
+        "bedrock_identifier": "splatoon:menu_res_nameplate",
+        "display_name": "res_nameplate",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_nameplate",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_history",
+        "bedrock_identifier": "splatoon:menu_res_history",
+        "display_name": "res_history",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_history",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_tab_awards",
+        "bedrock_identifier": "splatoon:menu_res_tab_awards",
+        "display_name": "res_tab_awards",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_tab_awards",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_tab_score",
+        "bedrock_identifier": "splatoon:menu_res_tab_score",
+        "display_name": "res_tab_score",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_tab_score",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
+      },
+      {
+        "type": "definition",
+        "model": "minecraft:splatoon_menu/res_panel_bg",
+        "bedrock_identifier": "splatoon:menu_res_panel_bg",
+        "display_name": "res_panel_bg",
+        "bedrock_options": {
+          "icon": "splatoon_menu_res_panel_bg",
+          "display_handheld": false,
+          "allow_offhand": false
+        }
       }
     ],
     "minecraft:leather_helmet": [
