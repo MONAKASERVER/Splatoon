@@ -234,6 +234,18 @@ public final class Match {
             }
             List<GearAbility> subAbilities = plugin.economy() != null
                     ? plugin.economy().equippedSubAbilities(player) : List.of();
+            if (plugin.events() != null && plugin.events().isEventActive()) {
+                WeaponType evWeapon = plugin.events().resolveEventWeapon(loadout.weapon());
+                if (evWeapon != loadout.weapon()) {
+                    Loadout evLoadout = new Loadout();
+                    evLoadout.weapon(evWeapon);
+                    for (GearSlot gs : GearSlot.values()) {
+                        evLoadout.gear(gs, loadout.gear(gs));
+                    }
+                    loadout = evLoadout;
+                    player.sendMessage(Text.info("イベントルール適用: 今回のブキは「" + evWeapon.displayName() + "」です！"));
+                }
+            }
             PlayerSession session = new PlayerSession(player, team, plugin.weapons(), loadout, subAbilities);
             session.species = plugin.economy() != null ? plugin.economy().species(player) : PlayerSpecies.SQUID;
             int teamSlot = switch (team) {
@@ -403,6 +415,9 @@ public final class Match {
         tickMatchSquid(session);
         plugin.combat().tickWeapon(session);
         tickSpecial(session);
+        if (plugin.events() != null && plugin.events().isEventActive()) {
+            plugin.events().tickPlayer(session, elapsedTicks, settings.inkMax);
+        }
 
         Location location = player.getLocation();
         Stage activeStage = arena.stage();
@@ -932,6 +947,9 @@ public final class Match {
                 }
                 if (plugin.splatfest() != null && plugin.splatfest().isRunning()) {
                     plugin.splatfest().recordFestMatch(session, won);
+                }
+                if (plugin.events() != null && plugin.events().isEventActive()) {
+                    plugin.events().recordEventMatch(session, won, winnerTeam == null);
                 }
             }
         }

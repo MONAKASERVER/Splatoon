@@ -86,6 +86,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "challenge", "bankara" -> challenge(sender, args);
             case "xmatch", "x", "xpower" -> xmatch(sender, args);
             case "fest", "splatfest", "フェス" -> fest(sender, args);
+            case "event", "events", "イベント" -> eventMatch(sender, args);
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2140,6 +2141,35 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             default -> {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Event Challenges (イベントマッチ)
+    // ------------------------------------------------------------------
+
+    private void eventMatch(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (sub) {
+            case "start" -> {
+                if (!requireAdmin(sender)) return;
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /spl event start <high_jump|fog|infinite_ink|random|roller_brush|charger|trizooka>"));
+                    return;
+                }
+                EventMatchManager.EventMode mode = EventMatchManager.EventMode.byId(args[2]);
+                if (mode == null || mode == EventMatchManager.EventMode.NONE) {
+                    sender.sendMessage(Text.error("イベント '" + args[2] + "' が見つかりません。"));
+                    return;
+                }
+                plugin.events().startEvent(mode);
+            }
+            case "stop", "end", "off" -> {
+                if (!requireAdmin(sender)) return;
+                plugin.events().stopEvent();
+            }
+            case "top", "rank", "leaderboard" -> plugin.events().sendLeaderboard(sender);
+            default -> plugin.events().sendStatus(sender);
         }
     }
 
