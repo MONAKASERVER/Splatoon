@@ -98,6 +98,12 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     plugin.tableturf().openGame(player);
                 }
             }
+            case "clan", "clans", "クラン" -> clan(sender, args);
+            case "tournament", "tourney", "大会" -> tournament(sender, args);
+            case "perf", "tps", "health" -> {
+                if (!requireAdmin(sender)) return true;
+                plugin.clans().sendPerfReport(sender);
+            }
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2152,6 +2158,85 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             default -> {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Clans & Tournaments (クラン / 大会トーナメント)
+    // ------------------------------------------------------------------
+
+    private void clan(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        if (sub.equals("top") || sub.equals("rank") || sub.equals("ranking")) {
+            plugin.clans().sendClanTop(sender);
+            return;
+        }
+        if (sub.equals("info") && args.length >= 3) {
+            plugin.clans().sendClanInfo(sender, args[2]);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+            return;
+        }
+        switch (sub) {
+            case "create" -> {
+                if (args.length < 4) {
+                    player.sendMessage(Text.info("使い方: /spl clan create <タグ(2-6文字)> <クラン名>"));
+                    return;
+                }
+                plugin.clans().createClan(player, args[2], args[3]);
+            }
+            case "invite" -> {
+                if (args.length < 3) {
+                    player.sendMessage(Text.info("使い方: /spl clan invite <プレイヤー名>"));
+                    return;
+                }
+                plugin.clans().invite(player, args[2]);
+            }
+            case "join" -> {
+                if (args.length < 3) {
+                    player.sendMessage(Text.info("使い方: /spl clan join <タグ>"));
+                    return;
+                }
+                plugin.clans().joinClan(player, args[2]);
+            }
+            case "leave", "quit" -> plugin.clans().leaveClan(player);
+            default -> plugin.clans().sendClanInfo(player, null);
+        }
+    }
+
+    private void tournament(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (sub) {
+            case "create" -> {
+                if (!requireAdmin(sender)) return;
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /spl tournament create <大会名>"));
+                    return;
+                }
+                plugin.clans().createTournament(args[2]);
+            }
+            case "join", "entry" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ参加できます。"));
+                    return;
+                }
+                plugin.clans().joinTournament(player);
+            }
+            case "start" -> {
+                if (!requireAdmin(sender)) return;
+                plugin.clans().startTournament(sender);
+            }
+            case "report", "win" -> {
+                if (!requireAdmin(sender)) return;
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /spl tournament report <勝者名またはタグ>"));
+                    return;
+                }
+                plugin.clans().reportTournamentWinner(sender, args[2]);
+            }
+            default -> plugin.clans().sendTournamentStatus(sender);
         }
     }
 

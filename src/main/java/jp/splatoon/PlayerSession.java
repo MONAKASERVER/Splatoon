@@ -65,6 +65,12 @@ public final class PlayerSession {
     public long lastFlowCreditAt;
     public Component actionHint;
     public long actionHintUntil;
+    /** AFK detection during active matches. */
+    public long lastActivityAt;
+    public double lastAfkX;
+    public double lastAfkZ;
+    public float lastAfkYaw;
+    public boolean afkWarned;
     public boolean damageAllowed;
     public boolean restoring;
     public boolean alive = true;

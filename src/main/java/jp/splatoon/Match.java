@@ -418,6 +418,33 @@ public final class Match {
         if (plugin.events() != null && plugin.events().isEventActive()) {
             plugin.events().tickPlayer(session, elapsedTicks, settings.inkMax);
         }
+        // Public-server AFK guard (25s warning, 45s auto-remove when 3+ players are in match)
+        if (elapsedTicks % 20 == 0 && sessions.size() >= 3 && session.alive) {
+            long nowAfk = System.currentTimeMillis();
+            Location cur = player.getLocation();
+            boolean moved = Math.abs(cur.getX() - session.lastAfkX) > 0.15
+                    || Math.abs(cur.getZ() - session.lastAfkZ) > 0.15
+                    || Math.abs(cur.getYaw() - session.lastAfkYaw) > 3.0f
+                    || (nowAfk - session.lastShotAt < 2500L);
+            if (session.lastActivityAt == 0L || moved) {
+                session.lastActivityAt = nowAfk;
+                session.lastAfkX = cur.getX();
+                session.lastAfkZ = cur.getZ();
+                session.lastAfkYaw = cur.getYaw();
+                session.afkWarned = false;
+            } else {
+                long idleMs = nowAfk - session.lastActivityAt;
+                if (idleMs >= 45_000L) {
+                    player.sendMessage(Text.error("一定時間操作がなかったため、放置ペナルティとして試合から退出しました。"));
+                    removePlayer(player, false);
+                    return;
+                } else if (idleMs >= 25_000L && !session.afkWarned) {
+                    session.afkWarned = true;
+                    player.playSound(cur, Sound.BLOCK_NOTE_BLOCK_BASS, 0.9f, 0.7f);
+                    player.sendMessage(Text.error("⚠ 放置検知: 動かないと20秒後に試合から自動退出されます！"));
+                }
+            }
+        }
 
         Location location = player.getLocation();
         Stage activeStage = arena.stage();
@@ -950,6 +977,9 @@ public final class Match {
                 }
                 if (plugin.events() != null && plugin.events().isEventActive()) {
                     plugin.events().recordEventMatch(session, won, winnerTeam == null);
+                }
+                if (plugin.clans() != null) {
+                    plugin.clans().recordClanMatch(session, won);
                 }
             }
         }

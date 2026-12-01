@@ -1,5 +1,5 @@
 name: Splatoon
-version: '1.0.10'
+version: '1.0.11'
 main: jp.splatoon.SplatoonPlugin
 api-version: '26.1.2'
 depend: [WorldGuard]
