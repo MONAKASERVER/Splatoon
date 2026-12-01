@@ -133,6 +133,7 @@ public final class Match {
 
     private final Scoreboard board;
     private final Objective sidebar;
+    private final Map<UUID, Objective> playerSidebars = new LinkedHashMap<>();
     private final InkPalette palette;
     private final PrivateMatchManager.MatchMode matchMode;
     private BossBar bossBar;
@@ -298,7 +299,8 @@ public final class Match {
                 spawn = arena.spawn(session.team);
             }
             session.assignTacticalMap(tacticalMapItem);
-            session.apply(settings.inkMax, spawn, board, display);
+            Scoreboard targetBoard = (rule == RuleType.CLAM_BLITZ) ? createPersonalScoreboard(session.uuid) : board;
+            session.apply(settings.inkMax, spawn, targetBoard, display);
             plugin.resourcePacks().applyMatchInkPack(player);
             BossBar pBar = BossBar.bossBar(Component.text("スプラトゥーン"), 1.0f,
                     session.team.bossBarColor(), BossBar.Overlay.PROGRESS);
@@ -1033,33 +1035,70 @@ public final class Match {
         }
     }
 
+    private Scoreboard createPersonalScoreboard(UUID uuid) {
+        Scoreboard pb = Bukkit.getScoreboardManager().getNewScoreboard();
+        Objective obj = pb.registerNewObjective("splatoon", Criteria.DUMMY,
+                Component.text(this.matchMode.displayName(), this.matchMode.color(), TextDecoration.BOLD));
+        obj.setDisplaySlot(DisplaySlot.SIDEBAR);
+        obj.numberFormat(NumberFormat.blank());
+        for (org.bukkit.scoreboard.Team src : board.getTeams()) {
+            org.bukkit.scoreboard.Team dst = pb.registerNewTeam(src.getName());
+            if (src.hasColor() && src.color() instanceof NamedTextColor ntc) {
+                dst.color(ntc);
+            }
+            dst.setCanSeeFriendlyInvisibles(false);
+            dst.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                    org.bukkit.scoreboard.Team.OptionStatus.FOR_OWN_TEAM);
+            dst.setOption(org.bukkit.scoreboard.Team.Option.COLLISION_RULE,
+                    org.bukkit.scoreboard.Team.OptionStatus.NEVER);
+            for (String entry : src.getEntries()) {
+                dst.addEntry(entry);
+            }
+        }
+        playerSidebars.put(uuid, obj);
+        return pb;
+    }
+
     private void updateSidebar() {
         if (state == State.ENDING) {
             return;
         }
         int remaining = Math.max(0, (durationTicks - elapsedTicks + 19) / 20);
+        if (rule == RuleType.CLAM_BLITZ && !playerSidebars.isEmpty()) {
+            for (PlayerSession session : sessions.values()) {
+                Objective pObj = playerSidebars.get(session.uuid);
+                if (pObj == null || !session.player.isOnline()) continue;
+                List<Component> lines = ruleEngine.sidebarLinesFor(session, remaining);
+                for (int i = 0; i < lines.size(); i++) {
+                    setLine(pObj, i, lines.get(i));
+                }
+                setLine(pObj, lines.size(), Component.text("Qキー: アサリを投げる / パス", NamedTextColor.GRAY));
+                setLine(pObj, lines.size() + 1, Component.text("3番/F: SP / 4番マップ: ジャンプ", NamedTextColor.DARK_GRAY));
+            }
+            return;
+        }
         if (rule != RuleType.TURF_WAR) {
             List<Component> lines = ruleEngine.sidebarLines(remaining);
             for (int i = 0; i < lines.size(); i++) {
-                setLine(i, lines.get(i));
+                setLine(sidebar, i, lines.get(i));
             }
-            setLine(lines.size(), Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
-            setLine(lines.size() + 1, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
+            setLine(sidebar, lines.size(), Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
+            setLine(sidebar, lines.size() + 1, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
             return;
         }
-        setLine(0, Component.text("残り時間  " + Text.time(remaining), NamedTextColor.WHITE));
-        setLine(1, Component.text(" "));
-        setLine(2, Component.text(GameTeam.ORANGE.displayName() + "  ", GameTeam.ORANGE.rgbTextColor())
+        setLine(sidebar, 0, Component.text("残り時間  " + Text.time(remaining), NamedTextColor.WHITE));
+        setLine(sidebar, 1, Component.text(" "));
+        setLine(sidebar, 2, Component.text(GameTeam.ORANGE.displayName() + "  ", GameTeam.ORANGE.rgbTextColor())
                 .append(Component.text(Text.percent(arena.percent(GameTeam.ORANGE)), NamedTextColor.WHITE)));
-        setLine(3, Component.text(GameTeam.BLUE.displayName() + "  ", GameTeam.BLUE.rgbTextColor())
+        setLine(sidebar, 3, Component.text(GameTeam.BLUE.displayName() + "  ", GameTeam.BLUE.rgbTextColor())
                 .append(Component.text(Text.percent(arena.percent(GameTeam.BLUE)), NamedTextColor.WHITE)));
-        setLine(4, Component.text(" "));
-        setLine(5, Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
-        setLine(6, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
+        setLine(sidebar, 4, Component.text(" "));
+        setLine(sidebar, 5, Component.text("右/左クリック: 射撃 / Q・2番: サブ", NamedTextColor.DARK_GRAY));
+        setLine(sidebar, 6, Component.text("3番/F: SP / 4番マップ: 味方ジャンプ", NamedTextColor.DARK_GRAY));
     }
 
-    private void setLine(int index, Component component) {
-        Score score = sidebar.getScore("splatoon_line_" + index);
+    private void setLine(Objective target, int index, Component component) {
+        Score score = target.getScore("splatoon_line_" + index);
         score.setScore(20 - index);
         score.customName(component);
     }
@@ -2961,6 +3000,7 @@ public final class Match {
         cancelSuperJump(session);
         beakons.removeIf(b -> b.ownerUuid().equals(player.getUniqueId()));
         BossBar pBar = playerBossBars.remove(player.getUniqueId());
+        playerSidebars.remove(player.getUniqueId());
         if (pBar != null) {
             player.hideBossBar(pBar);
         }
@@ -3017,6 +3057,7 @@ public final class Match {
             }
         }
         playerBossBars.clear();
+        playerSidebars.clear();
         arena.restorePaintedBlocks();
         removeBombs();
 

@@ -387,26 +387,46 @@ public final class RuleEngine {
         }
     }
 
-    /** Optional ActionBar status suffix for Clam Blitz / Rainmaker carrier / Tricolor Signal. */
+    /** Optional ActionBar status suffix for Rainmaker carrier (Clam Blitz info lives on the Scoreboard so Ink HUD stays visible!). */
     public Component actionBarOverride(PlayerSession session) {
         if (rule == RuleType.RAINMAKER && isRainmakerCarrier(session.uuid)) {
             int sec = Math.max(0, (rmCarryTicksLeft + 19) / 20);
             return Component.text("ガチホコ所持中！ 残り " + sec + "秒 | クリックでホコショット | 敵ゴールへ運べ！",
                     NamedTextColor.GOLD, TextDecoration.BOLD);
         }
-        if (rule == RuleType.CLAM_BLITZ) {
-            int p = powerClamsOf(session.uuid);
-            int r = regularClamsOf(session.uuid);
-            if (p > 0) {
-                return Component.text("ガチアサリ所持中！(20点) | Qキーで投げる / 敵ゴールを破壊せよ！",
-                        NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD);
-            }
-            if (r > 0) {
-                return Component.text("アサリ: " + r + "/8個 (8個でガチアサリ) | Qキーで投げる/パス",
-                        NamedTextColor.YELLOW, TextDecoration.BOLD);
-            }
-        }
         return null;
+    }
+
+    /** Per-player sidebar lines (adds personal & team Clam Blitz info without hiding the Ink ActionBar). */
+    public List<Component> sidebarLinesFor(PlayerSession viewer, int remainingSeconds) {
+        List<Component> lines = sidebarLines(remainingSeconds);
+        if (rule == RuleType.CLAM_BLITZ && viewer != null) {
+            int myPower = powerClamsOf(viewer.uuid);
+            int myReg = regularClamsOf(viewer.uuid);
+            if (myPower > 0) {
+                lines.add(Component.text("★ ガチアサリ所持！(20点)"
+                        + (myReg > 0 ? " +" + myReg : ""), NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+            } else {
+                lines.add(Component.text("あなた: アサリ " + myReg + "/8個",
+                        myReg > 0 ? NamedTextColor.YELLOW : NamedTextColor.GRAY,
+                        myReg > 0 ? TextDecoration.BOLD : TextDecoration.ITALIC));
+            }
+            int oReg = 0, oPow = 0, bReg = 0, bPow = 0;
+            for (PlayerSession ps : match.allSessions()) {
+                if (ps.team == GameTeam.ORANGE) {
+                    oReg += regularClamsOf(ps.uuid);
+                    oPow += powerClamsOf(ps.uuid);
+                } else if (ps.team == GameTeam.BLUE) {
+                    bReg += regularClamsOf(ps.uuid);
+                    bPow += powerClamsOf(ps.uuid);
+                }
+            }
+            lines.add(Component.text("所持計: ", NamedTextColor.GRAY)
+                    .append(Component.text(oReg + (oPow > 0 ? "(★" + oPow + ")" : ""), GameTeam.ORANGE.rgbTextColor()))
+                    .append(Component.text(" / ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text(bReg + (bPow > 0 ? "(★" + bPow + ")" : ""), GameTeam.BLUE.rgbTextColor())));
+        }
+        return lines;
     }
 
     /** Sidebar lines customized per rule (replaces turf % lines when playing Anarchy / Tricolor). */
