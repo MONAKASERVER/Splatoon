@@ -591,6 +591,9 @@ public final class GameListener implements Listener {
         plugin.paintWand().handleQuit(event.getPlayer());
         plugin.lobby().handleQuit(event.getPlayer());
         plugin.recon().handleQuit(event.getPlayer());
+        if (plugin.tableturf() != null) {
+            plugin.tableturf().handleQuit(event.getPlayer());
+        }
         plugin.plaza().exitSquid(event.getPlayer());
         plugin.grates().handleQuit(event.getPlayer());
         plugin.deathZones().handleQuit(event.getPlayer());
@@ -696,6 +699,10 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
+        if (plugin.tableturf() != null && plugin.tableturf().isTableturfInventory(event.getView().getTopInventory())) {
+            plugin.tableturf().handleClick(event);
+            return;
+        }
         if (event.getView().getTopInventory().getHolder() instanceof SplatoonMenuGui.MenuHolder holder) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player

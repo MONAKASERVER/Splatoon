@@ -40,6 +40,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private CompetitiveManager competitive;
     private SplatfestManager splatfest;
     private EventMatchManager events;
+    private TableturfManager tableturf;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
     private EconomyManager economy;
@@ -110,6 +111,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         competitive = new CompetitiveManager(this);
         splatfest = new SplatfestManager(this);
         events = new EventMatchManager(this);
+        tableturf = new TableturfManager(this);
 
         // Keep the optional integration behind a runtime check so Splatoon also starts without PAPI.
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
@@ -222,6 +224,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (events != null) {
             events.save();
+        }
+        if (tableturf != null) {
+            tableturf.save();
         }
         if (friends != null) {
             friends.save();
@@ -638,5 +643,9 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public EventMatchManager events() {
         return events;
+    }
+
+    public TableturfManager tableturf() {
+        return tableturf;
     }
 }

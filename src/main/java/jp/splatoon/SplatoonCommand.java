@@ -87,6 +87,17 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "xmatch", "x", "xpower" -> xmatch(sender, args);
             case "fest", "splatfest", "フェス" -> fest(sender, args);
             case "event", "events", "イベント" -> eventMatch(sender, args);
+            case "tableturf", "nawabattler", "card", "ナワバトラー" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (args.length >= 2 && (args[1].equalsIgnoreCase("rank") || args[1].equalsIgnoreCase("stats"))) {
+                    plugin.tableturf().sendRankInfo(player);
+                } else {
+                    plugin.tableturf().openGame(player);
+                }
+            }
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
