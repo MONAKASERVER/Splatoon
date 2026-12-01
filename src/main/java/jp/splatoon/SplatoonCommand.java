@@ -85,6 +85,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             case "profile", "plate", "badges", "achievements", "freshness" -> profile(sender, args);
             case "challenge", "bankara" -> challenge(sender, args);
             case "xmatch", "x", "xpower" -> xmatch(sender, args);
+            case "fest", "splatfest", "フェス" -> fest(sender, args);
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2139,6 +2140,70 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             default -> {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Splatfest (フェス: 3勢力投票・ホラガイくじ・倍マッチ・結果発表)
+    // ------------------------------------------------------------------
+
+    private void fest(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (sub) {
+            case "start" -> {
+                if (!requireAdmin(sender)) return;
+                if (args.length < 6) {
+                    sender.sendMessage(Text.info("使い方: /spl fest start <お題> <勢力1> <勢力2> <勢力3>"));
+                    return;
+                }
+                plugin.splatfest().startFest(args[2], args[3], args[4], args[5]);
+            }
+            case "phase" -> {
+                if (!requireAdmin(sender)) return;
+                if (args.length < 3) {
+                    sender.sendMessage(Text.info("使い方: /spl fest phase <sneak|active|halftime>"));
+                    return;
+                }
+                SplatfestManager.Phase p = switch (args[2].toLowerCase(Locale.ROOT)) {
+                    case "sneak", "sneak_peek", "yobi" -> SplatfestManager.Phase.SNEAK_PEEK;
+                    case "active", "main", "start" -> SplatfestManager.Phase.ACTIVE;
+                    case "halftime", "half", "tricolor" -> SplatfestManager.Phase.HALFTIME;
+                    default -> null;
+                };
+                if (p == null) {
+                    sender.sendMessage(Text.error("フェーズは sneak / active / halftime のいずれかを指定してください。"));
+                    return;
+                }
+                plugin.splatfest().setPhase(p);
+            }
+            case "finish", "end", "results" -> {
+                if (!requireAdmin(sender)) return;
+                plugin.splatfest().finishFest();
+            }
+            case "vote" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ投票できます。"));
+                    return;
+                }
+                if (args.length < 3) {
+                    player.sendMessage(Text.info("使い方: /spl fest vote <1|2|3>"));
+                    return;
+                }
+                try {
+                    int idx = Integer.parseInt(args[2]) - 1;
+                    plugin.splatfest().vote(player, idx);
+                } catch (NumberFormatException ex) {
+                    player.sendMessage(Text.error("勢力番号は 1 / 2 / 3 で指定してください。"));
+                }
+            }
+            case "gacha", "shell", "くじ" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return;
+                }
+                plugin.splatfest().rollGacha(player);
+            }
+            default -> plugin.splatfest().sendStatus(sender);
         }
     }
 

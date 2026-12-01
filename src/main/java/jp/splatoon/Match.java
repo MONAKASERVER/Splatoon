@@ -313,6 +313,9 @@ public final class Match {
         state = State.PLAYING;
         elapsedTicks = 0;
         ruleEngine.beginPlaying();
+        if (plugin.splatfest() != null) {
+            plugin.splatfest().rollMatchMultiplier(this);
+        }
         for (PlayerSession session : sessions.values()) {
             session.beginPlaying(durationTicks * 50L);
             Player player = session.player;
@@ -926,6 +929,9 @@ public final class Match {
                 plugin.profiles().recordMatchResult(session, rule, won);
                 if (plugin.competitive() != null && rule.isAnarchyObjective()) {
                     plugin.competitive().recordAnarchyMatch(session, rule, won, winnerTeam == null);
+                }
+                if (plugin.splatfest() != null && plugin.splatfest().isRunning()) {
+                    plugin.splatfest().recordFestMatch(session, won);
                 }
             }
         }

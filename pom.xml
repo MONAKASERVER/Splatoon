@@ -6,7 +6,7 @@
 
     <groupId>jp.splatoon</groupId>
     <artifactId>splatoon</artifactId>
-    <version>1.0.7</version>
+    <version>1.0.8</version>
     <packaging>jar</packaging>
     <name>Splatoon</name>
     <description>Hub minimagame inspired by Splatoon turf war</description>
