@@ -533,9 +533,13 @@ public final class Match {
         Player player = session.player;
         MatchSquidState st = matchSquids.get(session.uuid);
         Location loc = player.getLocation();
+        double dx = st != null ? (loc.getX() - st.lastX) : 0.0;
+        double dy = st != null ? (loc.getY() - st.lastY) : 0.0;
+        double dz = st != null ? (loc.getZ() - st.lastZ) : 0.0;
         Block below = loc.clone().subtract(0, 0.35, 0).getBlock();
         boolean onOwnFloor = arena.inkAt(below) == session.team;
-        Vector wallDir = findOwnInkedWallDir(loc, session.team);
+        boolean onGround = below.getType().isSolid() && below.getBoundingBox().getMaxY() >= loc.getY() - 0.15;
+        Vector wallDir = findOwnInkedWallDir(loc, session.team, dx, dz, session.climbingWall && !onGround);
         boolean onOwnWall = wallDir != null;
         boolean inOwnInk = onOwnFloor || onOwnWall;
 
@@ -564,9 +568,6 @@ public final class Match {
             }
         }
 
-        double dx = loc.getX() - st.lastX;
-        double dy = loc.getY() - st.lastY;
-        double dz = loc.getZ() - st.lastZ;
         st.lastX = loc.getX();
         st.lastY = loc.getY();
         st.lastZ = loc.getZ();
@@ -574,24 +575,25 @@ public final class Match {
         session.submergedInInk = inOwnInk;
         session.climbingWall = onOwnWall;
 
-        // 1. Authentic Inked Wall-Climbing (壁上り) when touching an adjacent vertical block painted in own ink!
+        // 1. Authentic Inked Wall-Climbing (壁上り) when facing & touching an adjacent vertical block painted in own ink!
         if (onOwnWall) {
             player.setFallDistance(0);
-            Vector look = loc.getDirection();
+            double yawRad = Math.toRadians(loc.getYaw());
+            double fwdDot = (-Math.sin(yawRad)) * wallDir.getX() + Math.cos(yawRad) * wallDir.getZ();
             double pitch = loc.getPitch();
             double swimBonus = Math.min(0.10, session.count(GearAbility.SWIM_SPEED) * 0.03);
             Vector vel = player.getVelocity();
             // Check if player reached top lip of wall (inked wall at feet/waist, air at chest/head)
-            Block wallChest = loc.clone().add(wallDir.getX() * 0.72, 1.45, wallDir.getZ() * 0.72).getBlock();
+            Block wallChest = loc.clone().add(wallDir.getX() * 0.65, 1.45, wallDir.getZ() * 0.65).getBlock();
             boolean atTopLip = !wallChest.getType().isSolid();
 
             if (pitch > 48.0f) {
                 // Looking down -> controlled slide down wall
                 player.setVelocity(new Vector(vel.getX() * 0.5, -0.10, vel.getZ() * 0.5));
-            } else if (atTopLip && (dx * dx + dz * dz > 0.0005 || look.dot(wallDir) > 0.25)) {
+            } else if (atTopLip && (fwdDot > 0.35 || dx * wallDir.getX() + dz * wallDir.getZ() > 0.01)) {
                 // Vault smoothly over the top lip onto the ledge!
                 player.setVelocity(new Vector(wallDir.getX() * 0.26, 0.44, wallDir.getZ() * 0.26));
-            } else if (look.dot(wallDir) > 0.15 || dx * dx + dz * dz > 0.0005 || dy > 0.01) {
+            } else if (fwdDot > 0.45 && (pitch < 25.0f || dy > 0.01 || dx * wallDir.getX() + dz * wallDir.getZ() > 0.01)) {
                 // Swim straight UP the inked wall!
                 player.setVelocity(new Vector(vel.getX() * 0.65, 0.30 + swimBonus, vel.getZ() * 0.65));
             } else {
@@ -641,25 +643,55 @@ public final class Match {
         }
     }
 
-    /** Returns unit horizontal direction toward an adjacent vertical block painted in {@code team}'s ink, or null. */
-    private Vector findOwnInkedWallDir(Location loc, GameTeam team) {
+    /**
+     * Returns unit horizontal direction toward an adjacent vertical block painted in {@code team}'s ink
+     * that the player is facing (never triggering from walls purely beside or behind the player), or null.
+     */
+    private Vector findOwnInkedWallDir(Location loc, GameTeam team, double dx, double dz, boolean midAirClimbing) {
         int px = loc.getBlockX();
         int pz = loc.getBlockZ();
         double feetY = loc.getY();
+        double yawRad = Math.toRadians(loc.getYaw());
+        double fwdX = -Math.sin(yawRad);
+        double fwdZ = Math.cos(yawRad);
+        double moveLen = Math.hypot(dx, dz);
+        // Require facing the wall (~±56°) to start climbing; allow slight look-around while already clinging mid-air.
+        double minForwardDot = midAirClimbing ? -0.15 : 0.55;
+        double reach = midAirClimbing ? 0.62 : 0.56;
         double[] offsets = {0.25, 0.75, 1.35};
         int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+        Vector bestDir = null;
+        double bestDot = Double.NEGATIVE_INFINITY;
         for (int[] d : dirs) {
+            double forwardDot = fwdX * d[0] + fwdZ * d[1];
+            if (forwardDot < minForwardDot) {
+                continue;
+            }
+            if (moveLen > 0.02) {
+                double moveDot = (dx * d[0] + dz * d[1]) / moveLen;
+                if (moveDot < -0.25) {
+                    // Actively moving away from this wall -> do not grab/stick to it
+                    continue;
+                }
+            }
+            boolean hit = false;
             for (double oy : offsets) {
-                Block adj = loc.clone().add(d[0] * 0.68, oy, d[1] * 0.68).getBlock();
+                Block adj = loc.clone().add(d[0] * reach, oy, d[1] * reach).getBlock();
                 if (adj.getX() == px && adj.getZ() == pz) {
                     continue;
                 }
                 if (isClimbableOwnWallBlock(adj, feetY, team)) {
-                    return new Vector(d[0], 0, d[1]);
+                    hit = true;
+                    break;
                 }
             }
+            if (hit && forwardDot > bestDot) {
+                bestDot = forwardDot;
+                bestDir = new Vector(d[0], 0, d[1]);
+            }
         }
-        return null;
+        return bestDir;
     }
 
     /**
