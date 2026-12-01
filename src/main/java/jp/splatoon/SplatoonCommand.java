@@ -81,6 +81,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 }
                 plugin.lobby().equipTrialWeapon(player, w);
             }
+            case "spyke", "murch", "chunks", "scrub" -> spyke(sender, args);
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2136,6 +2137,135 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
             }
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Spyke / Murch (スパイキー: クリーニング・かけら付与・サザエ再抽選)
+    // ------------------------------------------------------------------
+
+    private void spyke(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        if (sub.equals("givesnail") || sub.equals("givechunk")) {
+            if (!requireAdmin(sender)) return;
+            if (sub.equals("givesnail")) {
+                if (args.length < 4) {
+                    sender.sendMessage(Text.info("使い方: /splatoon spyke givesnail <プレイヤー> <個数>"));
+                    return;
+                }
+                EconomyManager.Wallet w = plugin.economy().findByName(args[2]);
+                if (w == null) {
+                    sender.sendMessage(Text.error("プレイヤー '" + args[2] + "' が見つかりません。"));
+                    return;
+                }
+                try {
+                    int amt = Integer.parseInt(args[3]);
+                    plugin.economy().addSeaSnails(w, amt);
+                    sender.sendMessage(Text.success(w.lastName + " にスーパーサザエを " + amt + "個 付与しました（計 " + w.seaSnails + "個）。"));
+                } catch (NumberFormatException ex) {
+                    sender.sendMessage(Text.error("個数は整数で指定してください。"));
+                }
+                return;
+            }
+            if (args.length < 5) {
+                sender.sendMessage(Text.info("使い方: /splatoon spyke givechunk <プレイヤー> <ギアパワー名> <個数>"));
+                return;
+            }
+            EconomyManager.Wallet w = plugin.economy().findByName(args[2]);
+            GearAbility ab = GearAbility.byName(args[3]);
+            if (w == null || ab == null) {
+                sender.sendMessage(Text.error("プレイヤーまたはギアパワー名が無効です。"));
+                return;
+            }
+            try {
+                int amt = Integer.parseInt(args[4]);
+                plugin.economy().addChunks(w, ab, amt);
+                sender.sendMessage(Text.success(w.lastName + " に「" + ab.displayName() + "」のかけらを " + amt + "個 付与しました。"));
+            } catch (NumberFormatException ex) {
+                sender.sendMessage(Text.error("個数は整数で指定してください。"));
+            }
+            return;
+        }
+
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+            return;
+        }
+        if (plugin.games().isPlaying(player)) {
+            player.sendMessage(Text.error("試合中はギアの改造ができません。"));
+            return;
+        }
+
+        EconomyManager.Wallet w = plugin.economy().wallet(player);
+        switch (sub) {
+            case "scrub", "clean" -> {
+                GearSlot slot = args.length >= 3 ? parseGearSlot(args[2]) : null;
+                if (slot == null) {
+                    player.sendMessage(Text.info("使い方: /splatoon spyke scrub <head|clothing|shoes> （費用 "
+                            + EconomyManager.SCRUB_COST + " ゲソ）"));
+                    return;
+                }
+                plugin.economy().scrubEquippedGear(player, slot);
+            }
+            case "add", "attach" -> {
+                GearSlot slot = args.length >= 3 ? parseGearSlot(args[2]) : null;
+                GearAbility ab = args.length >= 4 ? GearAbility.byName(args[3]) : null;
+                if (slot == null || ab == null) {
+                    player.sendMessage(Text.info("使い方: /splatoon spyke add <head|clothing|shoes> <ギアパワー名>"));
+                    return;
+                }
+                plugin.economy().addChunkToEquippedGear(player, slot, ab);
+            }
+            case "reroll", "snail" -> {
+                GearSlot slot = args.length >= 3 ? parseGearSlot(args[2]) : null;
+                if (slot == null) {
+                    player.sendMessage(Text.info("使い方: /splatoon spyke reroll <head|clothing|shoes> （スーパーサザエ 1個）"));
+                    return;
+                }
+                plugin.economy().rerollEquippedGear(player, slot);
+            }
+            case "chunks", "list" -> {
+                player.sendMessage(Text.info("所持ギアパワーのかけら（スーパーサザエ: " + w.seaSnails + "個）:"));
+                if (w.abilityChunks.isEmpty()) {
+                    player.sendMessage(Component.text(" まだかけらを持っていません。クリーニングで集めましょう！", NamedTextColor.GRAY));
+                } else {
+                    for (Map.Entry<GearAbility, Integer> e : w.abilityChunks.entrySet()) {
+                        player.sendMessage(Component.text(" • " + e.getKey().displayName()
+                                + " (" + e.getKey().name() + "): " + e.getValue() + "個", e.getKey().color()));
+                    }
+                }
+            }
+            default -> {
+                player.sendMessage(Component.text("━━━━ スパイキー（ギア改造） ━━━━", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD));
+                player.sendMessage(Text.info("所持ゲソ: " + w.coins + " / スーパーサザエ: " + w.seaSnails + "個 / かけら種類: " + w.abilityChunks.size()));
+                for (GearSlot slot : GearSlot.values()) {
+                    String gid = w.equippedGear.get(slot);
+                    EconomyManager.OwnedGear og = gid == null ? null : w.ownedGears.get(gid);
+                    GearItem def = gid == null ? null : GearItem.byId(gid);
+                    if (og == null || def == null) continue;
+                    StringBuilder subs = new StringBuilder();
+                    for (int i = 0; i < og.maxSubSlots(); i++) {
+                        if (i > 0) subs.append(" / ");
+                        subs.append(i < og.subAbilities.size() ? og.subAbilities.get(i).displayName() : "?");
+                    }
+                    player.sendMessage(Component.text(" [" + slot.displayName() + "] " + def.displayName()
+                            + " (追加: " + subs + ")", NamedTextColor.AQUA));
+                }
+                player.sendMessage(Component.text(" /spl spyke scrub <head|clothing|shoes> - クリーニング (" + EconomyManager.SCRUB_COST + "ゲソ)", NamedTextColor.GRAY));
+                player.sendMessage(Component.text(" /spl spyke add <head|clothing|shoes> <ギアパワー名> - かけら指定付与 (10/20/30個)", NamedTextColor.GRAY));
+                player.sendMessage(Component.text(" /spl spyke reroll <head|clothing|shoes> - サザエで再抽選 (1個)", NamedTextColor.GRAY));
+                player.sendMessage(Component.text(" /spl spyke chunks - 所持かけら一覧", NamedTextColor.GRAY));
+            }
+        }
+    }
+
+    private static GearSlot parseGearSlot(String raw) {
+        if (raw == null) return null;
+        return switch (raw.toLowerCase(Locale.ROOT)) {
+            case "head", "hat", "アタマ" -> GearSlot.HEAD;
+            case "clothing", "clothes", "body", "shirt", "フク" -> GearSlot.CLOTHING;
+            case "shoes", "boots", "feet", "クツ" -> GearSlot.SHOES;
+            default -> null;
+        };
     }
 
     // ------------------------------------------------------------------

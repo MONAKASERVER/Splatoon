@@ -213,8 +213,35 @@ public final class PlayerSession {
         return (matchEndsAt > 0 && matchEndsAt - now <= 30_000L) || teamBehind;
     }
 
+    /** Splatoon 3 Gear Points (GP): Main = 10 GP, Sub = 3 GP (6 GP with Ability Doubler), max 57 GP. */
+    public int gearPoints(GearAbility ability) {
+        int mainCount = loadout.count(ability);
+        int subCount = 0;
+        for (GearAbility sub : subAbilities) {
+            if (sub == ability) {
+                subCount++;
+            }
+        }
+        int subWeight = (ability != GearAbility.ABILITY_DOUBLER
+                && loadout.count(GearAbility.ABILITY_DOUBLER) > 0) ? 6 : 3;
+        return Math.min(57, mainCount * 10 + subCount * subWeight);
+    }
+
+    /**
+     * Splatoon 3 diminishing-returns curve (0.0 .. 1.0 over 0 .. 57 GP).
+     * Early investment gives strong value (10 GP ≈ 30%, 20 GP ≈ 52%, 30 GP ≈ 69%, 57 GP = 100%).
+     */
+    public double diminishedEffect(GearAbility ability) {
+        int gp = gearPoints(ability);
+        if (gp <= 0) {
+            return 0.0;
+        }
+        double ratio = Math.min(57.0, gp) / 57.0;
+        return 1.0 - Math.pow(1.0 - ratio, 1.85);
+    }
+
     public double mainInkCostMultiplier() {
-        double multiplier = 1.0 - 0.15 * count(GearAbility.INK_SAVER_MAIN);
+        double multiplier = 1.0 - 0.45 * diminishedEffect(GearAbility.INK_SAVER_MAIN);
         if (comebackActive()) {
             multiplier *= 1.0 - 0.10 * count(GearAbility.COMEBACK);
         }
@@ -222,17 +249,17 @@ public final class PlayerSession {
             multiplier *= 1.0 - 0.10 * count(GearAbility.OPENING_GAMBIT);
         }
         if (lastDitchActive()) {
-            multiplier *= 1.0 - 0.10 * count(GearAbility.LAST_DITCH);
+            multiplier *= 1.0 - 0.15 * count(GearAbility.LAST_DITCH);
         }
-        return Math.max(0.40, multiplier);
+        return Math.max(0.45, multiplier);
     }
 
     public double bombInkCostMultiplier() {
-        return Math.max(0.40, 1.0 - 0.15 * count(GearAbility.INK_SAVER_SUB));
+        return Math.max(0.50, 1.0 - 0.40 * diminishedEffect(GearAbility.INK_SAVER_SUB));
     }
 
     public double regenMultiplier() {
-        double multiplier = 1.0 + 0.25 * count(GearAbility.INK_RECOVERY);
+        double multiplier = 1.0 + 0.65 * diminishedEffect(GearAbility.INK_RECOVERY);
         if (comebackActive()) {
             multiplier *= 1.0 + 0.15 * count(GearAbility.COMEBACK);
         }
@@ -250,7 +277,7 @@ public final class PlayerSession {
     }
 
     public double walkSpeedMultiplier() {
-        double multiplier = 1.0 + 0.08 * count(GearAbility.RUN_SPEED);
+        double multiplier = 1.0 + 0.32 * diminishedEffect(GearAbility.RUN_SPEED);
         if (comebackActive()) {
             multiplier *= 1.0 + 0.05 * count(GearAbility.COMEBACK);
         }
@@ -260,20 +287,20 @@ public final class PlayerSession {
         if (isInkFlowActive()) {
             multiplier *= 1.15;
         }
-        return Math.min(1.75, multiplier);
+        return Math.min(1.65, multiplier);
     }
 
     public double bombPowerMultiplier() {
-        return 1.0 + 0.20 * count(GearAbility.SUB_POWER)
+        return 1.0 + 0.45 * diminishedEffect(GearAbility.SUB_POWER)
                 + 0.15 * count(GearAbility.OBJECT_SHREDDER);
     }
 
     public double spreadMultiplier() {
-        return Math.max(0.10, 1.0 - 0.30 * count(GearAbility.INTENSIFY_ACTION));
+        return Math.max(0.20, 1.0 - 0.70 * diminishedEffect(GearAbility.INTENSIFY_ACTION));
     }
 
     public double inkResistance() {
-        double base = 0.5 * count(GearAbility.INK_RESIST);
+        double base = 0.85 * diminishedEffect(GearAbility.INK_RESIST);
         if (isInkFlowActive()) {
             base += 0.45;
         }
@@ -281,17 +308,17 @@ public final class PlayerSession {
     }
 
     public int protectionBonusTicks() {
-        return 30 * count(GearAbility.QUICK_RESPAWN);
+        return (int) Math.round(70.0 * diminishedEffect(GearAbility.QUICK_RESPAWN));
     }
 
-    /** Super Jump windup ticks (base 24 = 1.2s, reduced by Quick Super Jump). */
+    /** Super Jump windup ticks (base 24 = 1.2s, reduced by Quick Super Jump with diminishing curve). */
     public int superJumpWindupTicks() {
-        return Math.max(8, 24 - 5 * count(GearAbility.QUICK_SUPER_JUMP));
+        return Math.max(7, 24 - (int) Math.round(16.0 * diminishedEffect(GearAbility.QUICK_SUPER_JUMP)));
     }
 
-    /** Super Jump airborne flight ticks (base 26 = 1.3s, reduced by Quick Super Jump). */
+    /** Super Jump airborne flight ticks (base 26 = 1.3s, reduced by Quick Super Jump with diminishing curve). */
     public int superJumpFlightTicks() {
-        return Math.max(12, 26 - 4 * count(GearAbility.QUICK_SUPER_JUMP));
+        return Math.max(11, 26 - (int) Math.round(14.0 * diminishedEffect(GearAbility.QUICK_SUPER_JUMP)));
     }
 
     public void assignTacticalMap(ItemStack mapItem) {
@@ -300,11 +327,11 @@ public final class PlayerSession {
 
     /** Fraction of the special gauge kept on death. */
     public double specialRetention() {
-        return Math.min(0.90, 0.50 + 0.20 * count(GearAbility.SPECIAL_SAVER));
+        return Math.min(0.92, 0.50 + 0.42 * diminishedEffect(GearAbility.SPECIAL_SAVER));
     }
 
     public double specialGainMultiplier() {
-        double multiplier = 1.0 + 0.25 * count(GearAbility.SPECIAL_CHARGE);
+        double multiplier = 1.0 + 0.55 * diminishedEffect(GearAbility.SPECIAL_CHARGE);
         if (openingActive()) {
             multiplier *= 1.0 + 0.20 * count(GearAbility.OPENING_GAMBIT);
         }

@@ -51,6 +51,8 @@ public final class EconomyManager {
 
     private static final int[] SLOT_EXP_THRESHOLDS = {400, 800, 1400};
     private static final int[] UPGRADE_COSTS = {3000, 10000}; // ★0->★1, ★1->★2
+    public static final int SCRUB_COST = 2000;
+    public static final int OVERFLOW_CHUNK_EXP = 1400;
     /** Official Splatoon 3 Catalog progression: 9,500 pt per level, +7,500 pt First Win of the Day (JST 09:00 reset). */
     public static final int CATALOG_EXP_PER_LEVEL = 9500;
     public static final int CATALOG_DAILY_WIN_BONUS = 7500;
@@ -143,6 +145,7 @@ public final class EconomyManager {
         public String lastName;
         public long coins;
         public int weaponTickets;
+        public int seaSnails;
         public int catalogLevel = 1;
         public int catalogExp = 0;
         public String lastDailyWinDay = "";
@@ -152,6 +155,7 @@ public final class EconomyManager {
         public final Set<String> ownedWeapons = new LinkedHashSet<>();
         public final Map<String, OwnedGear> ownedGears = new LinkedHashMap<>();
         public final EnumMap<GearSlot, String> equippedGear = new EnumMap<>(GearSlot.class);
+        public final EnumMap<GearAbility, Integer> abilityChunks = new EnumMap<>(GearAbility.class);
 
         Wallet(UUID uuid, String lastName, long starterCoins, int starterTickets) {
             this.uuid = uuid;
@@ -584,6 +588,153 @@ public final class EconomyManager {
         save();
     }
 
+    // ------------------------------------------------------------------
+    // Spyke / Murch (スパイキー): Ability Chunks, Scrubbing & Reroll
+    // ------------------------------------------------------------------
+
+    public static boolean isSubRollable(GearAbility ability) {
+        if (ability == null) return false;
+        for (GearAbility a : SUB_ROLL_POOL) {
+            if (a == ability) return true;
+        }
+        return false;
+    }
+
+    public int chunkCount(Wallet w, GearAbility ability) {
+        return w == null || ability == null ? 0 : w.abilityChunks.getOrDefault(ability, 0);
+    }
+
+    public void addChunks(Wallet w, GearAbility ability, int delta) {
+        if (w == null || ability == null || delta == 0) return;
+        int next = Math.max(0, w.abilityChunks.getOrDefault(ability, 0) + delta);
+        if (next == 0) {
+            w.abilityChunks.remove(ability);
+        } else {
+            w.abilityChunks.put(ability, next);
+        }
+        save();
+    }
+
+    public void addSeaSnails(Wallet w, int delta) {
+        if (w == null || delta == 0) return;
+        w.seaSnails = Math.max(0, w.seaSnails + delta);
+        save();
+    }
+
+    /** Scrubs all sub-abilities off the equipped gear in {@code slot}, converting them into Ability Chunks. */
+    public boolean scrubEquippedGear(Player player, GearSlot slot) {
+        Wallet w = wallet(player);
+        String gearId = w.equippedGear.get(slot);
+        OwnedGear og = gearId == null ? null : w.ownedGears.get(gearId);
+        GearItem def = gearId == null ? null : GearItem.byId(gearId);
+        if (og == null || def == null) {
+            player.sendMessage(Text.error(slot.displayName() + " に装備中のギアが見つかりません。"));
+            return false;
+        }
+        if (og.subAbilities.isEmpty()) {
+            player.sendMessage(Text.error("「" + def.displayName() + "」にはクリーニングできる追加ギアパワーがありません。"));
+            return false;
+        }
+        if (w.coins < SCRUB_COST) {
+            player.sendMessage(Text.error("ゲソが不足しています（必要: " + SCRUB_COST + " / 所持: " + w.coins + "）。"));
+            return false;
+        }
+        w.coins -= SCRUB_COST;
+        List<GearAbility> removed = new ArrayList<>(og.subAbilities);
+        og.subAbilities.clear();
+        og.exp = 0;
+        StringBuilder gained = new StringBuilder();
+        for (GearAbility ab : removed) {
+            w.abilityChunks.merge(ab, 1, Integer::sum);
+            if (!gained.isEmpty()) gained.append(", ");
+            gained.append(ab.displayName()).append("x1");
+        }
+        save();
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_SPLASH, 0.8f, 1.45f);
+        player.sendMessage(Text.success("「" + def.displayName() + "」をクリーニングしました！ (-" + SCRUB_COST + " ゲソ)"));
+        player.sendMessage(Text.info("獲得したギアパワーのかけら: " + gained));
+        return true;
+    }
+
+    /** Attaches a chosen sub-ability using Ability Chunks (10 / 20 / 30 chunks depending on duplicates on gear). */
+    public boolean addChunkToEquippedGear(Player player, GearSlot slot, GearAbility target) {
+        if (!isSubRollable(target)) {
+            player.sendMessage(Text.error("「" + (target == null ? "?" : target.displayName())
+                    + "」は部位専用ギアパワーのため追加スロットには付与できません。"));
+            return false;
+        }
+        Wallet w = wallet(player);
+        String gearId = w.equippedGear.get(slot);
+        OwnedGear og = gearId == null ? null : w.ownedGears.get(gearId);
+        GearItem def = gearId == null ? null : GearItem.byId(gearId);
+        if (og == null || def == null) {
+            player.sendMessage(Text.error(slot.displayName() + " に装備中のギアが見つかりません。"));
+            return false;
+        }
+        int existingSame = 0;
+        for (GearAbility ab : og.subAbilities) {
+            if (ab == target) existingSame++;
+        }
+        int cost = (existingSame + 1) * 10; // 10 -> 20 -> 30 (Splatoon 3 authentic!)
+        int owned = chunkCount(w, target);
+        if (owned < cost) {
+            player.sendMessage(Text.error("「" + target.displayName() + "」のかけらが不足しています（必要: "
+                    + cost + "個 / 所持: " + owned + "個）。"));
+            return false;
+        }
+        w.abilityChunks.put(target, owned - cost);
+        if (w.abilityChunks.get(target) <= 0) {
+            w.abilityChunks.remove(target);
+        }
+        GearAbility replaced = null;
+        if (og.subAbilities.size() < og.maxSubSlots()) {
+            og.subAbilities.add(target);
+        } else {
+            replaced = og.subAbilities.set(og.subAbilities.size() - 1, target);
+            w.abilityChunks.merge(replaced, 1, Integer::sum);
+        }
+        save();
+        player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 0.7f, 1.5f);
+        player.sendMessage(Text.success("「" + def.displayName() + "」に「" + target.displayName()
+                + "」を付与しました！ (-" + cost + "個)"
+                + (replaced != null ? " ※上書きした「" + replaced.displayName() + "」のかけら+1回収" : "")));
+        return true;
+    }
+
+    /** Rerolls all sub-abilities on equipped gear using 1 Super Sea Snail, refunding old abilities as chunks. */
+    public boolean rerollEquippedGear(Player player, GearSlot slot) {
+        Wallet w = wallet(player);
+        String gearId = w.equippedGear.get(slot);
+        OwnedGear og = gearId == null ? null : w.ownedGears.get(gearId);
+        GearItem def = gearId == null ? null : GearItem.byId(gearId);
+        if (og == null || def == null) {
+            player.sendMessage(Text.error(slot.displayName() + " に装備中のギアが見つかりません。"));
+            return false;
+        }
+        if (w.seaSnails < 1) {
+            player.sendMessage(Text.error("スーパーサザエが不足しています（必要: 1個 / 所持: " + w.seaSnails + "個）。"));
+            return false;
+        }
+        w.seaSnails--;
+        for (GearAbility old : og.subAbilities) {
+            w.abilityChunks.merge(old, 1, Integer::sum);
+        }
+        og.subAbilities.clear();
+        og.exp = 0;
+        StringBuilder rolled = new StringBuilder();
+        for (int i = 0; i < og.maxSubSlots(); i++) {
+            GearAbility next = OwnedGear.rollSubAbility(def);
+            og.subAbilities.add(next);
+            if (!rolled.isEmpty()) rolled.append(" / ");
+            rolled.append(next.displayName());
+        }
+        save();
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.55f);
+        player.sendMessage(Text.success("スーパーサザエで「" + def.displayName() + "」を再抽選しました！"));
+        player.sendMessage(Text.info("新しい追加ギアパワー: " + rolled + "（元の能力はかけらとして回収）"));
+        return true;
+    }
+
     /** Gives gear EXP directly to all 3 equipped gear pieces (admin test/reward command). */
     public List<String> grantGearExp(Player player, int amount) {
         List<String> unlocked = new ArrayList<>();
@@ -671,11 +822,22 @@ public final class EconomyManager {
                     sec.getInt("weapon-tickets", settings.economyStarterTickets));
             w.catalogLevel = Math.max(1, sec.getInt("catalog-level", 1));
             w.catalogExp = Math.max(0, sec.getInt("catalog-exp", 0));
+            w.seaSnails = Math.max(0, sec.getInt("sea-snails", 0));
             w.lastDailyWinDay = sec.getString("last-daily-win-day", "");
             w.hubHud = sec.getBoolean("hub-hud", true);
             w.species = PlayerSpecies.byId(sec.getString("species", "squid"));
             w.speciesChosen = sec.getBoolean("species-chosen", false);
             w.ownedWeapons.addAll(sec.getStringList("owned-weapons"));
+            ConfigurationSection chunksSec = sec.getConfigurationSection("ability-chunks");
+            if (chunksSec != null) {
+                for (String abKey : chunksSec.getKeys(false)) {
+                    GearAbility ab = GearAbility.byName(abKey);
+                    int amt = chunksSec.getInt(abKey, 0);
+                    if (ab != null && amt > 0) {
+                        w.abilityChunks.put(ab, amt);
+                    }
+                }
+            }
             ConfigurationSection gearsSec = sec.getConfigurationSection("owned-gears");
             if (gearsSec != null) {
                 for (String gid : gearsSec.getKeys(false)) {
@@ -713,6 +875,7 @@ public final class EconomyManager {
             out.set(base + "name", w.lastName);
             out.set(base + "coins", w.coins);
             out.set(base + "weapon-tickets", w.weaponTickets);
+            out.set(base + "sea-snails", w.seaSnails);
             out.set(base + "catalog-level", w.catalogLevel);
             out.set(base + "catalog-exp", w.catalogExp);
             out.set(base + "last-daily-win-day", w.lastDailyWinDay);
@@ -720,6 +883,11 @@ public final class EconomyManager {
             out.set(base + "species", w.species == null ? "squid" : w.species.id());
             out.set(base + "species-chosen", w.speciesChosen);
             out.set(base + "owned-weapons", new ArrayList<>(w.ownedWeapons));
+            for (Map.Entry<GearAbility, Integer> ce : w.abilityChunks.entrySet()) {
+                if (ce.getValue() != null && ce.getValue() > 0) {
+                    out.set(base + "ability-chunks." + ce.getKey().name(), ce.getValue());
+                }
+            }
             for (OwnedGear og : w.ownedGears.values()) {
                 String gbase = base + "owned-gears." + og.gearId + ".";
                 out.set(gbase + "rarity", og.rarity);
