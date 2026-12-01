@@ -69,7 +69,7 @@ public final class Combat {
 
     /** Called on right-click (holdable 3D animation) or left-click (tap/Bedrock fallback). */
     public void onMainWeaponPress(Player player, PlayerSession session, boolean leftClick) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null || match.state() != Match.State.PLAYING || session == null
                 || !session.alive || session.superJumping || session.spawnLandingChoosing) {
             return;
@@ -125,7 +125,7 @@ public final class Combat {
 
     /** Dualies Dodge Roll (スライド) with crisp ink burst and 1.5s pinpoint turret accuracy. */
     public void performDualieRoll(Player player, PlayerSession session) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null || match.state() != Match.State.PLAYING || session == null
                 || !session.alive || session.superJumping || session.spawnLandingChoosing) {
             return;
@@ -166,7 +166,7 @@ public final class Combat {
 
     /** Called every match tick (50ms) to sync hold-to-fire, charge/release, rolling, brush run, and canopy shield. */
     public void tickWeapon(PlayerSession session) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(session.player);
         if (match == null || !session.alive || !session.player.isOnline()) {
             session.resetWeaponState();
             return;
@@ -419,7 +419,7 @@ public final class Combat {
     private void fireChargerBeam(Player player, PlayerSession session, WeaponType weapon,
                                  double chargeRatio, boolean piercing) {
         Settings settings = plugin.settings();
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -484,7 +484,7 @@ public final class Combat {
 
     /** Stringer: grounded = horizontal fan, jumping = vertical spread; charged shots stick & pop 0.6s later! */
     private void fireStringerVolley(Player player, PlayerSession session, WeaponType weapon, double chargeRatio) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -536,7 +536,7 @@ public final class Combat {
                     // Charged Stringer bolts stick & detonate after 0.6s (12 ticks)
                     world.spawnParticle(Particle.END_ROD, stickLoc, 3, 0.1, 0.1, 0.1, 0.01);
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                        if (plugin.games().active() != match || match.state() != Match.State.PLAYING) {
+                        if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING) {
                             return;
                         }
                         paintAt(stickLoc.getBlock(), session, 1.35);
@@ -557,7 +557,7 @@ public final class Combat {
 
     /** Splatana: Tap = fast Horizontal Slash; Hold >= 60% = long Charged Vertical Slash + forward lunge! */
     private void fireSplatanaSlash(Player player, PlayerSession session, WeaponType weapon, boolean chargedVertical) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -603,7 +603,7 @@ public final class Combat {
 
     private void fireRollerOrBrushFlick(Player player, PlayerSession session, WeaponType weapon) {
         Settings settings = plugin.settings();
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -783,7 +783,7 @@ public final class Combat {
 
         int[] step = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++step[0] > 32) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++step[0] > 32) {
                 task.cancel();
                 return;
             }
@@ -879,7 +879,7 @@ public final class Combat {
                 Location impact = target.getLocation().add(0, 1.0, 0);
                 world.spawnParticle(Particle.BLOCK, impact, 10, 0.35, 0.45, 0.35, 0, session.team.inkBlock());
                 world.playSound(impact, Sound.ENTITY_SLIME_SQUISH, 0.65f, 1.4f);
-                plugin.games().active().damage(targetSession, damage, player);
+                Match dmgMatch = plugin.games().matchOf(player); if (dmgMatch != null) dmgMatch.damage(targetSession, damage, player);
                 Vector knockback = direction.clone().multiply(0.15);
                 knockback.setY(Math.max(knockback.getY(), 0.08));
                 target.setVelocity(target.getVelocity().add(knockback));
@@ -910,7 +910,7 @@ public final class Combat {
 
     /** Blaster: straight glowing orb that detonates IN MID-AIR at its exact range, or deals direct-hit bonus! */
     private void launchBlasterOrb(Player player, PlayerSession session, WeaponType weapon) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -930,7 +930,7 @@ public final class Combat {
         int[] tick = {0};
 
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING) {
                 task.cancel();
                 return;
             }
@@ -996,7 +996,7 @@ public final class Combat {
 
     /** Slosher: gravity-arcing ink wave over cover (Tri-Slosher 3-way fan, Dread Wringer double slosh). */
     private void launchSlosherWave(Player player, PlayerSession session, WeaponType weapon) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -1008,7 +1008,7 @@ public final class Combat {
         for (int w = 0; w < waves; w++) {
             long delay = w * 4L;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (plugin.games().active() != match || !session.alive || !player.isOnline()) return;
+                if (!plugin.games().isActiveMatch(match) || !session.alive || !player.isOnline()) return;
                 Location eye = player.getEyeLocation();
                 Vector baseDir = eye.getDirection().clone().normalize();
                 World world = eye.getWorld();
@@ -1033,7 +1033,7 @@ public final class Combat {
         int[] bounces = {0};
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 28) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 28) {
                 task.cancel();
                 return;
             }
@@ -1072,7 +1072,7 @@ public final class Combat {
         Vector vel = velocity.clone();
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > maxTicks) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > maxTicks) {
                 task.cancel();
                 return;
             }
@@ -1111,7 +1111,7 @@ public final class Combat {
 
     /** Called on Right-Click when holding a chargeable Sub Weapon (Curling Bomb / Fizzy Bomb). */
     public void onSubWeaponPress(Player player, PlayerSession session, boolean leftClick) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null || match.state() != Match.State.PLAYING || session == null
                 || !session.alive || session.superJumping || session.spawnLandingChoosing) {
             return;
@@ -1227,7 +1227,7 @@ public final class Combat {
     }
 
     private void throwBombCharged(Player player, PlayerSession session, double curlingRatio, int fizzyStage) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null || match.state() != Match.State.PLAYING || session == null
                 || !session.alive || session.superJumping || session.spawnLandingChoosing) {
             return;
@@ -1323,10 +1323,10 @@ public final class Combat {
             sub = SubWeapon.SPLAT_BOMB;
         }
         Integer fStage = fizzyStages.remove(projectile.getUniqueId());
-        Match match = plugin.games().active();
         Location center = impactCenter(event, projectile);
         Vector vel = projectile.getVelocity().clone();
         Player shooter = projectile.getShooter() instanceof Player player ? player : null;
+        Match match = shooter != null ? plugin.games().matchOf(shooter) : plugin.games().matchAt(center);
         projectile.remove();
 
         if (match == null || match.state() != Match.State.PLAYING) {
@@ -1364,7 +1364,7 @@ public final class Combat {
         ArmorStand visual = spawnSubVisualStand(anchor, sub, team);
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
@@ -1376,7 +1376,7 @@ public final class Combat {
                 if (!next.clone().add(0, 0.2, 0).getBlock().getType().isSolid()) {
                     anchor.add(rollVel);
                     if (!anchor.clone().add(0, -0.35, 0).getBlock().getType().isSolid()
-                            && anchor.getY() > plugin.arena().floorY()) {
+                            && anchor.getY() > match.arena().floorY()) {
                         anchor.add(0, -0.35, 0);
                     }
                     if (visual != null && !visual.isDead()) {
@@ -1411,7 +1411,7 @@ public final class Combat {
      * Charged (ratio=1): slides SHORT (~7m) with HUGE end blast (r=2.95) & higher damage!
      */
     private void launchCurlingBomb(Player player, PlayerSession session, SubWeapon sub, double chargeRatio) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) return;
         double ratio = Math.max(0.0, Math.min(1.0, chargeRatio));
         int slideTicks = (int) Math.round(34 - ratio * 21); // 34 ticks (~18m) uncharged -> 13 ticks (~7m) charged
@@ -1427,7 +1427,7 @@ public final class Combat {
 
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
@@ -1445,7 +1445,7 @@ public final class Combat {
                     world.playSound(pos, Sound.BLOCK_SLIME_BLOCK_HIT, 0.7f, 1.5f);
                 }
                 pos.add(dir);
-                if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > plugin.arena().floorY()) {
+                if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > match.arena().floorY()) {
                     pos.add(0, -0.35, 0);
                 }
                 if (visual != null && !visual.isDead()) {
@@ -1482,7 +1482,7 @@ public final class Combat {
         int[] ticks = {0};
         int[] armCountdown = {-1};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
@@ -1518,7 +1518,7 @@ public final class Combat {
                 } else if (!next.clone().add(0, 1.2, 0).getBlock().getType().isSolid()) {
                     pos.add(step).add(0, 1.0, 0);
                 }
-                if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > plugin.arena().floorY()) {
+                if (!pos.clone().add(0, -0.35, 0).getBlock().getType().isSolid() && pos.getY() > match.arena().floorY()) {
                     pos.add(0, -0.4, 0);
                 }
                 if (visual != null && !visual.isDead()) {
@@ -1552,14 +1552,14 @@ public final class Combat {
         List<Location> mines = activeMines.computeIfAbsent(session.uuid, k -> new ArrayList<>());
         if (mines.size() >= 2) {
             Location oldest = mines.removeFirst();
-            Match m = plugin.games().active();
+            Match m = plugin.games().matchOf(player);
             if (m != null) explodeSubRadius(m, oldest, session.team, session, sub, 2.05, 1.0);
         }
         mines.add(anchor);
 
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            Match match = plugin.games().active();
+            Match match = plugin.games().matchOf(player);
             if (match == null || match.state() != Match.State.PLAYING || !mines.contains(anchor) || ++ticks[0] > 200) {
                 mines.remove(anchor);
                 task.cancel();
@@ -1586,7 +1586,7 @@ public final class Combat {
                     task.cancel();
                     world.playSound(anchor, Sound.BLOCK_NOTE_BLOCK_BELL, 0.9f, 1.9f);
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                        if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
+                        if (plugin.games().isActiveMatch(match) && match.state() == Match.State.PLAYING) {
                             explodeSubRadius(match, anchor, session.team, session, sub, 2.05, 1.0);
                             match.glow(enemy, 160);
                         }
@@ -1618,7 +1618,7 @@ public final class Combat {
             if (ticks[0] == 0 && shooter != null) {
                 activeSprinklers.put(shooter.uuid, new ActiveSprinkler(t.getTaskId(), visual));
             }
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 140) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 140) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 t.cancel();
                 return;
@@ -1672,7 +1672,7 @@ public final class Combat {
 
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 32) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 32) {
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
@@ -1709,7 +1709,7 @@ public final class Combat {
         world.playSound(center, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.75f);
         int[] step = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || ++step[0] > 8) {
+            if (!plugin.games().isActiveMatch(match) || ++step[0] > 8) {
                 task.cancel();
                 return;
             }
@@ -1737,7 +1737,7 @@ public final class Combat {
         world.playSound(center, Sound.ENTITY_SPLASH_POTION_BREAK, 1.0f, 0.65f);
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 25) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 25) {
                 task.cancel();
                 return;
             }
@@ -1755,7 +1755,7 @@ public final class Combat {
 
     /** 14th: Squid Beakon (0pt / 3 Beakons ≈ 1pt — tiny single center dot, max 3, jumpable from Tactical Map). */
     private void placeSquidBeakon(Player player, PlayerSession session, SubWeapon sub) {
-        Match activeMatch = plugin.games().active();
+        Match activeMatch = plugin.games().matchOf(player);
         if (activeMatch == null) return;
         Location anchor = player.getLocation().clone();
         World world = anchor.getWorld();
@@ -1768,10 +1768,10 @@ public final class Combat {
 
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            Match match = plugin.games().active();
-            if (match != activeMatch || match.state() != Match.State.PLAYING
+            Match match = activeMatch;
+            if (!plugin.games().isActiveMatch(activeMatch) || match.state() != Match.State.PLAYING
                     || !match.hasBeakon(beakon.id()) || ++ticks[0] > 90) {
-                if (match == activeMatch) match.removeBeakon(beakon.id());
+                if (plugin.games().isActiveMatch(activeMatch)) activeMatch.removeBeakon(beakon.id());
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
                 return;
@@ -1808,7 +1808,7 @@ public final class Combat {
             Location hop = center.clone().add(horiz.clone().multiply(i * 2.15));
             long delay = i * 8L;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
+                if (plugin.games().isActiveMatch(match) && match.state() == Match.State.PLAYING) {
                     explodeSubRadius(match, hop, team, shooter, sub, hopRadii[hopIdx], hopIdx == 0 ? 1.0 : 0.85);
                 }
             }, delay);
@@ -1820,7 +1820,7 @@ public final class Combat {
      * Mid-air enemy lock-on -> transforms, hovers, dives & bursts + 8 scattering droplets = ~38pt!).
      */
     private void launchTorpedo(Player player, PlayerSession session, SubWeapon sub) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) return;
         activeTorpedoes.put(session.uuid, Boolean.TRUE);
         Location pos = player.getEyeLocation().clone();
@@ -1834,7 +1834,7 @@ public final class Combat {
         int[] lockHoverTicks = {0};
 
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 65) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 65) {
                 activeTorpedoes.remove(session.uuid);
                 if (visual != null && !visual.isDead()) visual.remove();
                 task.cancel();
@@ -1899,7 +1899,7 @@ public final class Combat {
             Location splash = center.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
             long delay = (i % 2 == 0) ? 5L : 8L;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (plugin.games().active() == match && match.state() == Match.State.PLAYING) {
+                if (plugin.games().isActiveMatch(match) && match.state() == Match.State.PLAYING) {
                     paintAtOrTeam(splash.getBlock(), shooter, team, 1.15);
                     splash.getWorld().spawnParticle(Particle.DUST, splash.clone().add(0, 0.3, 0),
                             8, 0.3, 0.18, 0.3, 0, new Particle.DustOptions(team.inkColor(), 1.05f));
@@ -1910,7 +1910,7 @@ public final class Combat {
 
     /** 10th: Angle Shooter (5pt — tight r=1.10 splash at hit/bounce points + wall ricochets + 4.5s marking tripwire). */
     private void fireAngleShooter(Player player, PlayerSession session, SubWeapon sub) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) return;
         Location origin = player.getEyeLocation().clone();
         Vector dir = origin.getDirection().clone().normalize();
@@ -1944,7 +1944,7 @@ public final class Combat {
         double dmg = plugin.settings().bombDamage * sub.damageMultiplier() * session.bombPowerMultiplier();
         int[] ticks = {0};
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (plugin.games().active() != match || match.state() != Match.State.PLAYING || ++ticks[0] > 22) {
+            if (!plugin.games().isActiveMatch(match) || match.state() != Match.State.PLAYING || ++ticks[0] > 22) {
                 task.cancel();
                 return;
             }
@@ -2042,13 +2042,13 @@ public final class Combat {
     }
 
     private PlayerSession targetSession(PlayerSession source, Player target) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(source.uuid);
         if (match == null || !match.contains(target.getUniqueId())) return null;
         return match.session(target);
     }
 
     private Player nearestEnemyFrom(Location origin, GameTeam ownTeam, double range) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchAt(origin);
         if (match == null) return null;
         Player best = null;
         double bestDistSq = range * range;
@@ -2099,7 +2099,8 @@ public final class Combat {
 
     private int paintAt(Block block, PlayerSession session, double radius) {
         if (block == null || session == null) return 0;
-        int changed = plugin.arena().paintAtOrBelow(block, session.team, radius);
+        Match pm = plugin.games().matchOf(session.uuid);
+        int changed = (pm != null ? pm.arena() : plugin.arena()).paintAtOrBelow(block, session.team, radius);
         if (changed > 0) {
             session.paintedBlocks += changed;
             session.addSpecial(changed * 0.55);
@@ -2109,7 +2110,7 @@ public final class Combat {
 
     private int paintAt(Block block, GameTeam team, double radius) {
         if (block == null) return 0;
-        return plugin.arena().paintAtOrBelow(block, team, radius);
+        return plugin.games().arenaAt(block.getLocation()).paintAtOrBelow(block, team, radius);
     }
 
     private void drawTrail(World world, Location from, Vector to, GameTeam team, boolean thick) {

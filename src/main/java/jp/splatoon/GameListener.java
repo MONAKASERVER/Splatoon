@@ -49,7 +49,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         PlayerSession session = match == null ? null : match.session(player);
 
         if (session != null) {
@@ -335,7 +335,7 @@ public final class GameListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         PlayerSession session = match == null ? null : match.session(player);
         if (session == null) {
             ItemStack main = player.getInventory().getItemInMainHand();
@@ -395,7 +395,7 @@ public final class GameListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(event.getPlayer());
         if (match == null) {
             return;
         }
@@ -410,7 +410,7 @@ public final class GameListener implements Listener {
         if (to == null || to.getWorld() == null) {
             return;
         }
-        if (plugin.arena().world() != null && !to.getWorld().equals(plugin.arena().world())) {
+        if (match.arena().world() != null && !to.getWorld().equals(match.arena().world())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(Text.error("試合中はテレポートできません。"));
         }
@@ -418,7 +418,7 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(event.getPlayer());
         if (match != null && match.isFrozen(event.getPlayer().getUniqueId())) {
             Location from = event.getFrom();
             Location to = event.getTo();
@@ -445,7 +445,7 @@ public final class GameListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -470,7 +470,7 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getPlayer();
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match == null) {
             return;
         }
@@ -549,7 +549,7 @@ public final class GameListener implements Listener {
 
         Location spawn = session.spawnLocation() != null
                 ? session.spawnLocation()
-                : plugin.arena().spawn(session.team);
+                : match.arena().spawn(session.team);
         if (spawn != null) {
             player.setRespawnLocation(spawn, true);
         }
@@ -557,7 +557,7 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(event.getPlayer());
         if (match == null) {
             return;
         }
@@ -567,13 +567,12 @@ public final class GameListener implements Listener {
         }
         Location spawn = session.spawnLocation() != null
                 ? session.spawnLocation()
-                : plugin.arena().spawn(session.team);
+                : match.arena().spawn(session.team);
         if (spawn != null) {
             event.setRespawnLocation(spawn);
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
-            Match current = plugin.games().active();
-            if (current == match && match.session(event.getPlayer()) == session) {
+            if (plugin.games().isActiveMatch(match) && match.session(event.getPlayer()) == session) {
                 match.onRespawn(session);
             }
         });
@@ -601,8 +600,8 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onToggleSneak(PlayerToggleSneakEvent event) {
-        Match match = plugin.games().active();
-        if (match != null && match.contains(event.getPlayer().getUniqueId())) {
+        Match match = plugin.games().matchOf(event.getPlayer());
+        if (match != null) {
             match.onToggleSneak(event.getPlayer(), event.isSneaking());
             return;
         }
@@ -619,7 +618,7 @@ public final class GameListener implements Listener {
         Player player = event.getPlayer();
         plugin.friends().updateName(player);
         plugin.plaza().normalizeOnJoin(player);
-        if (plugin.arena().isBuilt() && plugin.arena().contains(player.getLocation())
+        if (plugin.games().isAnyActiveArena(player.getLocation())
                 && !plugin.games().isPlaying(player)) {
             Location destination = plugin.settings().lobby();
             if (destination == null) {
@@ -673,8 +672,8 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
         Player player = event.getPlayer();
-        Match match = plugin.games().active();
-        if (match != null && match.contains(player.getUniqueId())) {
+        Match match = plugin.games().matchOf(player);
+        if (match != null) {
             event.setCancelled(true);
             PlayerSession session = match.session(player);
             if (session != null && match.state() == Match.State.PLAYING
@@ -805,9 +804,9 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
-        Match match = plugin.games().active();
         Player player = event.getPlayer();
-        if (match == null || !match.contains(player.getUniqueId())) {
+        Match match = plugin.games().matchOf(player);
+        if (match == null) {
             if (player.getGameMode() != org.bukkit.GameMode.CREATIVE
                     && (plugin.isHubLockedItem(event.getMainHandItem())
                             || plugin.isHubLockedItem(event.getOffHandItem()))) {
@@ -843,8 +842,8 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onToggleFlight(PlayerToggleFlightEvent event) {
-        Match match = plugin.games().active();
-        if (match != null && match.contains(event.getPlayer().getUniqueId())) {
+        Match match = plugin.games().matchOf(event.getPlayer());
+        if (match != null) {
             event.setCancelled(true);
             PlayerSession session = match.session(event.getPlayer());
             if (session != null && session.spawnLandingChoosing) {
@@ -874,20 +873,19 @@ public final class GameListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (isInMatch(event.getPlayer()) || plugin.arena().contains(event.getBlock().getLocation())) {
+        if (isInMatch(event.getPlayer()) || plugin.games().isAnyActiveArena(event.getBlock().getLocation())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler
     public void onPlace(BlockPlaceEvent event) {
-        if (isInMatch(event.getPlayer()) || plugin.arena().contains(event.getBlock().getLocation())) {
+        if (isInMatch(event.getPlayer()) || plugin.games().isAnyActiveArena(event.getBlock().getLocation())) {
             event.setCancelled(true);
         }
     }
 
     private boolean isInMatch(Player player) {
-        Match match = plugin.games().active();
-        return match != null && match.contains(player.getUniqueId());
+        return plugin.games().isPlaying(player);
     }
 }

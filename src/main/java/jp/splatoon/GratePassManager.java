@@ -230,7 +230,7 @@ public final class GratePassManager {
         if (player == null || !player.isOnline() || player.isDead() || !player.isSneaking()) {
             return false;
         }
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         if (match != null) {
             PlayerSession session = match.session(player);
             if (session != null) {
@@ -472,9 +472,9 @@ public final class GratePassManager {
     }
 
     private boolean isDestinationAllowed(Player player, Location dest) {
-        Match match = plugin.games().active();
-        if (match != null && match.contains(player.getUniqueId())) {
-            return plugin.arena().contains(dest);
+        Match match = plugin.games().matchOf(player);
+        if (match != null) {
+            return match.arena().contains(dest);
         }
         return true;
     }

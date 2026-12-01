@@ -302,8 +302,12 @@ public final class PrivateMatchManager {
             host.sendMessage(Text.error("試合開始は部屋ホスト（" + room.hostName + "）のみ実行できます。"));
             return false;
         }
-        if (plugin.games().active() != null) {
-            host.sendMessage(Text.error("現在別の試合が進行中です。終了後に開始してください。"));
+        if (room.stageName != null && !room.stageName.isBlank() && plugin.games().isStageInUse(room.stageName)) {
+            host.sendMessage(Text.error("ステージ '" + room.stageName + "' は現在別の試合で使用中です。別のステージを選択してください。"));
+            return false;
+        }
+        if (!plugin.games().hasAvailableStage()) {
+            host.sendMessage(Text.error("現在すべてのステージで試合が進行中です。空きができ次第開始できます。"));
             return false;
         }
         // Build balanced participants map (honour explicit Alpha/Bravo picks, auto-fill nulls)

@@ -750,7 +750,7 @@ public final class SplatoonUiManager {
         }
         lastJumpMenuOpenedAt.put(player.getUniqueId(), now);
 
-        Match match = plugin.games().active();
+        Match match = plugin.games().matchOf(player);
         PlayerSession session = match == null ? null : match.session(player);
         if (match == null || session == null) {
             player.sendMessage(Text.error("試合中のみスーパージャンプできます。"));
@@ -779,8 +779,8 @@ public final class SplatoonUiManager {
 
     public CrossPlatformUi.MenuScreen buildSuperJumpScreen(Player player, Match match, PlayerSession session) {
         org.bukkit.Location myLoc = player.getLocation();
-        double orange = plugin.arena().percent(GameTeam.ORANGE);
-        double blue = plugin.arena().percent(GameTeam.BLUE);
+        double orange = match.arena().percent(GameTeam.ORANGE);
+        double blue = match.arena().percent(GameTeam.BLUE);
 
         List<String> lines = new ArrayList<>();
         lines.add("戦況: " + GameTeam.ORANGE.displayName() + " " + Text.percent(orange)
@@ -814,7 +814,7 @@ public final class SplatoonUiManager {
                     ally.weapon.displayName() + " / HP " + hpPct + "%",
                     CrossPlatformUi.bedrockWeaponIcon(ally.weapon.modelId()),
                     p -> {
-                        Match m = plugin.games().active();
+                        Match m = plugin.games().matchOf(p);
                         if (m != null) {
                             m.startSuperJumpToPlayer(m.session(p), allyId);
                         }
@@ -830,7 +830,7 @@ public final class SplatoonUiManager {
                     "ジャンプ後にビーコンは消費されます",
                     CrossPlatformUi.bedrockWeaponIcon(SubWeapon.SQUID_BEAKON.modelId()),
                     p -> {
-                        Match m = plugin.games().active();
+                        Match m = plugin.games().matchOf(p);
                         if (m != null) {
                             m.startSuperJumpToBeakon(m.session(p), beakonId);
                         }
@@ -839,7 +839,7 @@ public final class SplatoonUiManager {
 
         org.bukkit.Location spawn = session.spawnLocation() != null
                 ? session.spawnLocation()
-                : plugin.arena().spawn(session.team);
+                : match.arena().spawn(session.team);
         int spawnDist = spawn == null ? 0 : (int) Math.round(myLoc.distance(spawn));
         buttons.add(new CrossPlatformUi.MenuButton(
                 "自陣リスポーンへ帰還 (" + spawnDist + "m)",
@@ -847,7 +847,7 @@ public final class SplatoonUiManager {
                 "安全に自陣へ緊急スーパージャンプします",
                 null,
                 p -> {
-                    Match m = plugin.games().active();
+                    Match m = plugin.games().matchOf(p);
                     if (m != null) {
                         m.startSuperJumpToSpawn(m.session(p));
                     }

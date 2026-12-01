@@ -82,9 +82,7 @@ public final class ReconManager {
                     : "ステージ '" + stageNameArg + "' は見つかりません。"));
             return false;
         }
-        Match active = plugin.games().active();
-        if (active != null && plugin.arena().stage() != null
-                && plugin.arena().stage().name().equalsIgnoreCase(stage.name())) {
+        if (plugin.games().isStageInUse(stage.name())) {
             player.sendMessage(Text.error("そのステージでは現在試合が進行中です。終了後にお試しください。"));
             return false;
         }

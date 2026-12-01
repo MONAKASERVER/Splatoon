@@ -22,7 +22,9 @@ public final class GameManager {
     private final LinkedHashMap<UUID, GameTeam> queue = new LinkedHashMap<>();
     private PrivateMatchManager.MatchMode queueMode = PrivateMatchManager.MatchMode.REGULAR;
     private RuleType queueRule = RuleType.TURF_WAR;
-    private Match active;
+    private final List<Match> activeMatches = new ArrayList<>();
+    private final Map<String, Match> stageInUse = new LinkedHashMap<>();
+    private static final String BUILTIN_KEY = "__builtin__";
 
     public RuleType queueRule() {
         return queueRule;
@@ -45,8 +47,114 @@ public final class GameManager {
         trimQueue();
     }
 
+    /** Returns the first active match, or null when no matches are running. */
     public Match active() {
-        return active;
+        return activeMatches.isEmpty() ? null : activeMatches.get(0);
+    }
+
+    public List<Match> activeMatches() {
+        return java.util.Collections.unmodifiableList(activeMatches);
+    }
+
+    public int activeMatchCount() {
+        return activeMatches.size();
+    }
+
+    public boolean hasActiveMatches() {
+        return !activeMatches.isEmpty();
+    }
+
+    public boolean isActiveMatch(Match match) {
+        return match != null && activeMatches.contains(match);
+    }
+
+    /** Returns the specific Match that {@code player} is currently participating in, or null. */
+    public Match matchOf(Player player) {
+        return player == null ? null : matchOf(player.getUniqueId());
+    }
+
+    public Match matchOf(UUID uuid) {
+        if (uuid == null) return null;
+        for (Match m : activeMatches) {
+            if (m.contains(uuid)) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /** Returns the active Match whose Arena contains {@code loc}, or the first active match as fallback. */
+    public Match matchAt(org.bukkit.Location loc) {
+        if (loc != null) {
+            for (Match m : activeMatches) {
+                if (m.arena().contains(loc)) {
+                    return m;
+                }
+            }
+        }
+        return active();
+    }
+
+    /** Returns the Arena containing {@code loc} among active matches, falling back to the default Arena. */
+    public Arena arenaAt(org.bukkit.Location loc) {
+        if (loc != null) {
+            for (Match m : activeMatches) {
+                if (m.arena().contains(loc)) {
+                    return m.arena();
+                }
+            }
+        }
+        return arena;
+    }
+
+    /** True if {@code loc} lies inside any active match arena or the default built arena. */
+    public boolean isAnyActiveArena(org.bukkit.Location loc) {
+        if (loc == null) return false;
+        for (Match m : activeMatches) {
+            if (m.arena().contains(loc)) {
+                return true;
+            }
+        }
+        return arena.isBuilt() && arena.contains(loc);
+    }
+
+    public boolean isStageInUse(String stageName) {
+        if (stageName == null || stageName.isBlank()) {
+            return stageInUse.containsKey(BUILTIN_KEY);
+        }
+        return stageInUse.containsKey(stageName.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    public boolean hasAvailableStage() {
+        if (plugin.stages().stages().isEmpty()) {
+            return !stageInUse.containsKey(BUILTIN_KEY);
+        }
+        return pickAvailableStage(null) != null;
+    }
+
+    /** Picks a free registered Stage not currently used by any running match, or null if all are busy. */
+    public Stage pickAvailableStage(String preferredStageName) {
+        Map<String, Stage> all = plugin.stages().stages();
+        if (all.isEmpty()) {
+            return null;
+        }
+        if (preferredStageName != null && !preferredStageName.isBlank()) {
+            Stage pref = plugin.stages().get(preferredStageName);
+            if (pref != null && !isStageInUse(pref.name())) {
+                return pref;
+            }
+            return null;
+        }
+        Stage selected = plugin.stages().selected();
+        if (selected != null && !isStageInUse(selected.name())) {
+            return selected;
+        }
+        for (Stage st : all.values()) {
+            if (!isStageInUse(st.name())) {
+                return st;
+            }
+        }
+        return null;
     }
 
     public int queueSize() {
@@ -66,12 +174,13 @@ public final class GameManager {
     }
 
     public boolean isPlaying(Player player) {
-        return active != null && active.contains(player.getUniqueId());
+        return matchOf(player) != null;
     }
 
     public GameTeam teamOf(Player player) {
-        if (active != null) {
-            PlayerSession session = active.session(player);
+        Match m = matchOf(player);
+        if (m != null) {
+            PlayerSession session = m.session(player);
             if (session != null) {
                 return session.team;
             }
@@ -80,22 +189,35 @@ public final class GameManager {
     }
 
     public void tick() {
-        if (active != null) {
-            active.tick();
-            if (active.isFinished()) {
-                active.cleanup();
-                active = null;
-                queueCountdownSeconds = -1;
-                queueTicker = 0;
-                // Reset the stage to its saved baseline and rotate to the next map.
-                arena.onMatchFinished();
+        if (!activeMatches.isEmpty()) {
+            List<Match> finished = null;
+            for (Match m : new ArrayList<>(activeMatches)) {
+                m.tick();
+                if (m.isFinished()) {
+                    if (finished == null) finished = new ArrayList<>();
+                    finished.add(m);
+                }
             }
-            return;
+            if (finished != null) {
+                for (Match m : finished) {
+                    m.cleanup();
+                    activeMatches.remove(m);
+                    stageInUse.values().removeIf(val -> val == m);
+                    Arena mArena = m.arena();
+                    if (mArena == arena && activeMatches.isEmpty()) {
+                        arena.onMatchFinished();
+                    } else {
+                        mArena.finishMatchOnThisArena();
+                    }
+                }
+            }
         }
 
-        if (queue.isEmpty()) {
-            queueCountdownSeconds = -1;
-            queueTicker = 0;
+        if (queue.isEmpty() || !hasAvailableStage()) {
+            if (queue.isEmpty()) {
+                queueCountdownSeconds = -1;
+                queueTicker = 0;
+            }
             return;
         }
 
@@ -148,8 +270,12 @@ public final class GameManager {
             player.sendMessage(Text.error("ミニゲームに参加する権限がありません。"));
             return;
         }
-        if (active != null) {
-            player.sendMessage(Text.error("試合中です。終了後にもう一度参加してください。"));
+        if (isPlaying(player)) {
+            player.sendMessage(Text.error("すでに試合に参加中です。"));
+            return;
+        }
+        if (!hasAvailableStage()) {
+            player.sendMessage(Text.error("現在すべてのステージで試合が進行中です。空きができ次第参加できます。"));
             return;
         }
         if (queue.containsKey(player.getUniqueId())) {
@@ -158,10 +284,6 @@ public final class GameManager {
         }
         if (queue.size() >= settings.maxPlayers) {
             player.sendMessage(Text.error("満員です。少し待ってから参加してください。"));
-            return;
-        }
-        if (!arena.ensureBuilt()) {
-            player.sendMessage(Text.error("アリーナの準備に失敗しました。管理者に連絡してください。"));
             return;
         }
         if (queue.isEmpty() && mode != null && mode != PrivateMatchManager.MatchMode.PRIVATE) {
@@ -186,8 +308,9 @@ public final class GameManager {
     }
 
     public void leave(Player player) {
-        if (active != null && active.contains(player.getUniqueId())) {
-            active.removePlayer(player, false);
+        Match m = matchOf(player);
+        if (m != null) {
+            m.removePlayer(player, false);
             player.sendMessage(Text.info("試合から退出しました。"));
             return;
         }
@@ -207,13 +330,13 @@ public final class GameManager {
     }
 
     public void startFromQueue(CommandSender sender) {
-        if (active != null) {
+        if (!hasAvailableStage()) {
             if (sender != null) {
-                sender.sendMessage(Text.error("すでに試合が進行中です。 /splatoon stop で終了できます。"));
+                sender.sendMessage(Text.error("現在すべてのステージで試合が進行中です。別ステージを登録するか試合終了をお待ちください。"));
             }
             return;
         }
-        if (queue.isEmpty() && sender instanceof Player player) {
+        if (queue.isEmpty() && sender instanceof Player player && !isPlaying(player)) {
             queue.put(player.getUniqueId(), GameTeam.ORANGE);
         }
         if (queue.isEmpty()) {
@@ -222,11 +345,37 @@ public final class GameManager {
             }
             return;
         }
-        if (!arena.ensureBuilt()) {
-            if (sender != null) {
-                sender.sendMessage(Text.error("アリーナの建築に失敗しました。コンソールを確認してください。"));
+
+        Arena matchArena;
+        String stageKey;
+        if (plugin.stages().stages().isEmpty()) {
+            if (!arena.ensureBuilt()) {
+                if (sender != null) {
+                    sender.sendMessage(Text.error("アリーナの建築に失敗しました。コンソールを確認してください。"));
+                }
+                return;
             }
-            return;
+            matchArena = arena;
+            stageKey = BUILTIN_KEY;
+        } else {
+            Stage chosen = pickAvailableStage(null);
+            if (chosen == null) {
+                if (sender != null) {
+                    sender.sendMessage(Text.error("空いているステージがありません。"));
+                }
+                return;
+            }
+            matchArena = new Arena(plugin, settings, plugin.stages());
+            if (!matchArena.loadSpecificStage(chosen)) {
+                if (sender != null) {
+                    sender.sendMessage(Text.error("ステージ '" + chosen.name() + "' の準備に失敗しました。"));
+                }
+                return;
+            }
+            stageKey = chosen.name().toLowerCase(java.util.Locale.ROOT);
+            if (settings.stageRotate && plugin.stages().stages().size() > 1) {
+                plugin.stages().rotateToNext();
+            }
         }
 
         trimQueue();
@@ -244,21 +393,23 @@ public final class GameManager {
         queueCountdownSeconds = -1;
         queueTicker = 0;
 
-        Match match = new Match(plugin, arena, settings, participants, mode, null, rule);
+        Match match = new Match(plugin, matchArena, settings, participants, mode, null, rule);
         if (match.sessions().isEmpty()) {
             if (sender != null) {
                 sender.sendMessage(Text.error("オンラインの参加者がいません。"));
             }
             return;
         }
-        active = match;
+        activeMatches.add(match);
+        stageInUse.put(stageKey, match);
         match.start();
         if (sender != null) {
-            sender.sendMessage(Text.success("試合を開始しました。"));
+            String stLabel = matchArena.stage() != null ? "（ステージ: " + matchArena.stage().name() + "）" : "";
+            sender.sendMessage(Text.success("試合を開始しました" + stLabel + "。"));
         }
     }
 
-    /** Launches an explicit Private Match with custom stage, teams, and ink palette. */
+    /** Launches an explicit Private Match with custom stage, teams, and ink palette (runs concurrently on free stages!). */
     public boolean startPrivateMatch(Player host, Map<UUID, GameTeam> participants,
                                      String stageName, String paletteSpec) {
         return startPrivateMatch(host, participants, stageName, paletteSpec, RuleType.TURF_WAR);
@@ -266,52 +417,87 @@ public final class GameManager {
 
     public boolean startPrivateMatch(Player host, Map<UUID, GameTeam> participants,
                                      String stageName, String paletteSpec, RuleType rule) {
-        if (active != null) {
-            host.sendMessage(Text.error("現在別の試合が進行中です。終了後に開始してください。"));
-            return false;
-        }
-        if (stageName != null && !stageName.isBlank() && plugin.stages().has(stageName)) {
-            if (!stageName.equalsIgnoreCase(plugin.stages().selectedName())) {
-                plugin.stages().select(stageName);
-                arena.rebuild();
+        for (UUID pid : participants.keySet()) {
+            if (matchOf(pid) != null) {
+                host.sendMessage(Text.error("すでに別の試合に参加中のプレイヤーが含まれています。"));
+                return false;
             }
         }
-        if (!arena.ensureBuilt()) {
-            host.sendMessage(Text.error("ステージの準備に失敗しました。管理者に確認してください。"));
-            return false;
+        Arena matchArena;
+        String stageKey;
+        if (plugin.stages().stages().isEmpty()) {
+            if (stageInUse.containsKey(BUILTIN_KEY)) {
+                host.sendMessage(Text.error("現在組み込みアリーナで試合が進行中です。別ステージを登録すると同時開催できます。"));
+                return false;
+            }
+            if (!arena.ensureBuilt()) {
+                host.sendMessage(Text.error("ステージの準備に失敗しました。管理者に確認してください。"));
+                return false;
+            }
+            matchArena = arena;
+            stageKey = BUILTIN_KEY;
+        } else {
+            Stage chosen = pickAvailableStage(stageName);
+            if (chosen == null) {
+                host.sendMessage(Text.error(stageName != null && !stageName.isBlank()
+                        ? "ステージ '" + stageName + "' は現在使用中か見つかりません。別の空きステージを指定してください。"
+                        : "現在すべての登録ステージで試合が進行中です。"));
+                return false;
+            }
+            matchArena = new Arena(plugin, settings, plugin.stages());
+            if (!matchArena.loadSpecificStage(chosen)) {
+                host.sendMessage(Text.error("ステージ '" + chosen.name() + "' の準備に失敗しました。"));
+                return false;
+            }
+            stageKey = chosen.name().toLowerCase(java.util.Locale.ROOT);
         }
-        Match match = new Match(plugin, arena, settings, participants,
+
+        Match match = new Match(plugin, matchArena, settings, participants,
                 PrivateMatchManager.MatchMode.PRIVATE, paletteSpec, rule);
         if (match.sessions().isEmpty()) {
             host.sendMessage(Text.error("オンラインの参加者がいません。"));
             return false;
         }
-        active = match;
+        activeMatches.add(match);
+        stageInUse.put(stageKey, match);
         match.start();
         return true;
     }
 
     public void stop(CommandSender sender) {
-        if (active == null) {
+        if (activeMatches.isEmpty()) {
             sender.sendMessage(Text.error("進行中の試合はありません。"));
             return;
         }
-        active.forceStop();
-        sender.sendMessage(Text.success("試合を終了します。"));
+        if (sender instanceof Player p) {
+            Match mine = matchOf(p);
+            if (mine != null) {
+                mine.forceStop();
+                sender.sendMessage(Text.success("参加中の試合を終了します。"));
+                return;
+            }
+        }
+        int count = activeMatches.size();
+        for (Match m : new ArrayList<>(activeMatches)) {
+            m.forceStop();
+        }
+        sender.sendMessage(Text.success("進行中の試合（" + count + "試合）を終了します。"));
     }
 
     public void handleQuit(Player player) {
         queue.remove(player.getUniqueId());
-        if (active != null && active.contains(player.getUniqueId())) {
-            active.removePlayer(player, true);
+        Match m = matchOf(player);
+        if (m != null) {
+            m.removePlayer(player, true);
         }
     }
 
     public void shutdown() {
-        if (active != null) {
-            active.cleanup();
-            active = null;
+        for (Match m : new ArrayList<>(activeMatches)) {
+            m.cleanup();
         }
+        activeMatches.clear();
+        stageInUse.clear();
         queue.clear();
         queueCountdownSeconds = -1;
         queueTicker = 0;

@@ -1261,6 +1261,10 @@ public final class Match {
         return ruleEngine;
     }
 
+    public Arena arena() {
+        return arena;
+    }
+
     public java.util.Collection<PlayerSession> allSessions() {
         return sessions.values();
     }
@@ -1756,7 +1760,7 @@ public final class Match {
     }
 
     private boolean activeSession(PlayerSession session) {
-        return !cleaned && plugin.games().active() == this && session != null
+        return !cleaned && plugin.games().isActiveMatch(this) && session != null
                 && session.alive && session.player.isOnline()
                 && sessions.containsKey(session.uuid);
     }

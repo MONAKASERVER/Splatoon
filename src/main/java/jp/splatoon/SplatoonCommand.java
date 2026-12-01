@@ -1413,21 +1413,26 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
     }
 
     private void status(CommandSender sender) {
-        Match match = plugin.games().active();
-        if (match != null) {
-            sender.sendMessage(Text.info("試合中: " + match.state() + " / 残り "
-                    + Text.time(match.remainingSeconds()) + " / 参加者 " + match.sessions().size() + "人"));
-            sender.sendMessage(Text.info(GameTeam.ORANGE.displayName() + " "
-                    + Text.percent(plugin.arena().percent(GameTeam.ORANGE))
-                    + " / " + GameTeam.BLUE.displayName() + " "
-                    + Text.percent(plugin.arena().percent(GameTeam.BLUE))));
-        } else if (plugin.games().queueSize() > 0) {
+        List<Match> running = plugin.games().activeMatches();
+        if (!running.isEmpty()) {
+            sender.sendMessage(Text.info("進行中の試合 (" + running.size() + "試合):"));
+            for (int i = 0; i < running.size(); i++) {
+                Match match = running.get(i);
+                String stName = match.arena().stage() != null ? match.arena().stage().name() : "組み込みアリーナ";
+                sender.sendMessage(Text.info(" #" + (i + 1) + " [" + stName + "] " + match.rule().displayName()
+                        + " / 残り " + Text.time(match.remainingSeconds())
+                        + " / " + match.sessions().size() + "人 ("
+                        + GameTeam.ORANGE.displayName() + " " + Text.percent(match.arena().percent(GameTeam.ORANGE))
+                        + " vs " + GameTeam.BLUE.displayName() + " " + Text.percent(match.arena().percent(GameTeam.BLUE)) + ")"));
+            }
+        }
+        if (plugin.games().queueSize() > 0) {
             String countdown = plugin.games().queueCountdown() >= 0
                     ? " / 開始まで " + plugin.games().queueCountdown() + "秒"
                     : "";
-            sender.sendMessage(Text.info("参加待機 " + plugin.games().queueSize()
+            sender.sendMessage(Text.info("次マッチ待機 " + plugin.games().queueSize()
                     + "/" + plugin.settings().maxPlayers + "人" + countdown));
-        } else {
+        } else if (running.isEmpty()) {
             sender.sendMessage(Text.info("現在参加待機中のプレイヤーはいません。"));
         }
         if (sender instanceof Player player) {

@@ -377,7 +377,13 @@ public final class ClanManager {
         Runtime rt = Runtime.getRuntime();
         long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L);
         long maxMb = rt.maxMemory() / (1024L * 1024L);
-        Match active = plugin.games().active();
+        int matchCount = plugin.games().activeMatchCount();
+        StringBuilder running = new StringBuilder();
+        for (Match m : plugin.games().activeMatches()) {
+            if (!running.isEmpty()) running.append(", ");
+            String stName = m.arena().stage() != null ? m.arena().stage().name() : "builtin";
+            running.append(stName).append("(").append(m.rule().displayName()).append(" ").append(m.allSessions().size()).append("人)");
+        }
 
         sender.sendMessage(Component.text("━━━━ Splatoon サーバー負荷監視 ━━━━", NamedTextColor.GREEN, TextDecoration.BOLD));
         sender.sendMessage(Component.text(String.format(Locale.ROOT,
@@ -387,7 +393,7 @@ public final class ClanManager {
                 + (maxMb > 0 ? (usedMb * 100 / maxMb) : 0) + "%)", NamedTextColor.AQUA));
         sender.sendMessage(Component.text(" オンライン: " + Bukkit.getOnlinePlayers().size() + "人"
                 + " | キュー待機: " + plugin.games().queueSize() + "人"
-                + " | 試合中: " + (active != null ? active.rule().displayName() + " (" + active.allSessions().size() + "人)" : "なし"),
+                + " | 同時進行試合: " + matchCount + (matchCount > 0 ? " [" + running + "]" : ""),
                 NamedTextColor.WHITE));
         sender.sendMessage(Component.text(" ロビー試し打ち塗装中: " + plugin.lobby().paintedBlockCount() + " ブロック"
                 + " | 登録クラン数: " + clansByTag.size(), NamedTextColor.GRAY));

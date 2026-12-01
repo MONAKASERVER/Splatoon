@@ -197,6 +197,23 @@ public final class Arena {
         return buildBuiltin();
     }
 
+    /** Loads a specific registered stage into this Arena instance (used for concurrent multi-match). */
+    public boolean loadSpecificStage(Stage target) {
+        if (target == null) {
+            return buildBuiltin();
+        }
+        return loadStage(target);
+    }
+
+    /** Restores only this Arena's stage without changing the global selected stage or disturbing other matches. */
+    public void finishMatchOnThisArena() {
+        if (stage == null) {
+            restorePaintedBlocks();
+            return;
+        }
+        restoreCurrentStageOnly();
+    }
+
     // ------------------------------------------------------------------
     // WorldGuard stage mode
     // ------------------------------------------------------------------
