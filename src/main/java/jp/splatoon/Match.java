@@ -643,17 +643,42 @@ public final class Match {
 
     /** Returns unit horizontal direction toward an adjacent vertical block painted in {@code team}'s ink, or null. */
     private Vector findOwnInkedWallDir(Location loc, GameTeam team) {
-        double[] offsets = {0.15, 0.75, 1.35};
+        int px = loc.getBlockX();
+        int pz = loc.getBlockZ();
+        double feetY = loc.getY();
+        double[] offsets = {0.25, 0.75, 1.35};
         int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         for (int[] d : dirs) {
             for (double oy : offsets) {
                 Block adj = loc.clone().add(d[0] * 0.68, oy, d[1] * 0.68).getBlock();
-                if (adj.getType().isSolid() && arena.inkAt(adj) == team) {
+                if (adj.getX() == px && adj.getZ() == pz) {
+                    continue;
+                }
+                if (isClimbableOwnWallBlock(adj, feetY, team)) {
                     return new Vector(d[0], 0, d[1]);
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * True only when {@code block} is a genuine vertical inked wall rising above normal step height
+     * (never a single slab, stairs, or floor/step at or below {@code feetY + 0.55}).
+     */
+    private boolean isClimbableOwnWallBlock(Block block, double feetY, GameTeam team) {
+        if (block == null || !block.getType().isSolid() || arena.inkAt(block) != team) {
+            return false;
+        }
+        org.bukkit.block.data.BlockData data = block.getBlockData();
+        if (data instanceof org.bukkit.block.data.type.Stairs) {
+            return false;
+        }
+        if (data instanceof org.bukkit.block.data.type.Slab slab
+                && slab.getType() != org.bukkit.block.data.type.Slab.Type.DOUBLE) {
+            return false;
+        }
+        return block.getBoundingBox().getMaxY() > feetY + 0.55;
     }
 
     public void exitMatchSquid(PlayerSession session) {
