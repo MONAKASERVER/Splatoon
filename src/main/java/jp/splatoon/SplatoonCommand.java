@@ -83,6 +83,8 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             }
             case "spyke", "murch", "chunks", "scrub" -> spyke(sender, args);
             case "profile", "plate", "badges", "achievements", "freshness" -> profile(sender, args);
+            case "challenge", "bankara" -> challenge(sender, args);
+            case "xmatch", "x", "xpower" -> xmatch(sender, args);
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2137,6 +2139,40 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             default -> {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Anarchy Challenge & X Battle (バンカラチャレンジ / Xマッチ)
+    // ------------------------------------------------------------------
+
+    private void challenge(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+            return;
+        }
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (sub) {
+            case "start", "begin", "join" -> plugin.competitive().startChallenge(player);
+            case "abort", "cancel", "stop" -> plugin.competitive().abortChallenge(player);
+            default -> plugin.competitive().sendChallengeStatus(player);
+        }
+    }
+
+    private void xmatch(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        if (sub.equals("top") || sub.equals("rank") || sub.equals("leaderboard")) {
+            RuleType rule = args.length >= 3 ? RuleType.byName(args[2]) : RuleType.SPLAT_ZONES;
+            plugin.competitive().sendXLeaderboard(sender, rule);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Text.info("使い方: /splatoon xmatch top <zones|tower|rainmaker|clam>"));
+            return;
+        }
+        switch (sub) {
+            case "enter", "toggle", "on", "off", "start" -> plugin.competitive().toggleXMode(player);
+            default -> plugin.competitive().sendXStatus(player);
         }
     }
 

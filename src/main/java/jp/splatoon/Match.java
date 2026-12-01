@@ -924,6 +924,9 @@ public final class Match {
                 boolean won = winnerTeam != null && (session.team == winnerTeam
                         || (rule == RuleType.TRICOLOR && winnerTeam != GameTeam.BLUE && session.team != GameTeam.BLUE));
                 plugin.profiles().recordMatchResult(session, rule, won);
+                if (plugin.competitive() != null && rule.isAnarchyObjective()) {
+                    plugin.competitive().recordAnarchyMatch(session, rule, won, winnerTeam == null);
+                }
             }
         }
 
