@@ -82,6 +82,7 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                 plugin.lobby().equipTrialWeapon(player, w);
             }
             case "spyke", "murch", "chunks", "scrub" -> spyke(sender, args);
+            case "profile", "plate", "badges", "achievements", "freshness" -> profile(sender, args);
             case "status" -> status(sender);
             case "item" -> {
                 if (!(sender instanceof Player player)) {
@@ -2135,6 +2136,160 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             }
             default -> {
                 sender.sendMessage(Text.info("使い方: /splatoon plaza set [リージョン名] | clear | on | off | info"));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Profile, Splashtag Nameplate, Badges & Weapon Freshness (プロフィール)
+    // ------------------------------------------------------------------
+
+    private void profile(CommandSender sender, String[] args) {
+        String root = args[0].toLowerCase(Locale.ROOT);
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT)
+                : (root.equals("badges") || root.equals("achievements") ? "badges"
+                : (root.equals("freshness") ? "freshness" : "view"));
+
+        if (!(sender instanceof Player player)) {
+            if (args.length >= 2) {
+                ProfileManager.PlayerProfile found = plugin.profiles().findByName(args[1]);
+                if (found != null) {
+                    plugin.profiles().sendProfileView(sender, found);
+                    return;
+                }
+            }
+            sender.sendMessage(Text.info("使い方: /splatoon profile <プレイヤー名>"));
+            return;
+        }
+
+        ProfileManager.PlayerProfile p = plugin.profiles().profile(player);
+        switch (sub) {
+            case "view" -> {
+                plugin.profiles().sendProfileView(player, p);
+                player.sendMessage(Component.text(" 編集: /spl profile title <前半> <後半> | plate <色> | badge <1-3> <ID> | badges | freshness",
+                        NamedTextColor.GRAY));
+            }
+            case "titles", "titlelist" -> {
+                player.sendMessage(Text.info("解放済み二つ名（前半）: " + String.join(" / ", p.unlockedPrefixes)));
+                player.sendMessage(Text.info("解放済み二つ名（後半）: " + String.join(" / ", p.unlockedSuffixes)));
+                player.sendMessage(Component.text("変更: /spl profile title <前半> <後半>", NamedTextColor.GRAY));
+            }
+            case "title" -> {
+                if (args.length < 4) {
+                    player.sendMessage(Text.info("使い方: /spl profile title <前半> <後半>（一覧: /spl profile titles）"));
+                    return;
+                }
+                String pre = args[2];
+                String suf = args[3];
+                if (!p.unlockedPrefixes.contains(pre)) {
+                    player.sendMessage(Text.error("前半二つ名「" + pre + "」は未解放です（/spl profile titles で確認）。"));
+                    return;
+                }
+                if (!p.unlockedSuffixes.contains(suf)) {
+                    player.sendMessage(Text.error("後半二つ名「" + suf + "」は未解放です（/spl profile titles で確認）。"));
+                    return;
+                }
+                p.titlePrefix = pre;
+                p.titleSuffix = suf;
+                plugin.profiles().save();
+                player.sendMessage(Text.success("二つ名を更新しました: ").append(plugin.profiles().formatSplashtag(p)));
+            }
+            case "plate" -> {
+                if (args.length < 3) {
+                    StringBuilder styles = new StringBuilder();
+                    for (ProfileManager.PlateStyle st : ProfileManager.PlateStyle.values()) {
+                        if (!styles.isEmpty()) styles.append(", ");
+                        styles.append(st.id()).append("(").append(st.displayName()).append(")");
+                    }
+                    player.sendMessage(Text.info("プレート一覧: " + styles));
+                    return;
+                }
+                p.plateStyle = ProfileManager.PlateStyle.byId(args[2]);
+                plugin.profiles().save();
+                player.sendMessage(Text.success("プレートを変更しました: ").append(plugin.profiles().formatSplashtag(p)));
+            }
+            case "badge" -> {
+                if (args.length < 4) {
+                    player.sendMessage(Text.info("使い方: /spl profile badge <1|2|3> <バッジID|clear>"));
+                    return;
+                }
+                int slotIdx;
+                try {
+                    slotIdx = Integer.parseInt(args[2]) - 1;
+                } catch (NumberFormatException ex) {
+                    player.sendMessage(Text.error("スロット番号は 1〜3 で指定してください。"));
+                    return;
+                }
+                if (slotIdx < 0 || slotIdx >= 3) {
+                    player.sendMessage(Text.error("スロット番号は 1〜3 で指定してください。"));
+                    return;
+                }
+                String badgeId = args[3].toLowerCase(Locale.ROOT);
+                if (badgeId.equals("clear") || badgeId.equals("none")) {
+                    p.equippedBadges[slotIdx] = null;
+                    plugin.profiles().save();
+                    player.sendMessage(Text.info("バッジスロット " + (slotIdx + 1) + " を外しました。"));
+                    return;
+                }
+                if (!p.unlockedBadges.contains(badgeId)) {
+                    player.sendMessage(Text.error("バッジ '" + badgeId + "' は未解放です（/spl profile badges で確認）。"));
+                    return;
+                }
+                p.equippedBadges[slotIdx] = badgeId;
+                plugin.profiles().save();
+                player.sendMessage(Text.success("バッジを装備しました: ").append(plugin.profiles().formatSplashtag(p)));
+            }
+            case "badges", "achievements" -> {
+                player.sendMessage(Component.text("━━━━ 実績＆バッジ一覧 (" + p.unlockedBadges.size() + "個解放) ━━━━",
+                        NamedTextColor.GOLD, TextDecoration.BOLD));
+                for (ProfileManager.Achievement a : ProfileManager.Achievement.values()) {
+                    boolean unlocked = p.unlockedBadges.contains(a.id());
+                    player.sendMessage(Component.text(unlocked ? " ✔ " : " ✖ ", unlocked ? NamedTextColor.GREEN : NamedTextColor.DARK_GRAY)
+                            .append(Component.text(a.icon() + " " + a.displayName(), unlocked ? a.color() : NamedTextColor.GRAY, TextDecoration.BOLD))
+                            .append(Component.text(" [" + a.id() + "] — " + a.requirement(), NamedTextColor.DARK_GRAY)));
+                }
+            }
+            case "freshness" -> {
+                if (args.length >= 3) {
+                    WeaponType wt = WeaponType.byId(args[2]);
+                    if (wt == null) {
+                        player.sendMessage(Text.error("ブキ '" + args[2] + "' が見つかりません。"));
+                        return;
+                    }
+                    int exp = p.weaponExp.getOrDefault(wt.id(), 0);
+                    int stars = p.weaponFreshnessStars(wt.id());
+                    int wins = p.weaponWins.getOrDefault(wt.id(), 0);
+                    int next = stars < ProfileManager.FRESHNESS_THRESHOLDS.length
+                            ? ProfileManager.FRESHNESS_THRESHOLDS[stars] : exp;
+                    player.sendMessage(Text.info(wt.displayName() + ": ★" + stars + " (" + exp + " / " + next + " pt | " + wins + "勝)"));
+                    return;
+                }
+                player.sendMessage(Component.text("━━━━ ブキ熟練度（上位10ブキ） ━━━━", NamedTextColor.AQUA, TextDecoration.BOLD));
+                List<Map.Entry<String, Integer>> list = new ArrayList<>(p.weaponExp.entrySet());
+                list.sort(java.util.Comparator.comparingInt((Map.Entry<String, Integer> e) -> e.getValue()).reversed());
+                if (list.isEmpty()) {
+                    player.sendMessage(Component.text(" まだ試合で使用したブキがありません。", NamedTextColor.GRAY));
+                } else {
+                    for (int i = 0; i < Math.min(10, list.size()); i++) {
+                        String wid = list.get(i).getKey();
+                        int exp = list.get(i).getValue();
+                        int stars = p.weaponFreshnessStars(wid);
+                        int wins = p.weaponWins.getOrDefault(wid, 0);
+                        WeaponType wt = WeaponType.byId(wid);
+                        String wname = wt != null ? wt.displayName() : wid;
+                        player.sendMessage(Component.text(" ★" + stars + " ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                .append(Component.text(wname, NamedTextColor.WHITE))
+                                .append(Component.text(" (" + exp + " pt / " + wins + "勝)", NamedTextColor.GRAY)));
+                    }
+                }
+            }
+            default -> {
+                ProfileManager.PlayerProfile other = plugin.profiles().findByName(args[1]);
+                if (other != null) {
+                    plugin.profiles().sendProfileView(player, other);
+                } else {
+                    player.sendMessage(Text.error("プレイヤーまたはサブコマンド '" + args[1] + "' が見つかりません。"));
+                }
             }
         }
     }

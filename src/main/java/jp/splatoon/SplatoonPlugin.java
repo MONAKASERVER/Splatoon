@@ -36,6 +36,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private PlazaManager plaza;
     private LobbyManager lobby;
     private ReconManager recon;
+    private ProfileManager profiles;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
     private EconomyManager economy;
@@ -102,6 +103,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         privateMatches = new PrivateMatchManager(this);
         menuGui = new SplatoonMenuGui(this);
         recon = new ReconManager(this);
+        profiles = new ProfileManager(this);
 
         // Keep the optional integration behind a runtime check so Splatoon also starts without PAPI.
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
@@ -202,6 +204,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (economy != null) {
             economy.save();
+        }
+        if (profiles != null) {
+            profiles.save();
         }
         if (friends != null) {
             friends.save();
@@ -602,5 +607,9 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public ReconManager recon() {
         return recon;
+    }
+
+    public ProfileManager profiles() {
+        return profiles;
     }
 }

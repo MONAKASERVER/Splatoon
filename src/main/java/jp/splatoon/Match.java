@@ -903,6 +903,29 @@ public final class Match {
         if (plugin.ranks() != null) {
             plugin.ranks().processMatch(this, orange, blue);
         }
+        if (plugin.profiles() != null) {
+            GameTeam winnerTeam;
+            if (rule.isAnarchyObjective()) {
+                GameTeam ko = ruleEngine.knockoutWinner();
+                if (ko != null) {
+                    winnerTeam = ko;
+                } else {
+                    int oc = ruleEngine.count(GameTeam.ORANGE);
+                    int bc = ruleEngine.count(GameTeam.BLUE);
+                    winnerTeam = oc == bc ? null : (oc < bc ? GameTeam.ORANGE : GameTeam.BLUE);
+                }
+            } else if (rule == RuleType.TRICOLOR) {
+                double green = arena.percent(GameTeam.GREEN);
+                winnerTeam = (blue >= orange && blue >= green) ? GameTeam.BLUE : GameTeam.ORANGE;
+            } else {
+                winnerTeam = Math.abs(orange - blue) < 0.05 ? null : (orange > blue ? GameTeam.ORANGE : GameTeam.BLUE);
+            }
+            for (PlayerSession session : sessions.values()) {
+                boolean won = winnerTeam != null && (session.team == winnerTeam
+                        || (rule == RuleType.TRICOLOR && winnerTeam != GameTeam.BLUE && session.team != GameTeam.BLUE));
+                plugin.profiles().recordMatchResult(session, rule, won);
+            }
+        }
 
         if (settings.broadcastResults) {
             Bukkit.broadcast(Text.info("試合終了！ " + alphaName + " " + Text.percent(orange)
