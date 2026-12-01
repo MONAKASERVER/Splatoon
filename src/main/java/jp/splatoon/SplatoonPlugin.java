@@ -35,6 +35,7 @@ public final class SplatoonPlugin extends JavaPlugin {
     private PaintWandManager paintWand;
     private PlazaManager plaza;
     private LobbyManager lobby;
+    private ReconManager recon;
     private GratePassManager grates;
     private DeathZoneManager deathZones;
     private EconomyManager economy;
@@ -100,6 +101,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         friends = new FriendManager(this);
         privateMatches = new PrivateMatchManager(this);
         menuGui = new SplatoonMenuGui(this);
+        recon = new ReconManager(this);
 
         // Keep the optional integration behind a runtime check so Splatoon also starts without PAPI.
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
@@ -133,6 +135,7 @@ public final class SplatoonPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, plaza::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, lobby::tickPreview, 8L, 8L);
         getServer().getScheduler().runTaskTimer(this, lobby::tickPractice, 2L, 2L);
+        getServer().getScheduler().runTaskTimer(this, recon::tick, 2L, 2L);
         getServer().getScheduler().runTaskTimer(this, grates::tickPhasing, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, grates::tickParticles, 8L, 8L);
         getServer().getScheduler().runTaskTimer(this, deathZones::tickParticles, 8L, 8L);
@@ -177,6 +180,9 @@ public final class SplatoonPlugin extends JavaPlugin {
         }
         if (lobby != null) {
             lobby.shutdown();
+        }
+        if (recon != null) {
+            recon.shutdown();
         }
         if (grates != null) {
             grates.shutdown();
@@ -592,5 +598,9 @@ public final class SplatoonPlugin extends JavaPlugin {
 
     public NamespacedKey signalKey() {
         return signalKey;
+    }
+
+    public ReconManager recon() {
+        return recon;
     }
 }

@@ -47,7 +47,39 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
                     return true;
                 }
+                if (plugin.recon().leaveRecon(player, true)) {
+                    return true;
+                }
                 plugin.games().leave(player);
+            }
+            case "sanpo", "recon" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (args.length >= 2 && (args[1].equalsIgnoreCase("leave") || args[1].equalsIgnoreCase("exit") || args[1].equalsIgnoreCase("stop"))) {
+                    if (!plugin.recon().leaveRecon(player, true)) {
+                        player.sendMessage(Text.info("現在はさんぽモードに入っていません。"));
+                    }
+                    return true;
+                }
+                plugin.recon().startRecon(player, args.length >= 2 ? args[1] : null);
+            }
+            case "try", "trial" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Text.error("プレイヤーのみ実行できます。"));
+                    return true;
+                }
+                if (args.length < 2) {
+                    player.sendMessage(Text.info("使い方: /splatoon try <ブキID> （ロビー内で未購入ブキも試射できます）"));
+                    return true;
+                }
+                WeaponType w = WeaponType.byId(args[1]);
+                if (w == null) {
+                    player.sendMessage(Text.error("ブキ '" + args[1] + "' が見つかりません。"));
+                    return true;
+                }
+                plugin.lobby().equipTrialWeapon(player, w);
             }
             case "status" -> status(sender);
             case "item" -> {
@@ -2132,6 +2164,31 @@ public final class SplatoonCommand implements CommandExecutor, TabCompleter {
             return;
         }
         switch (action) {
+            case "target", "targets", "dummy" -> {
+                String sub = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "list";
+                switch (sub) {
+                    case "add" -> {
+                        if (!(sender instanceof Player player)) {
+                            sender.sendMessage(Text.error("プレイヤーがワールド内で実行してください。"));
+                            return;
+                        }
+                        boolean moving = args.length >= 4 && (args[3].equalsIgnoreCase("moving") || args[3].equalsIgnoreCase("move"));
+                        plugin.lobby().addTarget(player, moving);
+                    }
+                    case "preset" -> {
+                        if (!(sender instanceof Player player)) {
+                            sender.sendMessage(Text.error("プレイヤーがワールド内で実行してください。"));
+                            return;
+                        }
+                        plugin.lobby().spawnPresetTargets(player);
+                    }
+                    case "clear" -> {
+                        int removed = plugin.lobby().clearTargets();
+                        sender.sendMessage(Text.success("試し撃ちターゲットを " + removed + " 体すべて削除しました。"));
+                    }
+                    default -> plugin.lobby().listTargets(sender);
+                }
+            }
             case "set" -> {
                 if (!(sender instanceof Player player)) {
                     sender.sendMessage(Text.error("ロビーの設定はプレイヤーがワールド内で実行してください。"));

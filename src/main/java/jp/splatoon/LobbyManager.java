@@ -76,6 +76,47 @@ public final class LobbyManager {
     private final Map<UUID, PlayerWandState> wandStates = new HashMap<>();
     private final Map<Stage.BlockPos, BlockData> paintedOriginals = new LinkedHashMap<>();
     private final Map<UUID, Long> lastPracticeShotAt = new HashMap<>();
+    private final Map<UUID, WeaponType> trialWeapons = new HashMap<>();
+    private final Map<UUID, DamageCombo> damageCombos = new HashMap<>();
+    private final List<RangeTarget> targets = new ArrayList<>();
+
+    private static final class DamageCombo {
+        double total;
+        long lastHitAt;
+    }
+
+    private static final class RangeTarget {
+        final String worldName;
+        final double originX;
+        final double originY;
+        final double originZ;
+        final boolean moving;
+        final double axisX;
+        final double axisZ;
+        final double moveRadius;
+        double phase;
+        double hp = 100.0;
+        long lastHitAt;
+        long respawnAt;
+        org.bukkit.entity.ArmorStand stand;
+
+        RangeTarget(String worldName, double x, double y, double z, boolean moving,
+                    double axisX, double axisZ, double moveRadius) {
+            this.worldName = worldName;
+            this.originX = x;
+            this.originY = y;
+            this.originZ = z;
+            this.moving = moving;
+            this.axisX = axisX;
+            this.axisZ = axisZ;
+            this.moveRadius = moveRadius;
+        }
+
+        Location currentLocation(World world) {
+            double off = moving ? Math.sin(phase) * moveRadius : 0.0;
+            return new Location(world, originX + axisX * off, originY, originZ + axisZ * off);
+        }
+    }
 
     public LobbyManager(SplatoonPlugin plugin, Settings settings) {
         this.plugin = plugin;
@@ -172,8 +213,9 @@ public final class LobbyManager {
         if (item == null || item.getItemMeta() == null) {
             return false;
         }
-        return item.getItemMeta().getPersistentDataContainer()
-                .has(plugin.lobbyWeaponKey(), PersistentDataType.BYTE);
+        Byte tag = item.getItemMeta().getPersistentDataContainer()
+                .get(plugin.lobbyWeaponKey(), PersistentDataType.BYTE);
+        return tag != null && tag == (byte) 1;
     }
 
     /** Gives or removes a Lobby Test-Range weapon matching the player's currently equipped weapon. */
@@ -197,26 +239,56 @@ public final class LobbyManager {
             return false;
         }
         WeaponType weapon = plugin.loadouts().loadout(player).weapon();
+        return equipPracticeWeapon(player, weapon, false);
+    }
+
+    /** Equips any weapon (including unowned weapons) for free trial shooting inside the Lobby! */
+    public boolean equipTrialWeapon(Player player, WeaponType weapon) {
+        if (weapon == null) return false;
+        if (plugin.games().isPlaying(player)) {
+            player.sendMessage(Text.error("試合中は試用ブキに切り替えできません。"));
+            return false;
+        }
+        if (!isConfigured()) {
+            player.sendMessage(Text.error("ロビーの WorldGuard リージョンが未設定です。"));
+            return false;
+        }
+        if (!isInLobby(player.getLocation())) {
+            player.sendMessage(Text.error("ロビーリージョン（" + settings.lobbyRegion + "）の中に入ってから実行してください。"));
+            return false;
+        }
+        removePracticeWeapon(player);
+        return equipPracticeWeapon(player, weapon, true);
+    }
+
+    private boolean equipPracticeWeapon(Player player, WeaponType weapon, boolean trial) {
+        PlayerInventory inv = player.getInventory();
         ItemStack item = plugin.weapons().create(weapon, GameTeam.ORANGE);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text("[ロビー試し打ち] " + weapon.displayName(),
-                        NamedTextColor.AQUA, TextDecoration.BOLD)
+        meta.displayName(Component.text((trial ? "[試用] " : "[ロビー試し打ち] ") + weapon.displayName(),
+                        trial ? NamedTextColor.GOLD : NamedTextColor.AQUA, TextDecoration.BOLD)
                 .decoration(TextDecoration.ITALIC, false));
         meta.getPersistentDataContainer().set(plugin.lobbyWeaponKey(), PersistentDataType.BYTE, (byte) 1);
         item.setItemMeta(meta);
+        if (trial) {
+            trialWeapons.put(player.getUniqueId(), weapon);
+        } else {
+            trialWeapons.remove(player.getUniqueId());
+        }
         if (inv.getItemInMainHand().getType() == Material.AIR) {
             inv.setItemInMainHand(item);
         } else {
             inv.addItem(item);
         }
         player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_IRON, 0.7f, 1.4f);
-        player.sendMessage(Text.success("ロビー試し打ち武器「" + weapon.displayName()
-                + "」を装備しました！ ロビー内の塗れるブロックを自由に試し撃ちできます。"));
+        player.sendMessage(Text.success((trial ? "試用ブキ「" : "ロビー試し打ち武器「") + weapon.displayName()
+                + "」を装備しました！ ターゲットや塗れるブロックで性能を試せます。"));
         return true;
     }
 
     public boolean removePracticeWeapon(Player player) {
         if (player == null) return false;
+        trialWeapons.remove(player.getUniqueId());
         PlayerInventory inv = player.getInventory();
         boolean removed = false;
         for (int i = 0; i < inv.getSize(); i++) {
@@ -237,7 +309,7 @@ public final class LobbyManager {
         if (gm == GameMode.SPECTATOR) {
             return;
         }
-        WeaponType weapon = plugin.loadouts().loadout(player).weapon();
+        WeaponType weapon = trialWeapons.getOrDefault(player.getUniqueId(), plugin.loadouts().loadout(player).weapon());
         long now = System.currentTimeMillis();
         long cooldown = Math.max(110L, Math.min(450L, weapon.cooldownMs()));
         Long last = lastPracticeShotAt.get(player.getUniqueId());
@@ -286,6 +358,8 @@ public final class LobbyManager {
             if (verticalFlick) {
                 world.playSound(base, Sound.ENTITY_PLAYER_SPLASH, 0.75f, 0.82f);
             }
+            hitTestTargets(player, weapon, color, base.clone().add(0, 1.0, 0),
+                    base.clone().add(0, 1.0, 0).add(hDir.clone().multiply(length)), halfWidth + 0.65);
             return;
         }
 
@@ -302,6 +376,8 @@ public final class LobbyManager {
         Vector end = (hit != null && hit.getHitPosition() != null)
                 ? hit.getHitPosition()
                 : eye.toVector().add(dir.clone().multiply(range));
+
+        hitTestTargets(player, weapon, color, eye, end.toLocation(world), 0.75);
 
         Particle.DustOptions dust = new Particle.DustOptions(color.bukkitColor(), 0.95f);
         double len = eye.toVector().distance(end);
@@ -378,6 +454,7 @@ public final class LobbyManager {
 
     /** Auto-fires held lobby practice weapons and cleans up practice weapons when leaving Lobby. */
     public void tickPractice() {
+        tickTargets();
         if (!isConfigured()) {
             return;
         }
@@ -691,9 +768,217 @@ public final class LobbyManager {
         sender.sendMessage(Text.info("現在の試し打ち塗装中ブロック数: " + paintedOriginals.size()));
     }
 
+    // ------------------------------------------------------------------
+    // Firing-Range Balloon Targets (固定 / 移動ターゲット・ダメージ＆距離表示)
+    // ------------------------------------------------------------------
+
+    public void addTarget(Player admin, boolean moving) {
+        Location loc = admin.getLocation();
+        Vector fwd = loc.getDirection().clone().setY(0);
+        if (fwd.lengthSquared() < 0.0001) fwd = new Vector(0, 0, 1);
+        fwd.normalize();
+        // Move perpendicular (left-right relative to admin facing)
+        double axisX = -fwd.getZ();
+        double axisZ = fwd.getX();
+        RangeTarget t = new RangeTarget(loc.getWorld().getName(),
+                loc.getX(), loc.getY(), loc.getZ(), moving, axisX, axisZ, 3.5);
+        targets.add(t);
+        spawnTargetStand(t);
+        save();
+        admin.playSound(loc, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+        admin.sendMessage(Text.success((moving ? "移動" : "固定") + "ターゲットを設置しました！（計 " + targets.size() + "体）"));
+    }
+
+    /** Places 4 distance-graded targets (4m static, 8m moving, 12m moving, 16m static) ahead of the admin. */
+    public void spawnPresetTargets(Player admin) {
+        Location base = admin.getLocation();
+        Vector fwd = base.getDirection().clone().setY(0);
+        if (fwd.lengthSquared() < 0.0001) fwd = new Vector(0, 0, 1);
+        fwd.normalize();
+        double axisX = -fwd.getZ();
+        double axisZ = fwd.getX();
+        double[] dists = {4.0, 8.0, 12.0, 16.0};
+        boolean[] movs = {false, true, true, false};
+        for (int i = 0; i < dists.length; i++) {
+            Location pt = base.clone().add(fwd.clone().multiply(dists[i]));
+            RangeTarget t = new RangeTarget(base.getWorld().getName(),
+                    pt.getX(), pt.getY(), pt.getZ(), movs[i], axisX, axisZ, 3.2);
+            targets.add(t);
+            spawnTargetStand(t);
+        }
+        save();
+        admin.playSound(base, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.4f);
+        admin.sendMessage(Text.success("距離別ターゲット4体（4m固定 / 8m移動 / 12m移動 / 16m固定）を一括設置しました！"));
+    }
+
+    public int clearTargets() {
+        int count = targets.size();
+        for (RangeTarget t : targets) {
+            removeTargetStand(t);
+        }
+        targets.clear();
+        save();
+        return count;
+    }
+
+    public void listTargets(CommandSender sender) {
+        if (targets.isEmpty()) {
+            sender.sendMessage(Text.info("設置済みターゲットはありません。/splatoon lobby target preset で一括設置できます。"));
+            return;
+        }
+        sender.sendMessage(Text.info("試し撃ちターゲット一覧 (" + targets.size() + "体):"));
+        for (int i = 0; i < targets.size(); i++) {
+            RangeTarget t = targets.get(i);
+            sender.sendMessage(Component.text(" #" + (i + 1) + " [" + (t.moving ? "移動" : "固定") + "] "
+                    + t.worldName + " (" + String.format(java.util.Locale.ROOT, "%.1f, %.1f, %.1f", t.originX, t.originY, t.originZ) + ")",
+                    NamedTextColor.AQUA));
+        }
+    }
+
+    private void spawnTargetStand(RangeTarget t) {
+        World world = Bukkit.getWorld(t.worldName);
+        if (world == null) return;
+        Location loc = t.currentLocation(world);
+        if (!world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            return;
+        }
+        removeTargetStand(t);
+        org.bukkit.entity.ArmorStand stand = world.spawn(loc, org.bukkit.entity.ArmorStand.class, s -> {
+            s.setGravity(false);
+            s.setSilent(true);
+            s.setInvulnerable(true);
+            s.setBasePlate(false);
+            s.setArms(false);
+            s.setCanPickupItems(false);
+            s.setCustomNameVisible(true);
+            s.setPersistent(false);
+            s.getEquipment().setHelmet(new ItemStack(t.moving ? Material.LIGHT_BLUE_CONCRETE : Material.YELLOW_CONCRETE));
+            s.getEquipment().setChestplate(new ItemStack(t.moving ? Material.DIAMOND_CHESTPLATE : Material.GOLDEN_CHESTPLATE));
+        });
+        t.stand = stand;
+        updateTargetLabel(t);
+    }
+
+    private void removeTargetStand(RangeTarget t) {
+        if (t.stand != null && !t.stand.isDead()) {
+            t.stand.remove();
+        }
+        t.stand = null;
+    }
+
+    private void updateTargetLabel(RangeTarget t) {
+        if (t.stand == null || t.stand.isDead()) return;
+        if (t.respawnAt > 0L) {
+            t.stand.customName(Component.text("💥 復活待ち...", NamedTextColor.GRAY));
+            return;
+        }
+        int filled = (int) Math.ceil((t.hp / 100.0) * 5.0);
+        StringBuilder bar = new StringBuilder("[");
+        for (int i = 0; i < 5; i++) {
+            bar.append(i < filled ? "■" : "□");
+        }
+        bar.append("] ").append(String.format(java.util.Locale.ROOT, "%.1f", t.hp));
+        NamedTextColor col = t.hp > 60.0 ? NamedTextColor.GREEN : (t.hp > 30.0 ? NamedTextColor.YELLOW : NamedTextColor.RED);
+        t.stand.customName(Component.text((t.moving ? "🎯移動 " : "🎯固定 ") + bar, col, TextDecoration.BOLD));
+    }
+
+    private void tickTargets() {
+        if (targets.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        for (RangeTarget t : targets) {
+            World world = Bukkit.getWorld(t.worldName);
+            if (world == null) continue;
+            if (t.respawnAt > 0L) {
+                if (now >= t.respawnAt) {
+                    t.respawnAt = 0L;
+                    t.hp = 100.0;
+                    spawnTargetStand(t);
+                    Location loc = t.currentLocation(world);
+                    world.playSound(loc, Sound.ENTITY_SLIME_SQUISH, 0.6f, 1.5f);
+                    world.spawnParticle(Particle.CLOUD, loc.clone().add(0, 1.0, 0), 8, 0.25, 0.35, 0.25, 0.03);
+                }
+                continue;
+            }
+            if (t.stand == null || t.stand.isDead()) {
+                spawnTargetStand(t);
+                continue;
+            }
+            if (t.moving) {
+                t.phase += 0.11;
+                t.stand.teleport(t.currentLocation(world));
+            }
+            if (t.hp < 100.0 && now - t.lastHitAt >= 3500L) {
+                t.hp = 100.0;
+                updateTargetLabel(t);
+            }
+        }
+    }
+
+    private void hitTestTargets(Player player, WeaponType weapon, InkColor color,
+                                Location from, Location to, double hitRadius) {
+        if (targets.isEmpty() || from.getWorld() == null) return;
+        World world = from.getWorld();
+        Vector segStart = from.toVector();
+        Vector segVec = to.toVector().subtract(segStart);
+        double segLenSq = segVec.lengthSquared();
+        if (segLenSq < 0.0001) return;
+
+        double singleDmg = Math.max(10.0, Math.round(weapon.damage() * 50.0) / 10.0);
+        long now = System.currentTimeMillis();
+
+        for (RangeTarget t : targets) {
+            if (t.respawnAt > 0L || t.stand == null || t.stand.isDead()) continue;
+            if (!t.worldName.equals(world.getName())) continue;
+            Location center = t.stand.getLocation().clone().add(0, 1.05, 0);
+            Vector toTarget = center.toVector().subtract(segStart);
+            double proj = Math.max(0.0, Math.min(1.0, toTarget.dot(segVec) / segLenSq));
+            Vector closest = segStart.clone().add(segVec.clone().multiply(proj));
+            if (closest.distanceSquared(center.toVector()) > hitRadius * hitRadius) {
+                continue;
+            }
+            // Hit registered!
+            double distMeters = from.distance(center);
+            DamageCombo combo = damageCombos.computeIfAbsent(player.getUniqueId(), k -> new DamageCombo());
+            if (now - combo.lastHitAt > 3000L) {
+                combo.total = 0.0;
+            }
+            combo.total += singleDmg;
+            combo.lastHitAt = now;
+
+            t.lastHitAt = now;
+            t.hp = Math.max(0.0, t.hp - singleDmg);
+            world.spawnParticle(Particle.DUST, center, 10, 0.3, 0.35, 0.3, 0,
+                    new Particle.DustOptions(color.bukkitColor(), 1.3f));
+
+            if (t.hp <= 0.0) {
+                t.respawnAt = now + 3000L;
+                removeTargetStand(t);
+                world.spawnParticle(Particle.EXPLOSION, center, 1, 0, 0, 0, 0);
+                world.playSound(center, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.8f, 1.35f);
+                player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.7f);
+                player.sendActionBar(Component.text("💥 バルーン破壊！ 距離 "
+                        + String.format(java.util.Locale.ROOT, "%.1fm", distMeters)
+                        + " | 合計 " + String.format(java.util.Locale.ROOT, "%.1f", combo.total) + " dmg",
+                        NamedTextColor.GOLD, TextDecoration.BOLD));
+                combo.total = 0.0;
+            } else {
+                updateTargetLabel(t);
+                player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 0.7f, 1.45f);
+                player.sendActionBar(Component.text("🎯 命中！ 距離 "
+                        + String.format(java.util.Locale.ROOT, "%.1fm", distMeters)
+                        + " | 単発 " + String.format(java.util.Locale.ROOT, "%.1f", singleDmg)
+                        + " | 累積 " + String.format(java.util.Locale.ROOT, "%.1f", combo.total) + " / 100.0",
+                        NamedTextColor.AQUA, TextDecoration.BOLD));
+            }
+            break;
+        }
+    }
+
     public void handleQuit(Player player) {
         wandStates.remove(player.getUniqueId());
         lastPracticeShotAt.remove(player.getUniqueId());
+        trialWeapons.remove(player.getUniqueId());
+        damageCombos.remove(player.getUniqueId());
         if (boostedPracticeWalk.remove(player.getUniqueId())) {
             player.setWalkSpeed(0.2f);
         }
@@ -702,6 +987,9 @@ public final class LobbyManager {
 
     public void shutdown() {
         restorePaintedBlocks();
+        for (RangeTarget t : targets) {
+            removeTargetStand(t);
+        }
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (boostedPracticeWalk.remove(p.getUniqueId())) {
                 p.setWalkSpeed(0.2f);
@@ -718,6 +1006,10 @@ public final class LobbyManager {
     public void load() {
         paintableBlocks.clear();
         unpaintableBlocks.clear();
+        for (RangeTarget t : targets) {
+            removeTargetStand(t);
+        }
+        targets.clear();
         onlySelectedPaintable = false;
         if (!file.exists()) {
             return;
@@ -737,6 +1029,10 @@ public final class LobbyManager {
             Stage.BlockPos bp = parsePos(raw);
             if (bp != null) unpaintableBlocks.add(bp);
         }
+        for (String raw : data.getStringList("targets")) {
+            RangeTarget t = parseTarget(raw);
+            if (t != null) targets.add(t);
+        }
     }
 
     public void save() {
@@ -749,8 +1045,14 @@ public final class LobbyManager {
         for (Stage.BlockPos bp : unpaintableBlocks) {
             uList.add(bp.x() + "," + bp.y() + "," + bp.z());
         }
+        List<String> tList = new ArrayList<>(targets.size());
+        for (RangeTarget t : targets) {
+            tList.add(t.worldName + "," + t.originX + "," + t.originY + "," + t.originZ
+                    + "," + t.moving + "," + t.axisX + "," + t.axisZ + "," + t.moveRadius);
+        }
         data.set("paintable", pList);
         data.set("unpaintable", uList);
+        data.set("targets", tList);
         try {
             if (!plugin.getDataFolder().exists() && !plugin.getDataFolder().mkdirs()) {
                 plugin.getLogger().warning("データフォルダを作成できませんでした。");
@@ -758,6 +1060,25 @@ public final class LobbyManager {
             data.save(file);
         } catch (IOException ex) {
             plugin.getLogger().warning("lobby.yml を保存できませんでした: " + ex.getMessage());
+        }
+    }
+
+    private static RangeTarget parseTarget(String raw) {
+        if (raw == null) return null;
+        String[] p = raw.split(",");
+        if (p.length < 7) return null;
+        try {
+            double rad = p.length >= 8 ? Double.parseDouble(p[7].trim()) : 3.5;
+            return new RangeTarget(p[0].trim(),
+                    Double.parseDouble(p[1].trim()),
+                    Double.parseDouble(p[2].trim()),
+                    Double.parseDouble(p[3].trim()),
+                    Boolean.parseBoolean(p[4].trim()),
+                    Double.parseDouble(p[5].trim()),
+                    Double.parseDouble(p[6].trim()),
+                    rad);
+        } catch (NumberFormatException ex) {
+            return null;
         }
     }
 

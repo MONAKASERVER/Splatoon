@@ -253,21 +253,27 @@ public final class GameListener implements Listener {
             }
             return;
         }
-        if (plugin.lobby().isLobbyWeapon(item)) {
+        if (plugin.lobby().isLobbyWeapon(item) || plugin.recon().isReconWeapon(item)) {
             if (event.getHand() != org.bukkit.inventory.EquipmentSlot.HAND) {
                 event.setCancelled(true);
                 return;
             }
+            boolean isRecon = plugin.recon().isReconWeapon(item);
             switch (event.getAction()) {
-                case RIGHT_CLICK_AIR -> plugin.lobby().firePracticeShot(player);
+                case RIGHT_CLICK_AIR -> {
+                    if (isRecon) plugin.recon().fireReconShot(player);
+                    else plugin.lobby().firePracticeShot(player);
+                }
                 case RIGHT_CLICK_BLOCK -> {
                     event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
                     event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
-                    plugin.lobby().firePracticeShot(player);
+                    if (isRecon) plugin.recon().fireReconShot(player);
+                    else plugin.lobby().firePracticeShot(player);
                 }
                 case LEFT_CLICK_AIR, LEFT_CLICK_BLOCK -> {
                     event.setCancelled(true);
-                    plugin.lobby().firePracticeShot(player);
+                    if (isRecon) plugin.recon().fireReconShot(player);
+                    else plugin.lobby().firePracticeShot(player);
                 }
                 default -> {
                 }
@@ -333,7 +339,9 @@ public final class GameListener implements Listener {
         PlayerSession session = match == null ? null : match.session(player);
         if (session == null) {
             ItemStack main = player.getInventory().getItemInMainHand();
-            if (plugin.lobby().isLobbyWeapon(main)) {
+            if (plugin.recon().isReconWeapon(main)) {
+                plugin.recon().fireReconShot(player);
+            } else if (plugin.lobby().isLobbyWeapon(main)) {
                 plugin.lobby().firePracticeShot(player);
             }
             return;
@@ -582,6 +590,7 @@ public final class GameListener implements Listener {
         plugin.privateMatches().handleQuit(event.getPlayer());
         plugin.paintWand().handleQuit(event.getPlayer());
         plugin.lobby().handleQuit(event.getPlayer());
+        plugin.recon().handleQuit(event.getPlayer());
         plugin.plaza().exitSquid(event.getPlayer());
         plugin.grates().handleQuit(event.getPlayer());
         plugin.deathZones().handleQuit(event.getPlayer());
